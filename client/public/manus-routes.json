@@ -1,0 +1,22 @@
+{
+  "routes": [
+    { "path": "/", "title": "Pintart — Início" },
+    { "path": "/agendar", "title": "Agendar horário" },
+    { "path": "/inspiracoes", "title": "Álbum de inspirações" },
+    { "path": "/loja", "title": "Vitrine de produtos" },
+    { "path": "/curso", "title": "Cursos" },
+    { "path": "/conta", "title": "Minha conta" },
+    { "path": "/admin", "title": "Painel — Visão geral" },
+    { "path": "/admin/agenda", "title": "Painel — Agenda" },
+    { "path": "/admin/clientes", "title": "Painel — Clientes" },
+    { "path": "/admin/servicos", "title": "Painel — Serviços e preços" },
+    { "path": "/admin/financeiro", "title": "Painel — Financeiro e estoque" },
+    { "path": "/admin/inspiracoes", "title": "Painel — Álbum de inspirações" },
+    { "path": "/admin/loja", "title": "Painel — Vitrine e métricas" },
+    { "path": "/admin/cursos", "title": "Painel — Cursos" },
+    { "path": "/admin/automacoes", "title": "Painel — Automações de WhatsApp" },
+    { "path": "/admin/comunicados", "title": "Painel — Comunicados" },
+    { "path": "/admin/configuracoes", "title": "Painel — Configurações" },
+    { "path": "/admin/perfil", "title": "Painel — Perfil da empresa" }
+  ]
+}

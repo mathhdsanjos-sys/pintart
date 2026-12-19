@@ -1,0 +1,193 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --font-display: "Fraunces", ui-serif, Georgia, serif;
+  --font-sans: "Manrope", ui-sans-serif, system-ui, sans-serif;
+  --color-brass: #b08d57;
+  --color-ametista: #7e3f55;
+  --color-blush: #efdde0;
+  --color-sage: #6f8f6c;
+  --color-paper: #fffdf8;
+  --color-espresso: #2a1d18;
+  --color-ametista-deep: #5e2d40;
+  --color-ivory: #f6f1e8;
+  --color-sage-deep: #4d6a4a;
+  --color-danger: #a4382f;
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+}
+
+:root {
+  /* Pintart — Wabi-sabi editorial de luxo */
+  --ivory: #f6f1e8;
+  --paper: #fffdf8;
+  --espresso: #2a1d18;
+  --ametista: #7e3f55;
+  --ametista-deep: #5f2d3f;
+  --brass: #b08d57;
+  --blush: #efdde0;
+  --sage: #6f8f6c;
+  --primary: var(--ametista);
+  --primary-foreground: #fbf6ef;
+  --sidebar-primary: var(--ametista);
+  --sidebar-primary-foreground: #fbf6ef;
+  --chart-1: #7e3f55;
+  --chart-2: #b08d57;
+  --chart-3: #c98f9f;
+  --chart-4: #6f8f6c;
+  --chart-5: #4a3630;
+  --radius: 0.9rem;
+  --background: var(--ivory);
+  --foreground: var(--espresso);
+  --card: var(--paper);
+  --card-foreground: var(--espresso);
+  --popover: var(--paper);
+  --popover-foreground: var(--espresso);
+  --secondary: #efe6d8;
+  --secondary-foreground: #4a3630;
+  --muted: #ece4d6;
+  --muted-foreground: #7a665d;
+  --accent: var(--blush);
+  --accent-foreground: var(--ametista-deep);
+  --destructive: #b3403a;
+  --destructive-foreground: #fff;
+  --border: #e2d6c4;
+  --input: #dccfbb;
+  --ring: #b08d57;
+  --sidebar: #fbf7f0;
+  --sidebar-foreground: var(--espresso);
+  --sidebar-accent: #f1e6ea;
+  --sidebar-accent-foreground: var(--ametista-deep);
+  --sidebar-border: #e6dccb;
+  --sidebar-ring: #b08d57;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-family: "Manrope", ui-sans-serif, system-ui, sans-serif;
+    font-feature-settings: "ss01";
+  }
+  h1, h2, h3, .font-display {
+    font-family: "Fraunces", ui-serif, Georgia, serif;
+    font-optical-sizing: auto;
+    letter-spacing: -0.01em;
+  }
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  [type="button"]:not(:disabled),
+  [type="submit"]:not(:disabled),
+  [type="reset"]:not(:disabled),
+  a[href],
+  select:not(:disabled),
+  input[type="checkbox"]:not(:disabled),
+  input[type="radio"]:not(:disabled) {
+    @apply cursor-pointer;
+  }
+}
+
+@layer components {
+  /**
+   * Custom container utility that centers content and adds responsive padding.
+   *
+   * This overrides Tailwind's default container behavior to:
+   * - Auto-center content (mx-auto)
+   * - Add responsive horizontal padding
+   * - Set max-width for large screens
+   *
+   * Usage: <div className="container">...</div>
+   *
+   * For custom widths, use max-w-* utilities directly:
+   * <div className="max-w-6xl mx-auto px-4">...</div>
+   */
+  .container {
+    width: 100%;
+    margin-left: auto;
+    margin-right: auto;
+    padding-left: 1rem; /* 16px - mobile padding */
+    padding-right: 1rem;
+  }
+
+  .flex {
+    min-height: 0;
+    min-width: 0;
+  }
+
+  @media (min-width: 640px) {
+    .container {
+      padding-left: 1.5rem; /* 24px - tablet padding */
+      padding-right: 1.5rem;
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .container {
+      padding-left: 2rem; /* 32px - desktop padding */
+      padding-right: 2rem;
+      max-width: 1280px; /* Standard content width */
+    }
+  }
+}
+
+@layer utilities {
+  .grain {
+    background-image: radial-gradient(rgba(42, 29, 24, 0.035) 1px, transparent 1px);
+    background-size: 3px 3px;
+  }
+  .rule-brass {
+    background: linear-gradient(90deg, transparent, var(--brass), transparent);
+    height: 1px;
+  }
+  .wordmark-i {
+    display: inline-block;
+    width: 0.42em;
+    height: 0.42em;
+    border-radius: 50% 50% 50% 50% / 62% 62% 38% 38%;
+    background: var(--ametista);
+    margin: 0 0.04em;
+    transform: translateY(-0.02em);
+  }
+  .pb-safe { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 0.5rem); }
+  .fade-up { animation: fadeUp 0.5s cubic-bezier(.2,.7,.2,1) both; }
+  @keyframes fadeUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+}
