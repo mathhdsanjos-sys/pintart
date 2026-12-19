@@ -1,5 +1,5 @@
 import "dotenv/config";
-import express from "express";
+import express, { type Express } from "express";
 import { createServer } from "http";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { registerOAuthRoutes } from "./oauth";
@@ -9,7 +9,7 @@ import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
 import { registerPintartRoutes } from "./pintartRoutes";
 
-async function startServer() {
+export async function createApp(): Promise<Express> {
   const app = express();
   const server = createServer(app);
   // Configure body parser with larger size limit for file uploads
@@ -21,7 +21,6 @@ async function startServer() {
   });
   registerOAuthRoutes(app);
   registerPintartRoutes(app);
-  // tRPC API
   app.use(
     "/api/trpc",
     createExpressMiddleware({
@@ -29,17 +28,24 @@ async function startServer() {
       createContext,
     })
   );
-  // development mode uses Vite, production mode uses static files
+
   if (process.env.NODE_ENV === "development") {
     await setupVite(app, server);
   } else {
     serveStatic(app);
   }
 
-  const port = Number(process.env.PORT || "3000");
-  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("Invalid PORT");
-  server.on("error", error => { console.error("Server failed:", error.message); process.exit(1); });
-  server.listen(port, "0.0.0.0", () => console.log(`Server listening on port ${port}`));
+  return app;
 }
 
-startServer().catch(error => { console.error(error); process.exit(1); });
+async function startServer() {
+  const app = await createApp();
+  const port = Number(process.env.PORT || "3000");
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("Invalid PORT");
+  const server = app.listen(port, "0.0.0.0", () => console.log(`Server listening on port ${port}`));
+  server.on("error", error => { console.error("Server failed:", error.message); process.exit(1); });
+}
+
+if (process.env.VERCEL !== "1") {
+  startServer().catch(error => { console.error(error); process.exit(1); });
+}
