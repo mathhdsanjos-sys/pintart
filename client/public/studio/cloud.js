@@ -3,6 +3,9 @@
  const config=window.PINTART_CONFIG||{};
  const configured=/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(config.url||"") && /^sb_publishable_[A-Za-z0-9_-]+$/.test(config.publishableKey||"");
  const registrationOpen=config.registrationOpen===true;
+ let rememberedId=null, refreshInFlight=null;
+ const rememberKey="pintart.admin.session.v1:"+config.url;
+ const maxMfaAge=30*24*60*60;
  let session=null, version=null, revisionJSON=null, chain=Promise.resolve(), blocked=false, pending=0, loginFactors=null, portalBusy=false;
  const listeners=new Set();
  const emit=(status,detail="")=>listeners.forEach(fn=>fn(status,detail));
@@ -14,15 +17,50 @@
    if(auth)headers.Authorization="Bearer "+session.access_token;
    return readJSON(await fetch(config.url+path,{...options,headers,cache:"no-store",credentials:"omit"}));
  };
+ // Persist only the rotating refresh credential after successful AAL2 and RPC authorization.
+ // No password, TOTP secret, code, or business payload is persisted by this module.
+ const claims=()=>{try{const part=session.access_token.split(".")[1].replace(/-/g,"+").replace(/_/g,"/");return JSON.parse(atob(part))}catch{return {}}};
+ const aal=()=>claims().aal==="aal2"?"aal2":"aal1";
+ const deadline=()=>{
+   const c=claims();if(c.aal!=="aal2"||!Array.isArray(c.amr))return 0;
+   const now=Math.floor(Date.now()/1000);
+   const verified=c.amr.filter(a=>["totp","mfa/totp"].includes(a.method)&&Number.isInteger(a.timestamp)&&a.timestamp>0&&a.timestamp<=now+60).map(a=>a.timestamp);
+   return verified.length?Math.max(...verified)+maxMfaAge:0;
+ };
+ const storage=()=>{try{return window.localStorage}catch{return null}};
+ const canRemember=()=>!!storage()&&typeof window.navigator?.locks?.request==="function";
+ function readRemembered(){
+   try{const x=JSON.parse(storage()?.getItem(rememberKey)||"null");return x&&typeof x.refresh==="string"&&x.refresh.length>0&&x.refresh.length<4096&&uuid(x.id)&&Number.isInteger(x.until)?x:null}catch{return null}
+ }
+ function forget(id=null){try{const x=readRemembered();if(!id||x?.id===id)storage()?.removeItem(rememberKey)}catch{}}
+ function writeRemembered(){
+   const c=claims(),until=deadline();
+   if(!canRemember()||!uuid(c.session_id)||until<=Date.now()/1000||aal()!=="aal2")return false;
+   try{storage().setItem(rememberKey,JSON.stringify({id:c.session_id,refresh:session.refresh_token,until}));rememberedId=c.session_id;return true}catch{return false}
+ }
+ const withLock=fn=>canRemember()?window.navigator.locks.request(rememberKey,fn):fn();
+ const isExpired=()=>!!session&&((aal()==="aal2"&&deadline()<=Date.now()/1000)||(rememberedId!==null&&readRemembered()?.id!==rememberedId));
+ async function refreshSession(){
+   if(refreshInFlight)return refreshInFlight;
+   refreshInFlight=withLock(async()=>{
+     if(!session)throw Error("Sessão encerrada.");
+     let token=session.refresh_token;
+     if(rememberedId){const stored=readRemembered();if(!stored||stored.id!==rememberedId||stored.until<=Date.now()/1000)throw Error("Sessão de 30 dias encerrada. Entre novamente.");token=stored.refresh}
+     const oldId=rememberedId;
+     const next=await http("/auth/v1/token?grant_type=refresh_token",{method:"POST",body:JSON.stringify({refresh_token:token})});
+     setSession(next);
+     if(oldId){
+       if(claims().session_id!==oldId||aal()!=="aal2"||deadline()<=Date.now()/1000||readRemembered()?.id!==oldId||!writeRemembered())throw Error("Sessão lembrada inválida. Entre novamente.");
+     }
+   }).finally(()=>{refreshInFlight=null});
+   return refreshInFlight;
+ }
  const validateSession=async()=>{
    if(!session)throw Error("Sessão encerrada.");
-   if(Date.now()/1000>session.expires_at-60){
-      const next=await http("/auth/v1/token?grant_type=refresh_token",{method:"POST",body:JSON.stringify({refresh_token:session.refresh_token})});
-      setSession(next);
-   }
+   if(isExpired())throw Error("Sessão de 30 dias encerrada. Entre novamente com o autenticador.");
+   if(Date.now()/1000>session.expires_at-60)await refreshSession();
+   if(isExpired())throw Error("Sessão de 30 dias encerrada. Entre novamente com o autenticador.");
  };
- // AAL decoded here is only for UI; PostgreSQL validates the signed claim.
- const aal=()=>{try{const value=session.access_token.split(".")[1].replace(/-/g,"+").replace(/_/g,"/");return JSON.parse(atob(value)).aal==="aal2"?"aal2":"aal1"}catch{return "aal1"}};
  const setSession=data=>{
    if(typeof data?.access_token!=="string"||typeof data?.refresh_token!=="string")throw Error("Não foi possível iniciar a sessão.");
    const expires_at=data.expires_at||Math.floor(Date.now()/1000)+data.expires_in;
@@ -199,11 +237,12 @@
  }
  async function login(email,password){
    if(session)await logout();
+   else if(readRemembered())forget();
    const data=await http("/auth/v1/token?grant_type=password",{method:"POST",body:JSON.stringify({email,password})});
    setSession(data);
    try{
      const verified=(await readFactors()).filter(f=>f.status==="verified");
-     if(verified.length&&aal()!=="aal2"){
+     if(verified.length&&(aal()!=="aal2"||deadline()<=Date.now()/1000)){
        loginFactors=verified.filter(f=>f.type==="totp");
        if(!loginFactors.length)throw Error("Esta conta exige um segundo fator não compatível com o painel. Consulte o administrador.");
        return {requiresMfa:true,factors:loginFactors};
@@ -211,17 +250,51 @@
      return {requiresMfa:false,payload:await load()};
    }catch(err){await logout();throw err}
  }
- async function verifyLogin(factorId,code){
+ async function verifyLogin(factorId,code,remember=false){
    if(!session||!loginFactors?.some(f=>f.id===factorId))throw Error("Sessão de verificação encerrada. Entre novamente.");
    await verifyFactor(factorId,code);
    loginFactors=null;
-   try{return await load()}catch(err){await logout();throw err}
+   try{
+     const payload=await load();
+     if(remember&&!writeRemembered())emit("online","Não foi possível lembrar este navegador; a sessão fica apenas aberta.");
+     return payload;
+   }catch(err){await logout();throw err}
+ }
+ async function resume(){
+   if(!configured||!canRemember()||session)return null;
+   const initial=readRemembered();
+   if(!initial)return null;
+   if(initial.until<=Date.now()/1000){forget(initial.id);return null}
+   try{
+     await withLock(async()=>{
+       const stored=readRemembered();
+       if(!stored||stored.id!==initial.id||stored.until<=Date.now()/1000)throw Error("Sessão encerrada.");
+       const next=await http("/auth/v1/token?grant_type=refresh_token",{method:"POST",body:JSON.stringify({refresh_token:stored.refresh})});
+       setSession(next);
+       if(aal()!=="aal2"||claims().session_id!==stored.id||deadline()<=Date.now()/1000||readRemembered()?.id!==stored.id||!writeRemembered())throw Error("É necessário confirmar o autenticador novamente.");
+     });
+     const verified=(await readFactors()).some(f=>f.status==="verified"&&f.type==="totp");
+     if(!verified)throw Error("Autenticador alterado.");
+     return await load();
+   }catch(err){forget(initial.id);rememberedId=null;session=null;version=null;revisionJSON=null;loginFactors=null;emit("offline");throw Error("Sessão lembrada não pôde ser restaurada. Entre novamente com o autenticador.");}
  }
  async function logout(){
    if(pending>0)await chain;
-   if(session)try{await http("/auth/v1/logout?scope=local",{method:"POST"},true)}catch{}
-   session=null;version=null;revisionJSON=null;blocked=false;pending=0;loginFactors=null;emit("offline");
+   if(refreshInFlight)try{await refreshInFlight}catch{}
+   const sid=rememberedId;
+   await withLock(async()=>{
+     // Revoke the Auth session where possible, delete the browser credential regardless of network.
+     if(sid){
+       const stored=readRemembered();
+       if(stored?.id===sid){
+         if(session&&Date.now()/1000>=session.expires_at-5)try{setSession(await http("/auth/v1/token?grant_type=refresh_token",{method:"POST",body:JSON.stringify({refresh_token:stored.refresh})}))}catch{}
+         forget(sid);
+       }
+     }
+     if(session)try{await http("/auth/v1/logout?scope=local",{method:"POST"},true)}catch{}
+   });
+   rememberedId=null;session=null;version=null;revisionJSON=null;blocked=false;pending=0;loginFactors=null;emit("offline");
  }
- window.StudioCloud=Object.freeze({configured,registrationOpen,login,verifyLogin,register,logout,load,save,snapshot,financeMonth,automationTask,portalWaitlist,portalAdminList,portalAdminDecision,listFactors,enrollTotp,confirmEnrollment,removeFactor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn)},hasSession:authorized,awaitingMfa:()=>!!session&&!!loginFactors,hasPending:()=>pending>0||portalBusy,isBlocked:()=>blocked});
+ window.StudioCloud=Object.freeze({configured,registrationOpen,login,verifyLogin,register,logout,load,save,resume,canRemember,hasRemembered:()=>!!readRemembered(),isExpired,rememberedUntil:()=>rememberedId?deadline():0,snapshot,financeMonth,automationTask,portalWaitlist,portalAdminList,portalAdminDecision,listFactors,enrollTotp,confirmEnrollment,removeFactor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn)},hasSession:authorized,awaitingMfa:()=>!!session&&!!loginFactors,hasPending:()=>pending>0||portalBusy,isBlocked:()=>blocked});
 })();
 

@@ -4,13 +4,16 @@ const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 const source=fs.readFileSync(path.join(__dirname,'../../client/public/studio/cloud.js'),'utf8');
 const factorId='aaaaaaaa-1111-4444-8888-aaaaaaaaaaaa',challengeId='bbbbbbbb-1111-4444-8888-bbbbbbbbbbbb';
 const totp=(status='verified')=>({id:factorId,friendly_name:'Autenticador fictício',factor_type:'totp',status});
-const token=aal=>'eyJ0eXAiOiJKV1QifQ.'+Buffer.from(JSON.stringify({aal})).toString('base64url')+'.fake-signature';
-function sandbox({denied=false,conflict=false,factors=[],failUser=false,failVerification=false}={}){
+const sid='cccccccc-1111-4444-8888-cccccccccccc';
+const stamp=Math.floor(Date.now()/1000);
+const token=(aal,ts=stamp)=>'eyJ0eXAiOiJKV1QifQ.'+Buffer.from(JSON.stringify({aal,session_id:sid,amr:aal==='aal2'?[{method:'password',timestamp:ts},{method:'totp',timestamp:ts}]:[{method:'password',timestamp:ts}]})).toString('base64url')+'.fake-signature';
+function sandbox({denied=false,conflict=false,factors=[],failUser=false,failVerification=false,storageMap=null,refreshToken=token('aal2')}={}){
  let version=0,payload={},requests=[],verified=false;
  factors=factors.map(f=>({...f}));
  const ok=data=>({ok:true,json:async()=>data}),bad=(code,status=400)=>({ok:false,status,json:async()=>({error_code:code,message:'MOCK: '+code})});
- const ctx={window:{PINTART_CONFIG:{url:'https://pintarttest.supabase.co',publishableKey:'sb_publishable_example'}},fetch:async(url,opts)=>{
+ const ctx={window:{PINTART_CONFIG:{url:'https://pintarttest.supabase.co',publishableKey:'sb_publishable_example'},...(storageMap?{localStorage:{getItem:k=>storageMap.get(k)||null,setItem:(k,v)=>storageMap.set(k,v),removeItem:k=>storageMap.delete(k)},navigator:{locks:{request:async(k,fn)=>fn()}}}:{})},fetch:async(url,opts)=>{
    requests.push({url,opts});
+   if(url.includes('grant_type=refresh_token')){verified=refreshToken===token('aal2');return ok({access_token:refreshToken,refresh_token:'rotated-refresh',expires_in:3600})}
    if(url.includes('/auth/v1/token')){verified=false;return ok({access_token:token('aal1'),refresh_token:'fake-refresh',expires_in:3600})}
    if(url.includes('/auth/v1/user'))return failUser?bad('unexpected_failure',503):ok({id:'mock-user',factors});
    if(url.includes('/auth/v1/logout'))return ok({});
@@ -208,4 +211,39 @@ test('fechamento usa AAL2, versão atual e evento esperado; relatório lê snaps
  assert.equal(request.opts.headers.Authorization,'Bearer '+token('aal2'));
  assert.equal((await cloud.financeMonth('report','2026-11')).version,1);
  assert.equal(cloud.hasPending(),false);
+});
+
+test('lembrar navegador guarda somente refresh token após MFA e restaura sessão AAL2',async()=>{
+ const storageMap=new Map(),first=sandbox({factors:[totp()],storageMap});
+ await first.cloud.login('admin@example.invalid','secret');
+ assert.equal(storageMap.size,0);
+ await first.cloud.verifyLogin(factorId,'123456',true);
+ const saved=JSON.parse([...storageMap.values()][0]);
+ assert.equal(saved.until,stamp+30*86400);assert.equal(saved.id,sid);assert.equal(saved.refresh,'fake-refresh-mfa');
+ assert.deepEqual(Object.keys(saved).sort(),['id','refresh','until']);
+ const second=sandbox({factors:[totp()],storageMap});
+ assert.equal(JSON.stringify(await second.cloud.resume()),'{}');
+ assert.equal(second.cloud.hasSession(),true);assert.equal(second.cloud.rememberedUntil(),saved.until);
+ assert.equal(JSON.parse([...storageMap.values()][0]).refresh,'rotated-refresh');
+ await second.cloud.logout();assert.equal(storageMap.size,0);
+ assert.equal(first.cloud.isExpired(),true);
+});
+test('desmarcar lembrar, falha de MFA e expiração não persistem credenciais',async()=>{
+ const storageMap=new Map(),s=sandbox({factors:[totp()],storageMap});
+ await s.cloud.login('admin@example.invalid','secret');
+ await assert.rejects(s.cloud.verifyLogin(factorId,'111111',true));
+ assert.equal(storageMap.size,0);
+ await s.cloud.verifyLogin(factorId,'123456',false);assert.equal(storageMap.size,0);
+ const key='pintart.admin.session.v1:https://pintarttest.supabase.co';
+ storageMap.set(key,JSON.stringify({id:sid,refresh:'expired',until:stamp-1}));
+ const a=sandbox({factors:[totp()],storageMap});
+ assert.equal(await a.cloud.resume(),null);assert.equal(storageMap.size,0);assert.equal(a.requests.length,0);
+});
+test('token renovado AAL1 ou TOTP vencido não carrega dados mesmo com registro local válido',async()=>{
+ const key='pintart.admin.session.v1:https://pintarttest.supabase.co';
+ for(const refreshToken of [token('aal1'),token('aal2',stamp-31*86400)]){
+  const storageMap=new Map([[key,JSON.stringify({id:sid,refresh:'stored',until:stamp+86400})]]),a=sandbox({factors:[totp()],storageMap,refreshToken});
+  await assert.rejects(a.cloud.resume(),/Sessão lembrada/);assert.equal(storageMap.size,0);
+  assert.equal(a.cloud.hasSession(),false);assert.equal(a.requests.some(r=>r.url.includes('/rest/v1/')),false);
+ }
 });

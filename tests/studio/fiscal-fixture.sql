@@ -1,11 +1,12 @@
 -- Validate live RPC, persistence, AAL and validation; all test records rolled back.
 do $test$
-declare p jsonb; q jsonb; original jsonb; valid_patch jsonb; bad jsonb; v integer; basev integer; admin_id uuid; other uuid:=gen_random_uuid();
+declare p jsonb; q jsonb; original jsonb; valid_patch jsonb; bad jsonb; v integer; basev integer; admin_id uuid; fixture_session uuid; other uuid:=gen_random_uuid();
  today date:=(now() at time zone 'America/Sao_Paulo')::date;
  y text:=to_char(today,'YYYY'); m text:=to_char(today,'YYYY-MM');
 begin
  select version,payload into strict basev,original from public.pintart_state where id=1;
  select user_id into strict admin_id from pintart_private.admins limit 1;
+ select id into strict fixture_session from auth.sessions where user_id=admin_id order by created_at desc limit 1;
  valid_patch:=jsonb_build_object(
   'fiscalYears',jsonb_build_array(jsonb_build_object('id',y,'regime','MEI','startMonth',1,'limit',null)),
   'fiscalMonths',jsonb_build_array(jsonb_build_object('id',m,'gross',0,'source','Fixture fiscal','recordedAt',today)),
@@ -17,7 +18,7 @@ begin
   begin perform public.pintart_admin_state('load','{}');raise exception 'Cliente acessou fiscal';exception when insufficient_privilege then null;end;
   perform set_config('request.jwt.claims',jsonb_build_object('sub',admin_id,'role','authenticated','aal','aal1')::text,true);
   begin perform public.pintart_admin_state('load','{}');raise exception 'AAL1 acessou fiscal';exception when insufficient_privilege then null;end;
-  perform set_config('request.jwt.claims',jsonb_build_object('sub',admin_id,'role','authenticated','aal','aal2')::text,true);
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',admin_id,'role','authenticated','aal','aal2','session_id',fixture_session,'amr',jsonb_build_array(jsonb_build_object('method','totp','timestamp',floor(extract(epoch from now())))))::text,true);
   q:=public.pintart_admin_state('save',jsonb_build_object('version',basev,'patch',valid_patch,'remove','[]'::jsonb));
   p:=q->'payload';v:=(q->>'version')::int;
   if p is distinct from (original||valid_patch) or v<>basev+1 then raise exception 'Dados fiscais ou anteriores alterados';end if;

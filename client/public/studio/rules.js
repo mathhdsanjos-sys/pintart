@@ -258,6 +258,8 @@
     const draft=clone(state),p=draft.stock.find(x=>x.id===input.product);
     if(!p)throw Error("Selecione um insumo.");
     const pack=number(p.pack,"Conteúdo por embalagem",0.000001);
+    const supplierId=input.supplier===undefined?(p.supplier||null):(input.supplier||null);
+    if(input.supplier!==undefined&&supplierId&&!(draft.suppliers||[]).some(s=>s.id===supplierId&&s.active!==false))throw Error("Selecione um fornecedor ativo.");
     if(p.trackPackages&&today&&input.date>today)throw Error("Data de compra futura não permitida.");
     if(p.trackPackages&&qty>500)throw Error("Registre até 500 embalagens por compra.");
     const lot=String(input.lot||"").trim(),expiry=input.expiry||null;
@@ -268,11 +270,11 @@
     const purchaseId=id();
     if(p.trackPackages){
       draft.stockPackages??=[];
-      for(let n=0;n<qty;n++)draft.stockPackages.push(createPackage(p,{id,lot,expiry,acquiredOn:input.date,purchaseId,cost:total/qty}));
+      for(let n=0;n<qty;n++)draft.stockPackages.push(createPackage({...p,supplier:supplierId},{id,lot,expiry,acquiredOn:input.date,purchaseId,cost:total/qty}));
       syncPackageBalance(draft,p);
     }
     draft.ledger.push({id:id(),date:input.date,type:"Saída",desc:"Compra: "+p.name,cat:"Estoque",amount:total,status:"Pago",method,purchaseId});
-    draft.movements.push({id:id(),date:input.date,product:p.id,type:"Compra",qty:quantity(qty*pack),note:"Lote "+(input.lot||"não informado")+" · validade "+(input.expiry||"não informada"),purchaseId});
+    draft.movements.push({id:id(),date:input.date,product:p.id,type:"Compra",qty:quantity(qty*pack),note:"Lote "+(input.lot||"não informado")+" · validade "+(input.expiry||"não informada"),purchaseId,...(input.supplier!==undefined?{supplierId,packSize:pack,packageCount:qty,measure:p.measure||""}:{})});
     return draft;
   }
   function safeCsvCell(value){

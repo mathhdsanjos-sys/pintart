@@ -7,7 +7,7 @@ function sandbox(){
   const nodes=new Map(),node=()=>({innerHTML:"",textContent:"",classList:{add(){},remove(){}},querySelector(){return null},querySelectorAll(){return []}});
   const ctx={document:{getElementById(k){if(!nodes.has(k))nodes.set(k,node());return nodes.get(k)},addEventListener(){},querySelector(){return null}},location:{hash:"",pathname:"/studio/index.html",search:""},history:{replaceState(){}},StudioCloud:{configured:true,subscribe(){},isBlocked:()=>false,hasSession:()=>true,hasPending:()=>false},Date,Intl,Math,JSON,Set,Map,URL,console};
   ctx.window=ctx;ctx.addEventListener=()=>{};vm.createContext(ctx);
-  vm.runInContext(load("rules.js"),ctx);vm.runInContext(load("fiscal.js"),ctx);vm.runInContext(load("app.js"),ctx);
+  vm.runInContext(load("rules.js"),ctx);vm.runInContext(load("fiscal.js"),ctx);vm.runInContext(load("directory.js"),ctx);vm.runInContext(load("app.js"),ctx);
   vm.runInContext("state=hydrate({});",ctx);
   return {ctx,nodes,run:code=>vm.runInContext(code,ctx)};
 }
@@ -175,4 +175,13 @@ test("fiscal: áreas privadas renderizam sem dados fictícios e escapam referên
  const html=run(`taxYear=today.slice(0,4);state.clients=[{id:"c",name:"<script>cliente</script>"}];state.services=[{id:"s",name:"Manicure"}];state.appointments=[{id:"appt",status:"Concluído",completedAt:today,client:"c",service:"s",price:100,cashbackDiscount:5}];state.fiscalInvoices=[{id:"appt",status:"Emitida externamente",reference:"<b>001</b>"}];tab="taxInvoices";tax()`);
  assert.match(html,/&lt;script&gt;cliente/);assert.match(html,/&lt;b&gt;001/);assert.match(html,/95,00/);
  assert.match(html,/taxInvoice:appt/);assert.match(html,/gov.br\/nfse/);
+});
+
+test("diretório profissional mostra contatos escapados, cotação e comparação",()=>{
+ const {run}=sandbox();
+ const html=run(`state.suppliers=[{id:"s",name:"<b>Fornecedor</b>",cat:"Materiais",phone:"+5547999999999",active:true}];state.stock=[{id:"p",name:"Gel",pack:10,measure:"g",supplier:"s",cost:10,sealed:1,open:0,usage:1,min:1}];state.supplierQuotes=[{id:"q",supplier:"s",product:"p",date:today,validUntil:"",qty:2,price:10,freight:4,packSize:10,measure:"g"}];suppliers()`);
+ assert.match(html,/&lt;b&gt;Fornecedor/);assert.match(html,/wa\.me\/5547999999999/);
+ const comp=run('tab="compare";suppliers()');assert.match(comp,/12,00/);assert.match(comp,/preferSupplier:q/);
+ const quotes=run('tab="quotes";suppliers()');assert.match(quotes,/24,00/);assert.match(quotes,/supplierQuote:q/);
+ assert.doesNotMatch(run('tab="purchaseHistory";suppliers()'),/NaN/);
 });

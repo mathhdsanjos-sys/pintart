@@ -73,13 +73,16 @@ Este documento organiza a implementação integral do briefing da plataforma.
 
 ### Fase 6 — Diretório interno
 
-- [ ] Fornecedores.
-- [ ] Manutenção predial.
-- [ ] Equipamentos.
-- [ ] Descartáveis.
-- [ ] WhatsApp direto.
-- [ ] Busca e filtros.
-- [ ] Controle restrito ao painel.
+- [x] Cotações comparáveis com frete, por insumo e fornecedor. (etapa 16)
+- [x] Vínculo da compra realizada ao fornecedor efetivo e histórico. (etapa 16)
+
+- [x] Fornecedores. (etapa 16)
+- [x] Manutenção predial. (etapa 16)
+- [x] Equipamentos. (etapa 16)
+- [x] Descartáveis. (etapa 16)
+- [x] WhatsApp direto. (etapa 16)
+- [x] Busca e filtros. (etapa 16)
+- [x] Controle restrito ao painel. (etapa 16)
 
 ## Decisões técnicas
 

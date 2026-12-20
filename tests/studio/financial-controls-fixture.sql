@@ -1,12 +1,13 @@
 -- All records and closure events are reverted in the subtransaction.
 do $test$
-declare p jsonb; v integer; basev integer; admin_id uuid; other uuid:=gen_random_uuid();
+declare p jsonb; v integer; basev integer; admin_id uuid; fixture_session uuid; other uuid:=gen_random_uuid();
  m date:=(date_trunc('month',now() at time zone 'America/Sao_Paulo')-interval '1 month')::date;
  month_key text:=to_char(m,'YYYY-MM'); today date:=(now() at time zone 'America/Sao_Paulo')::date;
  q jsonb; patch jsonb; r jsonb; fee jsonb; refund jsonb; ordinary jsonb; expected_id text; events_count integer;
 begin
  select payload,version into strict p,basev from public.pintart_state where id=1;
  select user_id into strict admin_id from pintart_private.admins limit 1;
+ select id into strict fixture_session from auth.sessions where user_id=admin_id order by created_at desc limit 1;
  select count(*) into events_count from pintart_private.financial_month_events;
  begin
   execute 'set local role authenticated';
@@ -14,7 +15,7 @@ begin
   begin perform public.pintart_admin_state('finance_list',jsonb_build_object('month',month_key));raise exception 'non-admin finance access';exception when insufficient_privilege then null;end;
   perform set_config('request.jwt.claims',jsonb_build_object('sub',admin_id,'role','authenticated','aal','aal1')::text,true);
   begin perform public.pintart_admin_state('finance_list',jsonb_build_object('month',month_key));raise exception 'AAL1 finance access';exception when insufficient_privilege then null;end;
-  perform set_config('request.jwt.claims',jsonb_build_object('sub',admin_id,'role','authenticated','aal','aal2')::text,true);
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',admin_id,'role','authenticated','aal','aal2','session_id',fixture_session,'amr',jsonb_build_array(jsonb_build_object('method','totp','timestamp',floor(extract(epoch from now())))))::text,true);
   r:=jsonb_build_object('id','stage14_receipt','date',m,'type','Entrada','status','Pago','method','Cartão','amount',100,'desc','Recebimento fixture','cat','Serviços','costCenter','Serviços','receiptRef','TEST-001');
   ordinary:=r||'{"id":"stage14_pending","amount":15,"status":"Pendente"}'::jsonb;
   patch:=jsonb_build_object('ledger',(p->'ledger')||jsonb_build_array(r,ordinary));
