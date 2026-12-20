@@ -94,28 +94,51 @@
    }
    return {signedOut:false};
  }
- const statePath="/rest/v1/pintart_state?id=eq.1&select=version,payload";
+ const statePath="/rest/v1/rpc/pintart_admin_state";
+ // JSONB may reorder object keys. Compare semantic values, not wire ordering.
+ const ordered=value=>{
+   if(Array.isArray(value))return value.map(ordered);
+   if(value!==null&&typeof value==="object"){
+     const obj=Object.create(null);
+     for(const key of Object.keys(value).sort())obj[key]=ordered(value[key]);
+     return obj;
+   }
+   return value;
+ };
+ const same=(a,b)=>JSON.stringify(ordered(a))===JSON.stringify(ordered(b));
+ async function stateRpc(action,args={}){
+   try{
+     const row=await http(statePath,{method:"POST",body:JSON.stringify({action,args})},true);
+     if(!row||!Number.isInteger(row.version)||row.version<0||!row.payload||typeof row.payload!=="object"||Array.isArray(row.payload))throw Error("Resposta do banco inválida.");
+     return row;
+   }catch(err){
+     if(err.code==="42501")throw Error("Esta conta não está autorizada para administrar a Pintart.");
+     if(err.code==="40001")throw Error("Outra sessão alterou os dados; nenhuma informação foi sobrescrita. Recarregue o painel.");
+     throw err;
+   }
+ }
  async function load(){
    if(loginFactors)throw Error("Valide o segundo fator antes de abrir o painel.");
    await validateSession();
-   const rows=await http(statePath,{},true);
-   if(!Array.isArray(rows)||rows.length!==1)throw Error("Esta conta não está autorizada para administrar a Pintart.");
-   const row=rows[0];version=row.version;revisionJSON=JSON.stringify(row.payload);blocked=false;pending=0;emit("online");return row.payload;
+   const row=await stateRpc("load");version=row.version;revisionJSON=JSON.stringify(row.payload);blocked=false;pending=0;emit("online");return row.payload;
  }
  function save(payload){
    if(blocked||portalBusy||!authorized()) return Promise.reject(Error("Sincronização bloqueada. Recarregue os dados."));
    const snapshot=JSON.parse(JSON.stringify(payload));
-   const serialized=JSON.stringify(snapshot);
-   if(serialized===revisionJSON&&pending===0)return Promise.resolve();
+   if(pending===0&&same(snapshot,JSON.parse(revisionJSON)))return Promise.resolve();
    pending++;emit("saving");
    const job=chain.then(async()=>{
      if(blocked)throw Error("Sincronização bloqueada.");
-     if(serialized===revisionJSON)return;
+     const baseline=JSON.parse(revisionJSON);
+     const patch=Object.create(null),remove=Object.keys(baseline).filter(k=>!Object.prototype.hasOwnProperty.call(snapshot,k));
+     for(const key of Object.keys(snapshot))
+       if(!Object.prototype.hasOwnProperty.call(baseline,key)||!same(snapshot[key],baseline[key]))patch[key]=snapshot[key];
+     if(!Object.keys(patch).length&&!remove.length)return;
      await validateSession();
      const expected=version;
-     const result=await http(statePath+"&version=eq."+expected,{method:"PATCH",headers:{Prefer:"return=representation"},body:JSON.stringify({version:expected+1,payload:snapshot})},true);
-     if(!Array.isArray(result)||result.length!==1)throw Error("Outra sessão alterou os dados; nenhuma informação foi sobrescrita. Recarregue o painel.");
-     version=result[0].version;revisionJSON=JSON.stringify(result[0].payload);
+     const result=await stateRpc("save",{version:expected,patch,remove});
+     if(result.version!==expected+1||!same(result.payload,snapshot))throw Error("O banco retornou uma versão diferente da esperada. Recarregue o painel antes de continuar.");
+     version=result.version;revisionJSON=JSON.stringify(result.payload);
    });
    chain=job.catch(err=>{blocked=true;emit("error",err.message)}).finally(()=>{pending=Math.max(0,pending-1);if(!blocked&&!pending)emit("online")});
    return job;
@@ -153,9 +176,8 @@
  async function snapshot(){
    if(!authorized()||blocked||pending)throw Error("Aguarde a sincronização ou recarregue o painel antes de gerar o backup.");
    await validateSession();
-   const rows=await http(statePath,{},true);
-   if(!Array.isArray(rows)||rows.length!==1)throw Error("Conta não autorizada ou banco indisponível.");
-   return {source:"cloud",version:rows[0].version,payload:rows[0].payload};
+   const row=await stateRpc("load");
+   return {source:"cloud",version:row.version,payload:row.payload};
  }
  async function register(email,password){
    if(!registrationOpen)throw Error("Cadastros administrativos fechados. Utilize a conta existente.");

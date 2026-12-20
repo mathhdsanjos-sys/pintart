@@ -25,14 +25,15 @@ function sandbox({denied=false,conflict=false,factors=[],failUser=false,failVeri
    }
    if(url.includes('/auth/v1/factors/')&&opts.method==='DELETE'){factors=factors.filter(f=>!url.endsWith(f.id));return ok({id:factorId})}
    if(url.endsWith('/rpc/pintart_automation'))return ok({alerts:[]});
-   if(!url.includes('/rest/v1/pintart_state'))throw Error('unexpected request');
-   if(denied||(!verified&&factors.some(f=>f.status==='verified')))return ok([]);
-   if(opts.method==='PATCH'){
-     const body=JSON.parse(opts.body);
-     if(conflict||!url.endsWith('version=eq.'+version))return ok([]);
-     version=body.version;payload=body.payload;
+   if(!url.endsWith('/rpc/pintart_admin_state'))throw Error('unexpected request');
+   if(denied||(!verified&&factors.some(f=>f.status==='verified')))return bad('42501',403);
+   const req=JSON.parse(opts.body);
+   if(req.action==='save'){
+     const body=req.args;
+     if(conflict||body.version!==version)return bad('40001',409);
+     payload={...payload,...body.patch};for(const key of body.remove)delete payload[key];version++;
    }
-   return ok([{version,payload}]);
+   return ok({version,payload});
  },Date,JSON,Error,Promise,Set,atob};
  vm.runInNewContext(source,ctx);return {cloud:ctx.window.StudioCloud,requests};
 }
@@ -41,8 +42,8 @@ test('authorized login loads persisted records; saves use optimistic version che
  assert.equal(JSON.stringify((await cloud.login('admin@example.invalid','secret')).payload), '{}');
  await cloud.save({clients:[{id:'a'}]});
  await cloud.save({clients:[{id:'a'},{id:'b'}]});
- const patches=requests.filter(x=>x.opts.method==='PATCH');
- assert.equal(patches.length,2);assert.match(patches[0].url,/version=eq\.0$/);assert.match(patches[1].url,/version=eq\.1$/);
+ const patches=requests.filter(x=>x.url.endsWith('/rpc/pintart_admin_state')&&JSON.parse(x.opts.body).action==='save');
+ assert.equal(patches.length,2);assert.equal(JSON.parse(patches[0].opts.body).args.version,0);assert.equal(JSON.parse(patches[1].opts.body).args.version,1);
  assert.equal(patches[0].opts.headers.Authorization,'Bearer '+token('aal1'));
 });
 test('non-authorized user cannot save',async()=>{
@@ -68,9 +69,9 @@ test('backup lê a versão persistida sem escrever no banco',async()=>{
  assert.equal(snapshot.version,1);
  assert.equal(snapshot.source,'cloud');
  assert.equal(JSON.stringify(snapshot.payload),'{"clients":[{"id":"a"}]}');
- assert.equal(requests.at(-1).opts.method,undefined);
+ assert.equal(JSON.parse(requests.at(-1).opts.body).action,'load');
  assert.equal(requests.at(-1).opts.headers.Authorization,'Bearer '+token('aal1'));
- assert.equal(requests.filter(x=>x.opts.method==='PATCH').length,1);
+ assert.equal(requests.filter(x=>x.url.endsWith('/rpc/pintart_admin_state')&&JSON.parse(x.opts.body).action==='save').length,1);
  await cloud.logout();
  await assert.rejects(cloud.snapshot(),/Aguarde a sincronização/);
 });
@@ -141,12 +142,13 @@ test('aprovação de pedido usa versão atual e recarrega o estado confirmado',a
      const ok=data=>({ok:true,json:async()=>data});
      if(url.includes('/auth/v1/token'))return ok({access_token:token('aal2'),refresh_token:'fake',expires_in:3600});
      if(url.includes('/auth/v1/user'))return ok({id:'admin',factors:[totp()]});
+     if(url.endsWith('/rpc/pintart_admin_state'))return ok({version,payload});
      if(url.includes('/rpc/')){
        const data=JSON.parse(opts.body);seen.push(data);
        if(data.action==='admin_list')return ok([]);
        assert.equal(data.args.version,3);version=4;payload={appointments:[{id:'confirmed'}]};return ok({status:'Aprovado'});
      }
-     return ok([{version,payload}]);
+     return ok({version,payload});
    },Date,JSON,Error,Promise,Set,atob};
  vm.runInNewContext(original,ctx);const cloud=ctx.window.StudioCloud;
  await cloud.login('admin@example.invalid','secret');
@@ -170,4 +172,25 @@ test('automação exige sessão validada e envia apenas operações permitidas c
  assert.match(req.url,/rpc\/pintart_automation$/);
  assert.equal(req.opts.headers.Authorization,'Bearer '+token('aal2'));
  assert.deepEqual(JSON.parse(req.opts.body),{action:'done',args:{id:factorId}});
+});
+
+test('envia somente seções modificadas, remove chaves explicitamente e ignora ordem das propriedades',async()=>{
+ const {cloud,requests}=sandbox();await cloud.login('admin@example.invalid','secret');
+ await cloud.save({clients:[{id:'a',name:'Teste'}],settings:{a:1,b:2},other:'old'});
+ await cloud.save({clients:[{name:'Teste',id:'a'}],settings:{b:2,a:1},other:'old'});
+ await cloud.save({clients:[{id:'a',name:'Teste'}],settings:{b:3,a:1}});
+ const saves=requests.filter(x=>x.url.endsWith('/rpc/pintart_admin_state')).map(x=>JSON.parse(x.opts.body)).filter(x=>x.action==='save');
+ assert.equal(saves.length,2);
+ assert.deepEqual(saves[1].args,{version:1,patch:{settings:{b:3,a:1}},remove:['other']});
+ assert.ok(requests.every(x=>!x.url.includes('/rest/v1/pintart_state')));
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal((await cloud.snapshot()).payload.settings.b,3);
+});
+test('gravações em fila calculam alterações em relação à última versão confirmada',async()=>{
+ const {cloud,requests}=sandbox();await cloud.login('admin@example.invalid','secret');
+ const first=cloud.save({clients:[{id:'a'}],settings:{name:'Teste'}});
+ const second=cloud.save({clients:[{id:'a'}],settings:{name:'Alterado'}});
+ await Promise.all([first,second]);
+ const saves=requests.filter(x=>x.url.endsWith('/rpc/pintart_admin_state')).map(x=>JSON.parse(x.opts.body)).filter(x=>x.action==='save');
+ assert.equal(saves.length,2);assert.deepEqual(saves[1].args.patch,{settings:{name:'Alterado'}});assert.equal(saves[1].args.version,1);
 });
