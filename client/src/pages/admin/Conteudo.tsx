@@ -123,12 +123,12 @@ export function LojaAdmin() {
           <div className="h-56">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={grafico}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2d6c4" />
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
                 <XAxis dataKey="dia" fontSize={11} />
                 <YAxis fontSize={11} allowDecimals={false} />
                 <Tooltip />
-                <Bar dataKey="views" name="Vitrine" fill="#b08d57" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="clicks" name="Cliques" fill="#7e3f55" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="views" name="Vitrine" fill="var(--nude)" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="clicks" name="Cliques" fill="var(--navy)" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>

@@ -61,13 +61,13 @@ export default function Financeiro() {
               <div className="h-64">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={grafico}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#e2d6c4" />
+                    <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
                     <XAxis dataKey="dia" fontSize={11} />
                     <YAxis fontSize={11} />
                     <Tooltip formatter={(v: number) => brl(v * 100)} />
                     <Legend />
-                    <Bar dataKey="entradas" name="Entradas" fill="#7e3f55" radius={[4, 4, 0, 0]} />
-                    <Bar dataKey="saidas" name="Saídas" fill="#b08d57" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="entradas" name="Entradas" fill="var(--navy)" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="saidas" name="Saídas" fill="var(--nude)" radius={[4, 4, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>

@@ -6,15 +6,15 @@
 @theme inline {
   --font-display: "Fraunces", ui-serif, Georgia, serif;
   --font-sans: "Manrope", ui-sans-serif, system-ui, sans-serif;
-  --color-brass: #b08d57;
-  --color-ametista: #7e3f55;
-  --color-blush: #efdde0;
-  --color-sage: #6f8f6c;
-  --color-paper: #fffdf8;
-  --color-espresso: #2a1d18;
-  --color-ametista-deep: #5e2d40;
-  --color-ivory: #f6f1e8;
-  --color-sage-deep: #4d6a4a;
+  --color-brass: var(--nude);
+  --color-ametista: var(--navy);
+  --color-blush: var(--blush);
+  --color-sage: var(--sage);
+  --color-paper: var(--paper);
+  --color-espresso: var(--espresso);
+  --color-ametista-deep: var(--navy-deep);
+  --color-ivory: var(--ivory);
+  --color-sage-deep: var(--sage);
   --color-danger: #a4382f;
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
@@ -176,7 +176,7 @@
 
 @layer utilities {
   .grain {
-    background-image: radial-gradient(rgba(42, 29, 24, 0.035) 1px, transparent 1px);
+    background-image: radial-gradient(rgba(20, 40, 61, 0.045) 1px, transparent 1px);
     background-size: 3px 3px;
   }
   .rule-brass {
