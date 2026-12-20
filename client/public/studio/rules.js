@@ -346,5 +346,31 @@
     }
     return "\uFEFF"+lines.join("\r\n");
   }
-  return {methods,discount,netPrice,number,isDate,minutes,roundMoney,effectivePrice,parseRecipe,bookingQuote,checkSlot,pixAdvance,recordPixAdvance,refundPixAdvance,changeStatus,completeAppointment,registerPurchase,safeCsvCell,validMonth,monthlyFinance,monthlyFinanceCSV,packageRows,usablePackage,usableStock,stockValue,activateTracking,openTrackedPackage,discardPackage};
+  // Current qualification is based on completed visits, not manually editable client tags.
+  function recurringClients(state,today){
+    return new Set((state.appointments||[]).filter(a=>a.status==="Concluído"&&isDate(a.date)&&a.date<=today&&isDate(a.completedAt)&&a.completedAt<=today).map(a=>a.client));
+  }
+  function agendaMetrics(state,week,today){
+    const cfg=state.settings||{}, names=["domingo","segunda","terca","quarta","quinta","sexta","sabado"];
+    const days=String(cfg.days||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/-feira/g,"").replace(/\s+e\s+/g,",").split(",").map(s=>s.trim());
+    const valid=days.length>0&&days.every(d=>names.includes(d));
+    const start=minutes(cfg.start),end=minutes(cfg.end),daily=Math.max(0,end-start);
+    const enabled=new Set(valid?week.filter(d=>days.includes(names[new Date(d+"T12:00:00Z").getUTCDay()])):[]);
+    const recurring=recurringClients(state,today),appointments=(state.appointments||[]).filter(a=>week.includes(a.date)&&activeStatuses.has(a.status));
+    const historical=(state.appointments||[]).filter(a=>a.status==="Concluído"&&isDate(a.completedAt)&&a.completedAt<=today&&isDate(a.date)&&a.date<=today);
+    const earliest=new Map();
+    for(const a of historical){const visit=a.date>a.completedAt?a.date:a.completedAt;if(!earliest.has(a.client)||visit<earliest.get(a.client))earliest.set(a.client,visit)}
+    let occupied=0, recurrent=0;
+    for(const a of appointments){
+      if(!enabled.has(a.date))continue;
+      const t=minutes(a.time),used=Math.max(0,Math.min(end,t+Number(a.duration||0))-Math.max(start,t));
+      occupied+=used;
+      if(earliest.has(a.client)&&earliest.get(a.client)<a.date)recurrent+=used;
+    }
+    const capacity=enabled.size*daily;
+    const future=new Set((state.appointments||[]).filter(a=>a.date>=today&&["Pendente","Confirmado"].includes(a.status)).map(a=>a.client));
+    const followUp=(state.clients||[]).filter(c=>recurring.has(c.id)&&!future.has(c.id));
+    return {valid,capacity,occupied,recurrent,occupation:capacity?Math.round(100*occupied/capacity):0,recurringOccupation:capacity?Math.round(100*recurrent/capacity):0,scheduled:appointments.length,followUp};
+  }
+  return {recurringClients,agendaMetrics,methods,discount,netPrice,number,isDate,minutes,roundMoney,effectivePrice,parseRecipe,bookingQuote,checkSlot,pixAdvance,recordPixAdvance,refundPixAdvance,changeStatus,completeAppointment,registerPurchase,safeCsvCell,validMonth,monthlyFinance,monthlyFinanceCSV,packageRows,usablePackage,usableStock,stockValue,activateTracking,openTrackedPackage,discardPackage};
 });

@@ -135,3 +135,20 @@ test("tipografia local está incluída no painel e portal, sem relaxar política
    const file=fs.readFileSync(path.join(__dirname,"../../client/public/studio",asset[1]));assert.ok(file.length>10000);assert.equal(file.readUInt32BE(0),0x00010000);
  }
 });
+
+test("agenda inteligente mostra ocupação, retenção e preferência opt-in",()=>{
+ const {run}=sandbox();
+ assert.equal(run("state.settings.portalPriority"),false);
+ assert.equal(run("state.settings.priorityReleaseDays"),2);
+ assert.match(run("settingsFields('agenda')"),/Preferência no portal/);
+ const html=run("tab='occupancy';agenda()");
+ assert.match(html,/Ocupação da semana/);assert.match(html,/Retenção de clientes/);
+ assert.match(html,/Semana anterior/);assert.doesNotMatch(html,/NaN/);
+});
+test("painel agrupa fila do portal pela classificação do servidor",()=>{
+ const {run}=sandbox();
+ const html=run("portalWaitRows=[{client:'<Nova>',segment:'new',date:'2099-01-01',service:'Gel',period:'any',status:'Aguardando'},{client:'Recorrente',segment:'recurring',date:'2099-01-01',service:'Gel',period:'any',status:'Aguardando'}];portalWaitPanel()");
+ assert.match(html,/Clientes recorrentes \(1\)/);assert.match(html,/Novas clientes \(1\)/);
+ assert.match(html,/&lt;Nova&gt;/);assert.doesNotMatch(html,/Sem classificação/);
+ assert.ok(html.indexOf("Recorrente")<html.indexOf("&lt;Nova&gt;"));
+});
