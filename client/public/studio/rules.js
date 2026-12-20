@@ -56,6 +56,8 @@
     if(start<minutes(state.settings.start)||start+duration>minutes(state.settings.end))throw Error("O procedimento não cabe no horário de atendimento.");
     if(state.appointments.some(a=>a.id!==ignoreId&&a.date===appointment.date&&activeStatuses.has(a.status)&&minutes(a.time)<start+duration&&minutes(a.time)+Number(a.duration)>start))throw Error("Conflito de horário. Escolha outra vaga.");
   }
+  const discount=a=>roundMoney(Number(a.cashbackDiscount||0));
+  const netPrice=a=>roundMoney(Number(a.price)-discount(a));
   function pixAdvance(state,aid){
     const original=state.ledger.find(l=>l.pixAdvanceFor===aid);
     const refund=original&&state.ledger.find(l=>l.pixRefundFor===original.id);
@@ -73,7 +75,7 @@
     if(!a||!["Pendente","Confirmado"].includes(a.status))throw Error("Selecione um atendimento ativo.");
     if(pixAdvance(state,aid).original)throw Error("Este atendimento já possui histórico de sinal.");
     if(!isDate(input.date)||input.date>today)throw Error("Informe uma data de crédito válida, não futura.");
-    const raw=number(input.amount,"Valor recebido",.01,a.price),amount=roundMoney(raw);
+    const raw=number(input.amount,"Valor recebido",.01,netPrice(a)),amount=roundMoney(raw);
     if(Math.abs(raw-amount)>1e-8)throw Error("Informe o valor com até dois decimais.");
     const ref=pixBankRef(state,input.reference),draft=clone(state);
     const c=draft.clients.find(x=>x.id===a.client),s=draft.services.find(x=>x.id===a.service);
@@ -100,6 +102,11 @@
       checkSlot(draft,a,aid);
     }
     if(["Cancelado","No show"].includes(target)&&pixAdvance(draft,aid).received>0)throw Error("Existe sinal recebido. Registre o estorno integral após conferência no banco antes de cancelar ou marcar falta.");
+    if(["Cancelado","No show"].includes(target)&&discount(a)>0){
+      const c=draft.clients.find(x=>x.id===a.client);
+      if(!c)throw Error("Cliente não encontrada.");
+      c.cashback=roundMoney(Number(c.cashback||0)+discount(a));
+    }
     if(target==="No show"){
       const c=draft.clients.find(x=>x.id===a.client);
       if(!c)throw Error("Cliente não encontrada.");
@@ -110,7 +117,7 @@
   }
   function completeAppointment(state,aid,{today,id,method}){
     if(!isDate(today))throw Error("Data de recebimento inválida.");
-    if(!methods.includes(method))throw Error("Informe a forma de pagamento utilizada.");
+    if(!methods.includes(method)&&method!=="Cashback")throw Error("Informe a forma de pagamento utilizada.");
     const old=state.appointments.find(a=>a.id===aid);
     if(!old)throw Error("Atendimento não encontrado.");
     if(terminalStatuses.has(old.status))throw Error("Atendimento já encerrado.");
@@ -118,11 +125,14 @@
     const s=draft.services.find(x=>x.id===a.service),c=draft.clients.find(x=>x.id===a.client);
     if(!s||!c)throw Error("Serviço ou cliente não encontrado.");
     if(draft.ledger.some(x=>x.appointmentId===aid))throw Error("Já existe lançamento vinculado a este atendimento.");
-    const price=roundMoney(number(a.price,"Valor do atendimento"));
+    number(a.price,"Valor do atendimento");
+    const price=netPrice(a);
     const advance=pixAdvance(draft,aid).received,remaining=roundMoney(price-advance);
     if(Number(a.portalSignalRequired||0)>advance)throw Error("Confirme o recebimento do sinal exigido antes de concluir.");
     if(remaining<0)throw Error("Sinal superior ao valor do atendimento.");
     if(remaining===0&&advance>0)method="Pix";
+    if(price===0&&discount(a)>0)method="Cashback";
+    else if(method==="Cashback")throw Error("Cashback não é uma forma de receber dinheiro.");
     const recipe=parseRecipe(s.recipe,draft.stock);
     const extras=number(a.extras??0,"Reparos",0,10,true);
     if(extras){
@@ -183,5 +193,5 @@
     if(/^[\s\uFEFF]*[=+@-]/.test(val)||/^[\t\r\n]/.test(val))val="'"+val;
     return '"'+val.replaceAll('"','""')+'"';
   }
-  return {methods,number,isDate,minutes,roundMoney,effectivePrice,parseRecipe,bookingQuote,checkSlot,pixAdvance,recordPixAdvance,refundPixAdvance,changeStatus,completeAppointment,registerPurchase,safeCsvCell};
+  return {methods,discount,netPrice,number,isDate,minutes,roundMoney,effectivePrice,parseRecipe,bookingQuote,checkSlot,pixAdvance,recordPixAdvance,refundPixAdvance,changeStatus,completeAppointment,registerPurchase,safeCsvCell};
 });

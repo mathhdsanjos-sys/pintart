@@ -67,3 +67,13 @@ test("alteração e consulta de Pix usam somente identificador do atendimento na
  assert.equal(calls.at(-1).data.args.client_id,undefined);
  await api.logout();await assert.rejects(api.rpc("pix_details",{appointment_id:"appt-1"}),/login/);
 });
+
+test("lista de espera e cashback passam apenas argumentos do pedido e sessão autenticada",async()=>{
+ const {api,calls}=sandbox();await api.login("cliente@example.invalid","secret");
+ await api.rpc("wait_join",{service_id:"svc",date:"2099-01-02",period:"morning"});
+ assert.deepEqual(calls.at(-1).data.args,{service_id:"svc",date:"2099-01-02",period:"morning"});
+ await api.rpc("cashback_request",{appointment_id:"appt",amount:"10.00"});
+ assert.deepEqual(calls.at(-1).data.args,{appointment_id:"appt",amount:"10.00"});
+ assert.equal(calls.at(-1).opts.headers.Authorization,"Bearer mock-token");
+ await api.logout();await assert.rejects(api.rpc("wait_accept",{id:"w"}),/login/);
+});

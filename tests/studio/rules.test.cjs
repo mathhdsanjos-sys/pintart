@@ -109,3 +109,26 @@ test("sinal obrigatório do portal bloqueia confirmação e conclusão até o cr
  assert.equal(confirmed.appointments[0].status,"Confirmado");
  assert.equal(R.completeAppointment(confirmed,"a1",{today:day,id,method:"Pix"}).ledger.find(l=>l.appointmentId==="a1").amount,25);
 });
+
+test("cashback reduz valor em caixa e gera crédito somente no valor monetário líquido",()=>{
+ const old=fixture();old.appointments[0].cashbackDiscount=10;old.clients[0].cashback=15;
+ const paid=receive(old,15),done=R.completeAppointment(paid,"a1",{today:day,id,method:"Cartão"});
+ assert.equal(done.ledger.find(l=>l.appointmentId==="a1").amount,25);
+ assert.equal(done.ledger.reduce((n,l)=>n+l.amount,0),40);
+ assert.equal(done.clients[0].cashback,17);
+ assert.equal(done.appointments[0].price,50);
+ assert.throws(()=>receive(old,41),/Valor recebido/);
+});
+test("cancelamento e falta devolvem cashback uma única vez; exigem estorno prévio de Pix",()=>{
+ const old=fixture();old.appointments[0].cashbackDiscount=10;old.clients[0].cashback=15;
+ assert.throws(()=>R.changeStatus(receive(old,1),"a1","Cancelado"),/estorno/);
+ const canceled=R.changeStatus(old,"a1","Cancelado");assert.equal(canceled.clients[0].cashback,25);
+ assert.equal(R.changeStatus(canceled,"a1","Cancelado").clients[0].cashback,25);
+ assert.equal(R.changeStatus(old,"a1","No show").clients[0].cashback,25);
+});
+test("quitação integral em cashback não registra recebimento nem gera novo crédito",()=>{
+ const old=fixture();old.appointments[0].cashbackDiscount=50;old.clients[0].cashback=0;
+ const done=R.completeAppointment(old,"a1",{today:day,id,method:"Cashback"});
+ assert.equal(done.ledger[0].amount,0);assert.equal(done.ledger[0].method,"Cashback");assert.equal(done.clients[0].cashback,0);
+ assert.throws(()=>R.completeAppointment(fixture(),"a1",{today:day,id,method:"Cashback"}),/não é uma forma/);
+});

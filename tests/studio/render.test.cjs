@@ -86,3 +86,17 @@ test("Pix do portal desativado por padrão e sinal obrigatório visível no aten
  const html=run("pixAppointmentPanel({id:'a',price:100,status:'Pendente',portalSignalRequired:25})");
  assert.match(html,/Sinal obrigatório/);assert.match(html,/Aguardando sinal conferido/);
 });
+
+test("admin exibe resgate separado de reservas e fila de espera separada de mensagens",()=>{
+ const {run}=sandbox(),html=run(`portalRows=[{kind:'cashback',id:'r',client:'Teste',service:'Unhas',date:'2099-01-01',time:'10:00',price:50,duration:60,amount:10}];portalWaitRows=[{id:'w',client:'<Cliente>',service:'Unhas',date:'2099-01-01',period:'morning',status:'Ofertada',offer_time:'10:00',expires_at:'2099-01-01T12:00:00Z'}];portalRequests()`);
+ assert.match(html,/Desconto solicitado/);assert.match(html,/Lista de espera do portal/);assert.match(html,/&lt;Cliente&gt;/);assert.match(html,/waitRefresh/);
+ assert.match(html,/não confirma o horário nem envia mensagens/);
+});
+test("configurações mantêm novos módulos desligados e atendimento desconta cashback",()=>{
+ const {run}=sandbox();
+ assert.equal(run("state.settings.portalWait"),false);assert.equal(run("state.settings.portalCashback"),false);
+ assert.match(run("settingsFields()"),/Lista de espera no portal/);
+ assert.match(run("settingsFields()"),/Resgate de cashback no portal/);
+ const html=run("pixAppointmentPanel({id:'a',price:50,cashbackDiscount:50,status:'Confirmado'})");
+ assert.match(html,/Desconto de cashback/);assert.doesNotMatch(html,/pixReceive:a|pixCode:a/);
+});
