@@ -97,3 +97,14 @@ O projeto continuará inicialmente na arquitetura atual para preservar o que já
 - dados empresariais e fiscais;
 - provedor de emissão fiscal;
 - fornecedores e custos de materiais.
+
+### Fase 7 — Preparação da operação (homologação Supabase)
+
+- [x] Checklist de perfil, horário, serviços e estado da abertura.
+- [x] Liberação explícita de conta por cliente, revogação e auditoria no banco.
+- [x] Testes automatizados de segregação e regressão dos módulos.
+- [ ] Validar redirecionamento, envio e recepção de convite externo e recuperação de senha.
+- [ ] Conferir catálogo, preços, horários, políticas e dados de contato reais.
+- [ ] Testar fluxo autenticado real: Raquel com MFA lembrado, cliente piloto, reserva e aprovação, alterações e cancelamento.
+- [ ] Confirmar procedimentos de backup e restauração, incluindo vínculos e eventos privados.
+- [ ] Abrir agenda somente após piloto e validação da administradora; avaliar publicação definitiva separadamente.

@@ -185,3 +185,5 @@ test("diretório profissional mostra contatos escapados, cotação e comparaçã
  const quotes=run('tab="quotes";suppliers()');assert.match(quotes,/24,00/);assert.match(quotes,/supplierQuote:q/);
  assert.doesNotMatch(run('tab="purchaseHistory";suppliers()'),/NaN/);
 });
+
+test("preparação exibe estado real sem inventar contas liberadas",()=>{const {run}=sandbox();assert.match(run("launch()"),/Nenhuma conta de cliente liberada/);assert.match(run("launch()"),/Atualize as verificações/);assert.match(run("state.clients=[{id:'c',name:'<script>x</script>',email:'c@example.invalid'}];launchInfo={integrity:true,clients:[{id:'c',status:'Conta confirmada',can_bind:true,can_revoke:false,revision:0}]};launch()"),/&lt;script&gt;.*launchBind:c/);});

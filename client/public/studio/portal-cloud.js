@@ -72,7 +72,7 @@
      setSession(tokens);
      const user=await http("/auth/v1/user",undefined,true);
      if(!user?.email||user.factors?.some(f=>f.status==="verified"))throw Error("Para esta conta, solicite recuperação segura pelo estúdio.");
-     await rpc("catalog");
+     if(await http("/rest/v1/rpc/pintart_customer_activation",{},true)!==true)throw Error("Ativação não autorizada. Consulte o estúdio.");
      invitation=true;
      return {email:user.email};
    }catch(err){await logout();throw err}

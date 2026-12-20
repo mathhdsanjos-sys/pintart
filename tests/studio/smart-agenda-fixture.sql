@@ -22,6 +22,8 @@ begin
   perform set_config('request.jwt.claims',jsonb_build_object('sub',admin_id,'role','authenticated','aal','aal2','session_id',fixture_session,'amr',jsonb_build_array(jsonb_build_object('method','totp','timestamp',floor(extract(epoch from now())))))::text,true);
   perform public.pintart_admin_state('save',jsonb_build_object('version',basev,'patch',p,'remove','[]'::jsonb));v:=basev+1;
   set constraints all immediate;
+  perform public.pintart_launch('bind',jsonb_build_object('version',v,'client_id','stage13_new','revision',0,'reason','Fixture'));
+  perform public.pintart_launch('bind',jsonb_build_object('version',v,'client_id','stage13_rec','revision',0,'reason','Fixture'));
   execute 'set local role authenticated';
   perform set_config('request.jwt.claims',jsonb_build_object('sub',cnew,'role','authenticated','aal','aal1')::text,true);
   q:=public.pintart_portal('catalog','{}');

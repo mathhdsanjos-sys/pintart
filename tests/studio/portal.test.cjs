@@ -14,6 +14,7 @@ function sandbox({denied=false,mfa=false}={}){
   if(url.endsWith("/challenge"))return ok({id:"mock-challenge"});
   if(url.endsWith("/verify"))return ok({access_token:"mock-mfa",refresh_token:"mock-refresh2",expires_in:3600});
   if(url.includes("/logout")||url.includes("/recover?"))return ok({});
+  if(url.endsWith("/rpc/pintart_customer_activation"))return ok(!denied);
   if(url.includes("/rpc/"))return denied?{ok:false,status:403,json:async()=>({code:"42501"})}:ok(data.action==="catalog"?{name:"Cliente",services:[],open:false}:{status:"Solicitado"});
   throw Error("Unexpected request");
  }};
@@ -46,6 +47,8 @@ test("convite confirma vínculo e só autoriza definir senha, encerrando sessão
  const {api,calls}=sandbox();
  const result=await api.beginInvitation({access_token:"invite-token",refresh_token:"invite-refresh",expires_in:3600});
  assert.equal(result.email,"cliente@example.invalid");
+ assert.ok(calls.some(c=>c.url.endsWith("/rpc/pintart_customer_activation")));
+ assert.ok(!calls.some(c=>c.url.endsWith("/rpc/pintart_portal")));
  await assert.rejects(api.rpc("mine"),/login/);
  await assert.rejects(api.finishInvitation("short"),/12 a 128/);
  await api.finishInvitation("senha-de-teste-longa");
@@ -76,4 +79,10 @@ test("lista de espera e cashback passam apenas argumentos do pedido e sessão au
  assert.deepEqual(calls.at(-1).data.args,{appointment_id:"appt",amount:"10.00"});
  assert.equal(calls.at(-1).opts.headers.Authorization,"Bearer mock-token");
  await api.logout();await assert.rejects(api.rpc("wait_accept",{id:"w"}),/login/);
+});
+
+test("convite sem identidade elegível não permite definir senha",async()=>{
+ const {api}=sandbox({denied:true});
+ await assert.rejects(api.beginInvitation({access_token:"invite-token",refresh_token:"invite-refresh",expires_in:3600}),/não autorizada/);
+ await assert.rejects(api.finishInvitation("senha-de-teste-longa"),/Link inválido/);
 });

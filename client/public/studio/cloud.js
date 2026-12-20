@@ -181,6 +181,24 @@
    chain=job.catch(err=>{blocked=true;emit("error",err.message)}).finally(()=>{pending=Math.max(0,pending-1);if(!blocked&&!pending)emit("online")});
    return job;
  }
+ async function launch(action="status",options={}){
+   if(!authorized()||blocked||pending||portalBusy)throw Error("Aguarde a sincronização ou entre novamente.");
+   if(aal()!=="aal2")throw Error("Segundo fator obrigatório para gerenciar acessos.");
+   if(!["status","bind","revoke"].includes(action))throw Error("Operação inválida.");
+   portalBusy=true;
+   try{
+     await validateSession();
+     const args=action==="status"?{}:{version,client_id:options.id,revision:options.revision,reason:options.reason};
+     const result=await http("/rest/v1/rpc/pintart_launch",{method:"POST",body:JSON.stringify({action,args})},true);
+     if(result?.version!==version)throw Error("Painel desatualizado. Recarregue os dados antes de continuar.");
+     if(typeof result.integrity!=="boolean"||!Array.isArray(result.clients)||result.clients.some(x=>typeof x.id!=="string"||typeof x.status!=="string"||typeof x.account!=="string"||!Number.isInteger(x.revision)||x.revision<0||typeof x.can_bind!=="boolean"||typeof x.can_revoke!=="boolean")||new Set(result.clients.map(x=>x.id)).size!==result.clients.length)throw Error("Resposta de acessos inválida.");
+     return result;
+   }catch(err){
+     if(err.code==="40001")throw Error("Painel ou vínculo desatualizado. Atualize a lista ou recarregue os dados.");
+     if(err.code==="42501")throw Error("Acesso administrativo com segundo fator obrigatório.");
+     throw err;
+   }finally{portalBusy=false}
+ }
  async function financeMonth(action,month,options={}){
    if(!authorized()||blocked||pending||portalBusy)throw Error("Aguarde a sincronização ou entre novamente.");
    if(!["list","report","close","reopen"].includes(action)||!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))throw Error("Operação financeira inválida.");
@@ -295,6 +313,6 @@
    });
    rememberedId=null;session=null;version=null;revisionJSON=null;blocked=false;pending=0;loginFactors=null;emit("offline");
  }
- window.StudioCloud=Object.freeze({configured,registrationOpen,login,verifyLogin,register,logout,load,save,resume,canRemember,hasRemembered:()=>!!readRemembered(),isExpired,rememberedUntil:()=>rememberedId?deadline():0,snapshot,financeMonth,automationTask,portalWaitlist,portalAdminList,portalAdminDecision,listFactors,enrollTotp,confirmEnrollment,removeFactor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn)},hasSession:authorized,awaitingMfa:()=>!!session&&!!loginFactors,hasPending:()=>pending>0||portalBusy,isBlocked:()=>blocked});
+ window.StudioCloud=Object.freeze({configured,registrationOpen,login,verifyLogin,register,logout,load,save,resume,canRemember,hasRemembered:()=>!!readRemembered(),isExpired,rememberedUntil:()=>rememberedId?deadline():0,snapshot,launch,financeMonth,automationTask,portalWaitlist,portalAdminList,portalAdminDecision,listFactors,enrollTotp,confirmEnrollment,removeFactor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn)},hasSession:authorized,awaitingMfa:()=>!!session&&!!loginFactors,hasPending:()=>pending>0||portalBusy,isBlocked:()=>blocked});
 })();
 
