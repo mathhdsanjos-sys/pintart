@@ -61,14 +61,14 @@ Este documento organiza a implementação integral do briefing da plataforma.
 
 ### Fase 5 — Fiscal e tributário
 
-- [ ] Configuração tributária.
-- [ ] Monitoramento do limite do MEI.
-- [ ] DAS e calendário fiscal.
-- [ ] Simulador de regimes.
-- [ ] Fator R.
-- [ ] Prévia de impostos.
+- [x] Configuração tributária. (controle gerencial, parâmetros confirmados manualmente; etapa 15)
+- [x] Monitoramento do limite do MEI. (controle gerencial, parâmetros confirmados manualmente; etapa 15)
+- [x] DAS e calendário fiscal. (controle gerencial, parâmetros confirmados manualmente; etapa 15)
+- [x] Simulador de regimes. (controle gerencial, parâmetros confirmados manualmente; etapa 15)
+- [x] Fator R. (controle gerencial, parâmetros confirmados manualmente; etapa 15)
+- [x] Prévia de impostos. (controle gerencial, parâmetros confirmados manualmente; etapa 15)
 - [ ] Integração com emissor fiscal.
-- [ ] NFS-e para cursos e serviços conforme configuração.
+- [ ] NFS-e para cursos e serviços conforme configuração. (checklist manual de serviços implementado; emissão pendente)
 - [ ] XML, PDF e auditoria fiscal.
 
 ### Fase 6 — Diretório interno

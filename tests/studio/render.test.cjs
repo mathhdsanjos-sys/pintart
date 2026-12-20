@@ -7,7 +7,7 @@ function sandbox(){
   const nodes=new Map(),node=()=>({innerHTML:"",textContent:"",classList:{add(){},remove(){}},querySelector(){return null},querySelectorAll(){return []}});
   const ctx={document:{getElementById(k){if(!nodes.has(k))nodes.set(k,node());return nodes.get(k)},addEventListener(){},querySelector(){return null}},location:{hash:"",pathname:"/studio/index.html",search:""},history:{replaceState(){}},StudioCloud:{configured:true,subscribe(){},isBlocked:()=>false,hasSession:()=>true,hasPending:()=>false},Date,Intl,Math,JSON,Set,Map,URL,console};
   ctx.window=ctx;ctx.addEventListener=()=>{};vm.createContext(ctx);
-  vm.runInContext(load("rules.js"),ctx);vm.runInContext(load("app.js"),ctx);
+  vm.runInContext(load("rules.js"),ctx);vm.runInContext(load("fiscal.js"),ctx);vm.runInContext(load("app.js"),ctx);
   vm.runInContext("state=hydrate({});",ctx);
   return {ctx,nodes,run:code=>vm.runInContext(code,ctx)};
 }
@@ -22,7 +22,8 @@ test("planejamento tributário sem limite não quebra o HTML",()=>{
   const {run}=sandbox();
   const html=run("tax()");
   assert.ok(html.includes("Limite ainda não configurado"));assert.ok(html.includes("width:0%"));assert.ok(!html.includes("NaN"));
-  assert.ok(run("state.settings.limit=1000;tax()").includes("Margem até o limite"));
+  assert.ok(run("state.settings.limit=1000;tax()").includes("Limite ainda não configurado"));
+  assert.match(run("taxYear='2026';state.fiscalYears=[{id:taxYear,regime:'MEI',startMonth:1,limit:null}];tax()"),/81.000/);
 });
 test("capacidade de agenda acompanha horários configurados",()=>{
   const {run}=sandbox();
@@ -163,4 +164,15 @@ test("controle financeiro mostra fechamento apenas após consultar o banco e esc
 test("relatório inclui centro de custo, taxas, ajustes e exportação Excel",()=>{
  const {run}=sandbox(),html=run("tab='monthly';finance()");
  assert.match(html,/Centros de custo/);assert.match(html,/Taxas vinculadas/);assert.match(html,/reportXLSX/);
+});
+
+test("fiscal: áreas privadas renderizam sem dados fictícios e escapam referências",()=>{
+ const {run}=sandbox();
+ for(const t of ["taxCalendar","taxSimulation","taxInvoices"]){
+  const html=run("tab="+JSON.stringify(t)+";tax()");
+  assert.doesNotMatch(html,/NaN|undefined/);
+ }
+ const html=run(`taxYear=today.slice(0,4);state.clients=[{id:"c",name:"<script>cliente</script>"}];state.services=[{id:"s",name:"Manicure"}];state.appointments=[{id:"appt",status:"Concluído",completedAt:today,client:"c",service:"s",price:100,cashbackDiscount:5}];state.fiscalInvoices=[{id:"appt",status:"Emitida externamente",reference:"<b>001</b>"}];tab="taxInvoices";tax()`);
+ assert.match(html,/&lt;script&gt;cliente/);assert.match(html,/&lt;b&gt;001/);assert.match(html,/95,00/);
+ assert.match(html,/taxInvoice:appt/);assert.match(html,/gov.br\/nfse/);
 });
