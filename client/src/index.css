@@ -55,24 +55,29 @@
 }
 
 :root {
-  /* Pintart — Wabi-sabi editorial de luxo */
-  --ivory: #f6f1e8;
-  --paper: #fffdf8;
-  --espresso: #2a1d18;
-  --ametista: #7e3f55;
-  --ametista-deep: #5f2d3f;
-  --brass: #b08d57;
-  --blush: #efdde0;
-  --sage: #6f8f6c;
-  --primary: var(--ametista);
+  /* Pintart — off-white, bege e azul-marinho; nude somente em detalhes */
+  --ivory: #f7f4ee;
+  --paper: #fffdfa;
+  --navy: #14283d;
+  --navy-deep: #0d1b2a;
+  --beige: #e8ddcc;
+  --nude: #a9826d;
+  --sage: #718477;
+  /* Aliases mantidos para componentes legados do MVP. */
+  --espresso: var(--navy-deep);
+  --ametista: var(--navy);
+  --ametista-deep: var(--navy-deep);
+  --brass: var(--nude);
+  --blush: #efe6dc;
+  --primary: var(--navy);
   --primary-foreground: #fbf6ef;
-  --sidebar-primary: var(--ametista);
+  --sidebar-primary: var(--navy);
   --sidebar-primary-foreground: #fbf6ef;
-  --chart-1: #7e3f55;
-  --chart-2: #b08d57;
-  --chart-3: #c98f9f;
-  --chart-4: #6f8f6c;
-  --chart-5: #4a3630;
+  --chart-1: var(--navy);
+  --chart-2: var(--nude);
+  --chart-3: #c4a998;
+  --chart-4: var(--sage);
+  --chart-5: #526273;
   --radius: 0.9rem;
   --background: var(--ivory);
   --foreground: var(--espresso);
@@ -80,23 +85,23 @@
   --card-foreground: var(--espresso);
   --popover: var(--paper);
   --popover-foreground: var(--espresso);
-  --secondary: #efe6d8;
-  --secondary-foreground: #4a3630;
-  --muted: #ece4d6;
-  --muted-foreground: #7a665d;
+  --secondary: var(--beige);
+  --secondary-foreground: var(--navy-deep);
+  --muted: #eee8de;
+  --muted-foreground: #65717b;
   --accent: var(--blush);
   --accent-foreground: var(--ametista-deep);
   --destructive: #b3403a;
   --destructive-foreground: #fff;
-  --border: #e2d6c4;
-  --input: #dccfbb;
-  --ring: #b08d57;
-  --sidebar: #fbf7f0;
-  --sidebar-foreground: var(--espresso);
-  --sidebar-accent: #f1e6ea;
-  --sidebar-accent-foreground: var(--ametista-deep);
-  --sidebar-border: #e6dccb;
-  --sidebar-ring: #b08d57;
+  --border: #ded4c5;
+  --input: #d5c8b7;
+  --ring: var(--nude);
+  --sidebar: #f2ede4;
+  --sidebar-foreground: var(--navy-deep);
+  --sidebar-accent: #e5ddd0;
+  --sidebar-accent-foreground: var(--navy-deep);
+  --sidebar-border: #ddd2c2;
+  --sidebar-ring: var(--nude);
 }
 
 @layer base {
