@@ -176,9 +176,12 @@ function Estoque() {
   const inv = () => utils.admin.estoque.lista.invalidate();
   const [item, setItem] = useState<{ id?: number; nome: string; categoria: string; unidade: string; quantidade: number; estoqueMinimo: number; ultimoCustoCentavos: number } | null>(null);
   const [compra, setCompra] = useState<{ itemId: number; quantidade: number; custoTotalCentavos: number; fornecedor: string; formaPagamento: Pagamento; status: "pago" | "pendente"; data: string } | null>(null);
+  const [lote, setLote] = useState<{ itemId: number; codigoLote: string; validadeEm: string; quantidadeInicial: number; quantidadeRestante: number; custoTotalCentavos: number; recebidoEm: string; observacoes: string } | null>(null);
   const salvar = trpc.admin.estoque.salvarItem.useMutation({ onSuccess: () => { inv(); setItem(null); } });
   const ajustar = trpc.admin.estoque.ajustar.useMutation({ onSuccess: inv });
   const comprar = trpc.admin.estoque.compra.useMutation({ onSuccess: () => { inv(); utils.admin.financeiro.resumo.invalidate(); setCompra(null); toast.success("Compra registrada e lançada no financeiro."); }, onError: e => toast.error(e.message) });
+  const salvarLote = trpc.admin.estoque.salvarLote.useMutation({ onSuccess: () => { inv(); setLote(null); toast.success("Lote cadastrado."); }, onError: e => toast.error(e.message) });
+  const statusLote = trpc.admin.estoque.alterarStatusLote.useMutation({ onSuccess: inv, onError: e => toast.error(e.message) });
   const baixos = q.data?.itens.filter(i => i.baixo) ?? [];
 
   return (
@@ -240,6 +243,9 @@ function Estoque() {
           {q.data?.compras.slice(0, 15).map(c => <li key={c.id} className="flex justify-between"><span>{brDate(c.data)} · {c.itemNome} ({c.quantidade}){c.fornecedor ? ` · ${c.fornecedor}` : ""}</span><span className="tabular-nums">{brl(c.custoTotalCentavos)}</span></li>)}
         </ul>
       </Panel>
+      <Panel title="Lotes, validade e saldo" eyebrow="Controle físico de produtos abertos e lacrados" action={<Button size="sm" variant="outline" className="rounded-full" disabled={!q.data?.itens.length} onClick={() => { const i = q.data?.itens[0]; if (i) setLote({ itemId: i.id, codigoLote: "", validadeEm: "", quantidadeInicial: 1, quantidadeRestante: 1, custoTotalCentavos: 0, recebidoEm: todayLocal(), observacoes: "" }); }}><Plus className="h-3.5 w-3.5" /> Lote</Button>}>
+        {(q.data?.lotes?.length ?? 0) === 0 ? <Empty>Nenhum lote cadastrado. Registre a validade e o saldo de cada produto recebido.</Empty> : <div className="space-y-2">{q.data?.lotes.map(l => <div key={l.id} className="flex flex-col gap-2 rounded-xl border border-border/70 bg-paper p-3 sm:flex-row sm:items-center sm:justify-between"><div><div className="flex items-center gap-2"><p className="font-medium">{l.itemNome}</p><Tag tone={l.vencido ? "danger" : l.venceEmBreve ? "brass" : "sage"}>{l.status}</Tag></div><p className="text-xs text-muted-foreground">Lote {l.codigoLote || "sem código"} · saldo {l.quantidadeRestante}/{l.quantidadeInicial} {l.unidade}{l.validadeEm ? ` · validade ${brDate(l.validadeEm)}` : ""}</p></div><div className="flex items-center gap-2"><Button size="sm" variant="ghost" className="h-9 text-xs" disabled={l.status === "aberto" || l.status === "esgotado" || l.status === "descartado"} onClick={() => statusLote.mutate({ id: l.id, status: "aberto" })}>Abrir</Button><Button size="sm" variant="ghost" className="h-9 text-xs text-destructive" disabled={l.status === "descartado" || l.status === "esgotado"} onClick={() => statusLote.mutate({ id: l.id, status: "descartado" })}>Descartar</Button></div></div>)}</div>}
+      </Panel>
 
       {item && (
         <Dialog open onOpenChange={o => !o && setItem(null)}>
@@ -277,6 +283,7 @@ function Estoque() {
           </DialogContent>
         </Dialog>
       )}
+      {lote && <Dialog open onOpenChange={o => !o && setLote(null)}><DialogContent><DialogHeader><DialogTitle>Novo lote de estoque</DialogTitle></DialogHeader><div className="grid gap-3 sm:grid-cols-2"><Field label="Produto" className="sm:col-span-2"><select value={lote.itemId} onChange={e => setLote({ ...lote, itemId: Number(e.target.value) })} className="h-10 w-full rounded-md border border-input bg-transparent px-2 text-sm">{q.data?.itens.map(i => <option key={i.id} value={i.id}>{i.nome} ({i.unidade})</option>)}</select></Field><Field label="Código do lote"><Input value={lote.codigoLote} onChange={e => setLote({ ...lote, codigoLote: e.target.value })} /></Field><Field label="Validade"><Input type="date" value={lote.validadeEm} onChange={e => setLote({ ...lote, validadeEm: e.target.value })} /></Field><Field label="Quantidade"><Input inputMode="numeric" value={lote.quantidadeInicial} onChange={e => setLote({ ...lote, quantidadeInicial: Math.max(1, Number(e.target.value) || 1), quantidadeRestante: Math.max(1, Number(e.target.value) || 1) })} /></Field><Field label="Custo total"><MoneyInput value={lote.custoTotalCentavos} onChange={c => setLote({ ...lote, custoTotalCentavos: c })} /></Field><Field label="Recebido em"><Input type="date" value={lote.recebidoEm} onChange={e => setLote({ ...lote, recebidoEm: e.target.value })} /></Field><Field label="Observações" className="sm:col-span-2"><Input value={lote.observacoes} onChange={e => setLote({ ...lote, observacoes: e.target.value })} placeholder="Marca, cor, armazenamento…" /></Field></div><Button className="w-full rounded-full sm:w-auto" disabled={salvarLote.isPending} onClick={() => salvarLote.mutate({ itemId: lote.itemId, fornecedorId: null, codigoLote: lote.codigoLote || null, validadeEm: lote.validadeEm || null, quantidadeInicial: lote.quantidadeInicial, quantidadeRestante: lote.quantidadeRestante, unidade: q.data?.itens.find(i => i.id === lote.itemId)?.unidade ?? "un", custoTotalCentavos: lote.custoTotalCentavos, status: "lacrado", recebidoEm: lote.recebidoEm, observacoes: lote.observacoes || null })}>Salvar lote</Button></DialogContent></Dialog>}
     </div>
   );
 }

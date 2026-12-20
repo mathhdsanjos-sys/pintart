@@ -13,6 +13,8 @@ import {
   cursos,
   estoqueCompras,
   estoqueItens,
+  estoqueLotes,
+  estoqueConsumos,
   fornecedores,
   fichasProcedimento,
   financeiroLancamentos,
@@ -106,7 +108,7 @@ export const financeiroRouter = router({
 export const estoqueRouter = router({
   lista: adminProcedure.query(async () => {
     const db = await requireDb();
-    const [itens, compras] = await Promise.all([db.select().from(estoqueItens).orderBy(estoqueItens.nome), db.select().from(estoqueCompras).orderBy(desc(estoqueCompras.data), desc(estoqueCompras.id)).limit(100)]);
+    const [itens, compras, lotes] = await Promise.all([db.select().from(estoqueItens).orderBy(estoqueItens.nome), db.select().from(estoqueCompras).orderBy(desc(estoqueCompras.data), desc(estoqueCompras.id)).limit(100), db.select().from(estoqueLotes).orderBy(asc(estoqueLotes.validadeEm), desc(estoqueLotes.id)).limit(200)]);
     const nomes = Object.fromEntries(itens.map(i => [i.id, i.nome]));
     const itensComStatus = itens.map(i => ({ ...i, baixo: i.quantidade <= i.estoqueMinimo }));
     const sugestoesCompra = itensComStatus.filter(i => i.baixo).map(i => ({
@@ -119,7 +121,10 @@ export const estoqueRouter = router({
       custoEstimadoCentavos: Math.max(1, i.estoqueMinimo - i.quantidade) * i.ultimoCustoCentavos,
       motivo: i.quantidade === 0 ? "Última reserva consumida" : "Abaixo do estoque mínimo",
     }));
-    return { itens: itensComStatus, compras: compras.map(c => ({ ...c, itemNome: nomes[c.itemId] ?? "—" })), sugestoesCompra };
+    const hoje = new Date().toISOString().slice(0, 10);
+    const limiteValidade = new Date(Date.now() + 30 * 86400_000).toISOString().slice(0, 10);
+    const lotesComStatus = lotes.map(l => ({ ...l, itemNome: nomes[l.itemId] ?? "—", vencido: !!l.validadeEm && l.validadeEm < hoje, venceEmBreve: !!l.validadeEm && l.validadeEm >= hoje && l.validadeEm <= limiteValidade }));
+    return { itens: itensComStatus, compras: compras.map(c => ({ ...c, itemNome: nomes[c.itemId] ?? "—" })), lotes: lotesComStatus, sugestoesCompra };
   }),
   salvarItem: adminProcedure.input(z.object({ id: z.number().int().optional(), nome: z.string().min(2).max(160), categoria: z.string().max(120).optional().nullable(), unidade: z.string().min(1).max(20), quantidade: z.number().int().min(0).default(0), estoqueMinimo: z.number().int().min(0).default(0), ultimoCustoCentavos: z.number().int().min(0).default(0) })).mutation(async ({ input }) => {
     const db = await requireDb();
@@ -144,6 +149,30 @@ export const estoqueRouter = router({
     const [lanc] = await db.insert(financeiroLancamentos).values({ tipo: "saida", origem: "compra_material", descricao: `Compra: ${item.nome} (${input.quantidade} ${item.unidade})${input.fornecedor ? ` — ${input.fornecedor}` : ""}`, categoria: item.categoria ?? "Materiais", compraId: Number(res.insertId), valorBrutoCentavos: input.custoTotalCentavos, valorLiquidoCentavos: input.custoTotalCentavos, formaPagamento: input.formaPagamento, status: input.status, data: input.data });
     await db.update(estoqueCompras).set({ lancamentoId: Number(lanc.insertId) }).where(eq(estoqueCompras.id, Number(res.insertId)));
     return { ok: true };
+  }),
+  salvarLote: adminProcedure.input(z.object({ id: z.number().int().optional(), itemId: z.number().int(), fornecedorId: z.number().int().optional().nullable(), codigoLote: z.string().max(80).optional().nullable(), validadeEm: zDate.optional().nullable(), quantidadeInicial: z.number().int().min(1), quantidadeRestante: z.number().int().min(0), unidade: z.string().min(1).max(20), custoTotalCentavos: z.number().int().min(0), status: z.enum(["lacrado", "aberto", "esgotado", "descartado"]), recebidoEm: zDate, observacoes: z.string().max(2000).optional().nullable() })).mutation(async ({ input }) => {
+    const db = await requireDb();
+    const { id, ...rest } = input;
+    const dados = { ...rest, abertoEm: input.status === "aberto" ? new Date() : undefined };
+    if (id) await db.update(estoqueLotes).set(dados).where(eq(estoqueLotes.id, id));
+    else await db.insert(estoqueLotes).values(dados);
+    return { ok: true };
+  }),
+  alterarStatusLote: adminProcedure.input(z.object({ id: z.number().int(), status: z.enum(["lacrado", "aberto", "esgotado", "descartado"]) })).mutation(async ({ input }) => {
+    const db = await requireDb();
+    await db.update(estoqueLotes).set({ status: input.status, abertoEm: input.status === "aberto" ? new Date() : undefined, descartadoEm: input.status === "descartado" ? new Date() : undefined }).where(eq(estoqueLotes.id, input.id));
+    return { ok: true };
+  }),
+  consumirLote: adminProcedure.input(z.object({ loteId: z.number().int(), quantidade: z.number().int().min(1), motivo: z.string().min(2).max(200), agendamentoId: z.number().int().optional().nullable() })).mutation(async ({ input }) => {
+    const db = await requireDb();
+    const lote = (await db.select().from(estoqueLotes).where(eq(estoqueLotes.id, input.loteId)).limit(1))[0];
+    if (!lote) throw new TRPCError({ code: "NOT_FOUND", message: "Lote não encontrado" });
+    if (["esgotado", "descartado"].includes(lote.status) || lote.quantidadeRestante < input.quantidade) throw new TRPCError({ code: "BAD_REQUEST", message: "Saldo insuficiente ou lote indisponível" });
+    const custoUnit = lote.quantidadeInicial ? Math.round(lote.custoTotalCentavos / lote.quantidadeInicial) : 0;
+    const restante = lote.quantidadeRestante - input.quantidade;
+    await db.insert(estoqueConsumos).values({ loteId: lote.id, itemId: lote.itemId, agendamentoId: input.agendamentoId, quantidade: input.quantidade, motivo: input.motivo, custoCentavos: custoUnit * input.quantidade });
+    await db.update(estoqueLotes).set({ quantidadeRestante: restante, status: restante === 0 ? "esgotado" : "aberto", abertoEm: lote.abertoEm ?? new Date() }).where(eq(estoqueLotes.id, lote.id));
+    return { ok: true, quantidadeRestante: restante, custoCentavos: custoUnit * input.quantidade };
   }),
 });
 

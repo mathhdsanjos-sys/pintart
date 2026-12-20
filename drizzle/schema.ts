@@ -327,6 +327,36 @@ export const estoqueCompras = mysqlTable("estoque_compras", {
   criadoEm: timestamp("criadoEm").defaultNow().notNull(),
 });
 
+/** Lotes físicos para validade, custo real e rastreio de saldo. */
+export const estoqueLotes = mysqlTable("estoque_lotes", {
+  id: int("id").autoincrement().primaryKey(),
+  itemId: int("itemId").notNull(),
+  fornecedorId: int("fornecedorId"),
+  codigoLote: varchar("codigoLote", { length: 80 }),
+  validadeEm: date("validadeEm", { mode: "string" }),
+  quantidadeInicial: int("quantidadeInicial").notNull(),
+  quantidadeRestante: int("quantidadeRestante").notNull(),
+  unidade: varchar("unidade", { length: 20 }).notNull(),
+  custoTotalCentavos: int("custoTotalCentavos").default(0).notNull(),
+  status: mysqlEnum("status", ["lacrado", "aberto", "esgotado", "descartado"]).default("lacrado").notNull(),
+  recebidoEm: date("recebidoEm", { mode: "string" }).notNull(),
+  abertoEm: timestamp("abertoEm"),
+  descartadoEm: timestamp("descartadoEm"),
+  observacoes: text("observacoes"),
+  criadoEm: timestamp("criadoEm").defaultNow().notNull(),
+}, t => ({ byItem: index("estoque_lotes_item_idx").on(t.itemId), byValidade: index("estoque_lotes_validade_idx").on(t.validadeEm) }));
+
+export const estoqueConsumos = mysqlTable("estoque_consumos", {
+  id: int("id").autoincrement().primaryKey(),
+  loteId: int("loteId").notNull(),
+  itemId: int("itemId").notNull(),
+  agendamentoId: int("agendamentoId"),
+  quantidade: int("quantidade").notNull(),
+  motivo: varchar("motivo", { length: 200 }).notNull(),
+  custoCentavos: int("custoCentavos").default(0).notNull(),
+  criadoEm: timestamp("criadoEm").defaultNow().notNull(),
+}, t => ({ byLote: index("estoque_consumos_lote_idx").on(t.loteId), byAgendamento: index("estoque_consumos_agendamento_idx").on(t.agendamentoId) }));
+
 /** Álbum de inspirações. */
 export const albumInspiracoes = mysqlTable("album_inspiracoes", {
   id: int("id").autoincrement().primaryKey(),
