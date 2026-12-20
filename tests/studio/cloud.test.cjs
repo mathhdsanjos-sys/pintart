@@ -27,6 +27,7 @@ function sandbox({denied=false,conflict=false,factors=[],failUser=false,failVeri
      return ok({access_token:token('aal2'),refresh_token:'fake-refresh-mfa',expires_in:3600});
    }
    if(url.includes('/auth/v1/factors/')&&opts.method==='DELETE'){factors=factors.filter(f=>!url.endsWith(f.id));return ok({id:factorId})}
+   if(url.endsWith('/rpc/pintart_operational_backup'))return verified?ok({source:'cloud',scope:'operational',schemaVersion:1,version,payload,records:{},counts:{}}):bad('42501',403);
    if(url.endsWith('/rpc/pintart_launch')){const req=JSON.parse(opts.body);if(conflict)return bad('40001',409);return ok({version,integrity:true,clients:[{id:'c',revision:req.action==='bind'?1:0,status:req.action==='bind'?'Acesso liberado':'Conta confirmada',account:'Conta confirmada',can_bind:req.action!=='bind',can_revoke:req.action==='bind'}]})}
    if(url.endsWith('/rpc/pintart_automation'))return ok({alerts:[]});
    if(!url.endsWith('/rpc/pintart_admin_state'))throw Error('unexpected request');
@@ -257,4 +258,12 @@ test('liberação requer AAL2, versão e revisão da conta, e trata concorrênci
  const after=await b.cloud.launch('bind',{id:'c',revision:0,reason:'Conferido'});assert.equal(after.clients[0].can_revoke,true);
  const req=JSON.parse(b.requests.at(-1).opts.body);assert.deepEqual(req.args,{version:0,client_id:'c',revision:0,reason:'Conferido'});
  const c=sandbox({conflict:true,factors:[totp()]});await c.cloud.login('admin@example.invalid','secret');await c.cloud.verifyLogin(factorId,'123456');await assert.rejects(c.cloud.launch(),/desatualizado/);
+});
+
+test('backup operacional exige AAL2 e chama somente exportação de leitura',async()=>{
+ const a=sandbox();await a.cloud.login('admin@example.invalid','secret');await assert.rejects(a.cloud.fullSnapshot(),/Segundo fator/);
+ assert.ok(!a.requests.some(x=>x.url.endsWith('/rpc/pintart_operational_backup')));
+ const b=sandbox({factors:[totp()]});await b.cloud.login('admin@example.invalid','secret');await b.cloud.verifyLogin(factorId,'123456');
+ const result=await b.cloud.fullSnapshot();assert.equal(result.scope,'operational');assert.equal(result.version,0);
+ const req=b.requests.at(-1);assert.match(req.url,/pintart_operational_backup$/);assert.equal(req.opts.body,'{}');assert.equal(req.opts.headers.Authorization,'Bearer '+token('aal2'));
 });

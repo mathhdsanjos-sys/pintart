@@ -38,6 +38,8 @@ test("configurações oferece exportação protegida e verificação sem restaur
  const {run}=sandbox(),html=run("settings()");
  assert.match(html,/Gerar backup protegido/);
  assert.match(html,/Verificar arquivo/);
+ assert.match(html,/Conferir com o banco/);
+ assert.match(html,/auditorias/);
  assert.match(html,/restauração ainda é administrativa/);
 });
 test("configurações exibe a opção gratuita de autenticação em dois fatores",()=>{

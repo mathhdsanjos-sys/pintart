@@ -248,6 +248,17 @@
    const row=await stateRpc("load");
    return {source:"cloud",version:row.version,payload:row.payload};
  }
+ async function fullSnapshot(){
+   if(!authorized()||blocked||pending||portalBusy)throw Error("Aguarde a sincronização ou recarregue o painel antes de gerar o backup.");
+   if(aal()!=="aal2")throw Error("Segundo fator obrigatório para exportação operacional.");
+   portalBusy=true;
+   try{
+     await validateSession();
+     const result=await http("/rest/v1/rpc/pintart_operational_backup",{method:"POST",body:"{}"},true);
+     if(result?.source!=="cloud"||result.scope!=="operational"||result.schemaVersion!==1||!Number.isSafeInteger(result.version)||!result.payload||!result.records||!result.counts)throw Error("Resposta de backup inválida.");
+     return result;
+   }finally{portalBusy=false}
+ }
  async function register(email,password){
    if(!registrationOpen)throw Error("Cadastros administrativos fechados. Utilize a conta existente.");
    // Confirmation email is sent by Supabase; the user chooses the password.
@@ -313,6 +324,6 @@
    });
    rememberedId=null;session=null;version=null;revisionJSON=null;blocked=false;pending=0;loginFactors=null;emit("offline");
  }
- window.StudioCloud=Object.freeze({configured,registrationOpen,login,verifyLogin,register,logout,load,save,resume,canRemember,hasRemembered:()=>!!readRemembered(),isExpired,rememberedUntil:()=>rememberedId?deadline():0,snapshot,launch,financeMonth,automationTask,portalWaitlist,portalAdminList,portalAdminDecision,listFactors,enrollTotp,confirmEnrollment,removeFactor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn)},hasSession:authorized,awaitingMfa:()=>!!session&&!!loginFactors,hasPending:()=>pending>0||portalBusy,isBlocked:()=>blocked});
+ window.StudioCloud=Object.freeze({configured,registrationOpen,login,verifyLogin,register,logout,load,save,resume,canRemember,hasRemembered:()=>!!readRemembered(),isExpired,rememberedUntil:()=>rememberedId?deadline():0,snapshot,fullSnapshot,launch,financeMonth,automationTask,portalWaitlist,portalAdminList,portalAdminDecision,listFactors,enrollTotp,confirmEnrollment,removeFactor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn)},hasSession:authorized,awaitingMfa:()=>!!session&&!!loginFactors,hasPending:()=>pending>0||portalBusy,isBlocked:()=>blocked});
 })();
 

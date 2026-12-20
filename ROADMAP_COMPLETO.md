@@ -108,3 +108,12 @@ O projeto continuará inicialmente na arquitetura atual para preservar o que já
 - [ ] Testar fluxo autenticado real: Raquel com MFA lembrado, cliente piloto, reserva e aprovação, alterações e cancelamento.
 - [ ] Confirmar procedimentos de backup e restauração, incluindo vínculos e eventos privados.
 - [ ] Abrir agenda somente após piloto e validação da administradora; avaliar publicação definitiva separadamente.
+
+### Fase 8 — Continuidade operacional
+
+- [x] Exportação criptografada dos dados de gestão e nove coleções privadas (etapa 18).
+- [x] Verificação local de arquivo, inventário e comparação com banco sem escrita.
+- [x] Procedimento documentado de contingência e separação das credenciais Auth.
+- [ ] Gerar e verificar a primeira cópia real em armazenamento privado da administradora.
+- [ ] Testar restauração real em projeto separado e documentar migração/revinculação Auth.
+- [ ] Configurar remetente e SMTP personalizado gratuito; validar convite e recuperação com conta piloto.

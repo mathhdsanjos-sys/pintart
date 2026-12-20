@@ -1,10 +1,12 @@
 "use strict";
 (() => {
   // Independent, encrypted export of the application state, not a database dump.
-  const FORMAT = "pintart-encrypted-backup", VERSION = 1, ITERATIONS = 600000;
+  const FORMAT = "pintart-encrypted-backup", ITERATIONS = 600000;
   const MAX_BYTES = 128 * 1024 * 1024;
   const encoder = new TextEncoder(), decoder = new TextDecoder("utf-8", {fatal:true});
-  const aad = encoder.encode(FORMAT + ":" + VERSION);
+  const aad = version => encoder.encode(FORMAT + ":" + version);
+  const operationalKeys = Object.freeze({audit:"version",automation_alerts:"id",cashback_requests:"id",customer_access:"client_id",customer_access_events:"id",financial_month_events:"id",portal_changes:"id",portal_requests:"id",portal_waitlist:"id"});
+  const labels = Object.freeze({audit:"Auditoria de versões",automation_alerts:"Alertas",cashback_requests:"Resgates de cashback",customer_access:"Vínculos de acesso",customer_access_events:"Auditoria de acessos",financial_month_events:"Fechamentos financeiros",portal_changes:"Alterações de agendamento",portal_requests:"Solicitações de agendamento",portal_waitlist:"Lista de espera"});
   const b64 = bytes => {
     let binary = "";
     for (let i = 0; i < bytes.length; i += 16384) binary += String.fromCharCode(...bytes.subarray(i, i + 16384));
@@ -35,28 +37,76 @@
     }
     return record;
   }
+  function operational(record) {
+    if(record.scope!=="operational"||record.source!=="cloud"||record.schemaVersion!==1||
+       typeof record.capturedAt!=="string"||!Number.isFinite(Date.parse(record.capturedAt))||
+       !record.records||!record.counts||Array.isArray(record.records)||Array.isArray(record.counts)||
+       Object.keys(record.records).length!==Object.keys(operationalKeys).length||Object.keys(record.counts).length!==Object.keys(operationalKeys).length)
+      throw Error("Inventário operacional inválido.");
+    for(const [name,key] of Object.entries(operationalKeys)){
+      const rows=record.records[name],count=record.counts[name],found=new Set();
+      if(!Array.isArray(rows)||!Number.isSafeInteger(count)||rows.length!==count)throw Error("Inventário de registros incompleto: "+labels[name]+".");
+      for(const row of rows){
+        if(!row||typeof row!=="object"||Array.isArray(row))throw Error("Registro operacional inválido.");
+        const id=row[key];
+        if((key==="version"?!Number.isSafeInteger(id)||id<0:typeof id!=="string"||!id.trim())||found.has(id))throw Error("Identificador inválido ou duplicado: "+labels[name]+".");
+        found.add(id);
+      }
+    }
+    const unique=(name)=>{const rows=record.payload[name];const ids=new Set();
+      for(const row of rows){if(typeof row?.id!=="string"||!row.id.trim()||ids.has(row.id))throw Error("Cadastro inválido ou duplicado: "+name+".");ids.add(row.id)}
+      return ids;
+    };
+    const clients=unique("clients"),appointments=unique("appointments"),services=unique("services");unique("stock");unique("ledger");
+    const requests=new Set(record.records.portal_requests.map(x=>x.id));
+    const warnings=[];
+    const missing=(rows,predicate,label)=>{const count=rows.filter(predicate).length;if(count)warnings.push(label+": "+count+" registro(s) para revisão.");};
+    missing(record.records.customer_access,x=>!clients.has(x.client_id),"Vínculos sem cliente no backup");
+    missing(record.records.portal_requests,x=>!clients.has(x.client_id)||!services.has(x.service_id)||(x.appointment_id&&!appointments.has(x.appointment_id)),"Solicitações com referência histórica ausente");
+    missing(record.records.portal_waitlist,x=>!clients.has(x.client_id)||!services.has(x.service_id)||(x.request_id&&!requests.has(x.request_id)),"Lista de espera com referência histórica ausente");
+    missing(record.records.portal_changes,x=>!appointments.has(x.appointment_id)||!clients.has(x.client_id),"Alterações com referência histórica ausente");
+    missing(record.records.cashback_requests,x=>!appointments.has(x.appointment_id)||!clients.has(x.client_id),"Resgates com referência histórica ausente");
+    return {scope:"operational",groups:Object.keys(operationalKeys).map(name=>({name:labels[name],count:record.counts[name]})),warnings};
+  }
+  function inspect(record){
+    validate(record);
+    return record.scope==="operational"?operational(record):{scope:"management",groups:[],warnings:["Cópia anterior ou local: não inclui registros privados do portal nem auditorias."]};
+  }
+  // Comparison is local: neither archive contents nor password are uploaded.
+  const stable=value=>value===null||typeof value!=="object"?JSON.stringify(value):Array.isArray(value)?"["+value.map(stable).join(",")+"]":"{"+Object.keys(value).sort().map(k=>JSON.stringify(k)+":"+stable(value[k])).join(",")+"}";
+  function compare(record,current){
+    if(inspect(record).scope!=="operational"||inspect({...current,createdAt:current.capturedAt}).scope!=="operational")throw Error("Compare somente backups operacionais.");
+    const groups=[{name:"Dados de gestão",archived:null,current:null,changed:stable(record.payload)!==stable(current.payload)},...Object.keys(operationalKeys).map(key=>({name:labels[key],archived:record.counts[key],current:current.counts[key],changed:stable(record.records[key])!==stable(current.records[key])}))];
+    return {archivedVersion:record.version,currentVersion:current.version,groups,identical:record.version===current.version&&groups.every(x=>!x.changed)};
+  }
   async function encrypt(snapshot, password) {
     if (typeof password !== "string" || [...password].length < 16 || password.length > 1024) throw Error("Use uma senha exclusiva de backup com pelo menos 16 caracteres.");
     const record = validate({...snapshot,createdAt:new Date().toISOString()});
+    const version=record.scope==="operational"?2:1;
+    if(version===2)operational(record);
+    else if(record.scope!==undefined)throw Error("Escopo de backup desconhecido.");
     const plain = encoder.encode(JSON.stringify(record));
     if (plain.length > MAX_BYTES / 2) throw Error("O backup excede o limite deste exportador; solicite uma cópia administrativa do banco.");
     const crypto = cryptoProvider(), salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
-    const ciphertext = new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:aad,tagLength:128},await key(password,salt,"encrypt"),plain));
-    return JSON.stringify({format:FORMAT,version:VERSION,kdf:"PBKDF2-SHA256",iterations:ITERATIONS,cipher:"AES-256-GCM",salt:b64(salt),iv:b64(iv),ciphertext:b64(ciphertext)});
+    const ciphertext = new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:aad(version),tagLength:128},await key(password,salt,"encrypt"),plain));
+    return JSON.stringify({format:FORMAT,version,kdf:"PBKDF2-SHA256",iterations:ITERATIONS,cipher:"AES-256-GCM",salt:b64(salt),iv:b64(iv),ciphertext:b64(ciphertext)});
   }
   async function decrypt(file, password) {
     if (typeof file !== "string" || file.length > MAX_BYTES || typeof password !== "string" || password.length > 1024) throw Error("Arquivo ou senha inválidos.");
     let envelope;
     try { envelope = JSON.parse(file); } catch { throw Error("Arquivo de backup inválido."); }
-    if (!envelope || envelope.format !== FORMAT || envelope.version !== VERSION || envelope.kdf !== "PBKDF2-SHA256" || envelope.iterations !== ITERATIONS || envelope.cipher !== "AES-256-GCM") throw Error("Formato de backup não reconhecido.");
+    if (!envelope || envelope.format !== FORMAT || ![1,2].includes(envelope.version) || envelope.kdf !== "PBKDF2-SHA256" || envelope.iterations !== ITERATIONS || envelope.cipher !== "AES-256-GCM") throw Error("Formato de backup não reconhecido.");
     const salt=unb64(envelope.salt,16), iv=unb64(envelope.iv,12), ciphertext=unb64(envelope.ciphertext);
     let decrypted;
     try {
-      decrypted = await cryptoProvider().subtle.decrypt({name:"AES-GCM",iv,additionalData:aad,tagLength:128},await key(password,salt,"decrypt"),ciphertext);
+      decrypted = await cryptoProvider().subtle.decrypt({name:"AES-GCM",iv,additionalData:aad(envelope.version),tagLength:128},await key(password,salt,"decrypt"),ciphertext);
     } catch { throw Error("Senha incorreta ou arquivo corrompido. Nenhum dado foi alterado."); }
     let record;
     try { record=JSON.parse(decoder.decode(decrypted)); } catch { throw Error("Conteúdo do backup inválido."); }
-    return validate(record);
+    validate(record);
+    if(envelope.version===2)operational(record);
+    else if(record.scope!==undefined)throw Error("Escopo de arquivo inválido.");
+    return record;
   }
-  window.StudioBackup = Object.freeze({encrypt,decrypt,maxFileBytes:MAX_BYTES});
+  window.StudioBackup = Object.freeze({encrypt,decrypt,inspect,compare,maxFileBytes:MAX_BYTES});
 })();

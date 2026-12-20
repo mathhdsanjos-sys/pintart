@@ -43,3 +43,40 @@ test("cópias de alterações não sincronizadas não se apresentam como backup 
  assert.equal(record.version,null);
  await assert.rejects(backup.encrypt({...local,version:13},pass),/não corresponde/);
 });
+
+const ops=["audit","automation_alerts","cashback_requests","customer_access","customer_access_events","financial_month_events","portal_changes","portal_requests","portal_waitlist"];
+function complete(){
+ const records=Object.fromEntries(ops.map(k=>[k,[]]));
+ records.customer_access=[{client_id:"c",user_id:"synthetic-user",enabled:true}];
+ records.customer_access_events=[{id:"9007199254740993",client_id:"c",action:"bind"}];
+ records.audit=[{version:13}];
+ records.portal_requests=[{id:"r",client_id:"c",service_id:"s",appointment_id:null}];
+ return {...snapshot,scope:"operational",schemaVersion:1,capturedAt:"2026-12-20T12:00:00Z",payload:{...snapshot.payload,clients:[{id:"c",name:"Cliente fictícia"}],services:[{id:"s"}]},records,counts:Object.fromEntries(ops.map(k=>[k,records[k].length]))};
+}
+test("backup operacional v2 cobre as nove coleções e mantém v1 legível",async()=>{
+ const data=complete(),envelope=await backup.encrypt(data,pass);
+ assert.equal(JSON.parse(envelope).version,2);assert.ok(!envelope.includes("synthetic-user"));
+ const record=await backup.decrypt(envelope,pass);const result=backup.inspect(record);
+ assert.equal(result.scope,"operational");assert.equal(result.groups.length,9);assert.equal(result.warnings.length,0);
+ assert.equal(record.records.customer_access_events[0].id,"9007199254740993");
+ const old=await backup.decrypt(await backup.encrypt(snapshot,pass),pass);
+ assert.equal(backup.inspect(old).scope,"management");
+});
+test("backup operacional rejeita contagens ausentes, dados duplicados e escopo adulterado",async()=>{
+ const data=complete();data.counts.portal_requests=0;
+ await assert.rejects(backup.encrypt(data,pass),/Inventário/);
+ data.counts.portal_requests=2;data.records.portal_requests.push(data.records.portal_requests[0]);
+ await assert.rejects(backup.encrypt(data,pass),/duplicado/);
+ const sealed=JSON.parse(await backup.encrypt(complete(),pass));sealed.version=1;
+ await assert.rejects(backup.decrypt(JSON.stringify(sealed),pass),/corrompido/);
+});
+test("comparação detecta alteração de vínculo mesmo com versão e quantidade iguais",async()=>{
+ const record=await backup.decrypt(await backup.encrypt(complete(),pass),pass),current=complete();
+ assert.equal(backup.compare(record,current).identical,true);
+ current.records.customer_access[0].enabled=false;
+ const comparison=backup.compare(record,current);
+ assert.equal(comparison.identical,false);assert.equal(comparison.archivedVersion,comparison.currentVersion);
+ assert.equal(comparison.groups.find(x=>x.name==="Vínculos de acesso").changed,true);
+ current.records.portal_requests[0].client_id="ausente";
+ assert.match(backup.inspect({...current,createdAt:current.capturedAt}).warnings[0],/referência histórica ausente/);
+});
