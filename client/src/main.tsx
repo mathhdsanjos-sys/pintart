@@ -10,6 +10,38 @@ import "./index.css";
 
 const queryClient = new QueryClient();
 
+/**
+ * A função serverless pode responder texto puro quando ocorre uma exceção
+ * antes do middleware tRPC. O cliente tRPC tenta fazer JSON.parse nesse caso
+ * e acaba exibindo apenas "Unexpected token...". Normalizamos a resposta
+ * para preservar uma mensagem útil no toast e no console.
+ */
+const fetchWithReadableServerErrors: typeof fetch = async (input, init) => {
+  const response = await globalThis.fetch(input, init);
+  const contentType = response.headers.get("content-type") ?? "";
+
+  if (response.ok || contentType.includes("application/json")) {
+    return response;
+  }
+
+  const rawMessage = (await response.clone().text()).trim();
+  const message = rawMessage || `Falha na comunicação com o servidor (HTTP ${response.status}).`;
+  const body = JSON.stringify([
+    {
+      error: {
+        message,
+        data: { code: "INTERNAL_SERVER_ERROR" },
+      },
+    },
+  ]);
+
+  return new Response(body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers: { "content-type": "application/json" },
+  });
+};
+
 const redirectToLoginIfUnauthorized = (error: unknown) => {
   if (!(error instanceof TRPCClientError)) return;
   if (typeof window === "undefined") return;
@@ -64,7 +96,7 @@ const trpcClient = trpc.createClient({
         return {};
       },
       fetch(input, init) {
-        return globalThis.fetch(input, {
+        return fetchWithReadableServerErrors(input, {
           ...(init ?? {}),
           credentials: "include",
         });
