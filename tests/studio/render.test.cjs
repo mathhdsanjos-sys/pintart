@@ -115,3 +115,23 @@ test("relatório mensal separa caixa e margem estimada, filtra o mês e escapa n
  assert.match(margin,/&lt;Cliente particular&gt;/);assert.match(margin,/62%|63%/);assert.doesNotMatch(margin,/NaN/);
  assert.match(run("reportMonth='2026-11';finance()"),/Nenhum registro encontrado/);
 });
+
+test("inventário profissional mostra unidade, lote, vencimento e histórico protegido",()=>{
+ const {run}=sandbox();
+ const html=run(`state.stock=[{id:'p',name:'Gel <teste>',pack:10,cost:20,sealed:1,open:0,usage:1,min:1,measure:'g',trackPackages:true}];
+ state.stockPackages=[{id:'pack-1',product:'p',lot:'<A>',acquiredOn:'2025-01-01',expiry:'2025-02-01',remaining:10,cost:20,pack:10,status:'sealed'}];
+ tab='packages';inventory()`);
+ assert.match(html,/Embalagens e lotes/);assert.match(html,/Vencida/);assert.match(html,/Gel &lt;teste&gt;/);assert.match(html,/&lt;A&gt;/);assert.match(html,/discardPack:pack-1/);
+ assert.equal(run("stockVisits(state.stock[0])"),0);
+ assert.match(run("tab='shopping';inventory()"),/Gel &lt;teste&gt;/);
+});
+test("tipografia local está incluída no painel e portal, sem relaxar política de fontes",()=>{
+ for(const page of ["index.html","cliente.html"]){
+   const html=load(page);assert.match(html,/href="\.\/fonts\.css"/);assert.match(html,/font-src 'self'/);
+ }
+ const fonts=load("fonts.css");
+ for(const name of ["Playfair Display","Ballet","Lato"])assert.ok(fonts.includes(name));
+ for(const asset of fonts.matchAll(/url\("\.\/(fonts\/[^"]+)"\)/g)){
+   const file=fs.readFileSync(path.join(__dirname,"../../client/public/studio",asset[1]));assert.ok(file.length>10000);assert.equal(file.readUInt32BE(0),0x00010000);
+ }
+});

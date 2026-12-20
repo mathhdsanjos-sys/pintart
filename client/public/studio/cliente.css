@@ -22,3 +22,13 @@
 #customer-app .auth-card .wordmark{color:var(--navy)}
 
 .customer-record-expanded{flex-wrap:wrap}.customer-detail{flex-basis:100%;min-width:0}.customer-detail:empty{display:none}.customer-detail .pix-qr{display:block;max-width:220px;width:100%;height:auto;margin:14px auto;background:white;image-rendering:pixelated}.customer-detail textarea{display:block;width:100%;margin:6px 0 10px;overflow-wrap:anywhere}.customer-detail .callout p{margin:6px 0}.customer-detail form{margin:8px 0}.customer-record .actions{flex-wrap:wrap}
+
+/* Use handwritten typography only for the brand; keep all interaction text legible. */
+#customer-app .portalheader{padding:6px 0 12px;border-bottom:1px solid var(--line)}
+#customer-app .portalheader .brand-signature,#customer-app .auth-card .brand-signature{font-size:clamp(38px,8vw,50px);color:var(--navy);font-family:"Ballet","Playfair Display",Georgia,serif;font-weight:400;letter-spacing:0;line-height:1.55}
+#customer-app .auth-card .brand-signature{margin:0 0 10px}
+#customer-app .customer-hero{background:var(--navy);border-radius:18px;padding:32px 28px}
+#customer-app .customer-hero h1{font:700 clamp(28px,5vw,42px)/1.25 var(--font-display);margin-bottom:8px}
+#customer-app .panel h2{font-family:var(--font-display);font-size:21px}
+#customer-app .auth-card h1{font-size:28px}
+@media(max-width:540px){#customer-app .customer-hero{padding:26px 20px}#customer-app .auth-card{padding:24px}}

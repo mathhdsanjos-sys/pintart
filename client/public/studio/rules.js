@@ -115,6 +115,81 @@
     a.status=target;
     return draft;
   }
+  const packageRows=(state,pid)=>(state.stockPackages||[]).filter(x=>x.product===pid);
+  const usablePackage=(x,today)=>["sealed","open"].includes(x.status)&&(!x.expiry||x.expiry>=today);
+  function usableStock(state,p,today){
+    if(!p.trackPackages)return quantity(p.open+p.sealed*p.pack);
+    return quantity(packageRows(state,p.id).filter(x=>usablePackage(x,today)&&x.acquiredOn<=today).reduce((sum,x)=>sum+x.remaining,0));
+  }
+  function stockValue(state,p){
+    if(!p.trackPackages)return (p.open+p.sealed*p.pack)/p.pack*p.cost;
+    return packageRows(state,p.id).filter(x=>["sealed","open"].includes(x.status)).reduce((sum,x)=>sum+x.remaining*x.cost/x.pack,0);
+  }
+  function packageOrder(a,b){return (a.expiry||"9999-99-99").localeCompare(b.expiry||"9999-99-99")||a.acquiredOn.localeCompare(b.acquiredOn)||a.id.localeCompare(b.id)}
+  function syncPackageBalance(draft,p){
+    const rows=packageRows(draft,p.id),opened=rows.filter(x=>x.status==="open");
+    if(opened.length>1)throw Error("Existe mais de uma embalagem aberta.");
+    p.sealed=rows.filter(x=>x.status==="sealed").length;p.open=quantity(opened[0]?.remaining||0);
+  }
+  function createPackage(p,{id,lot="",expiry=null,acquiredOn,purchaseId=null,initialStatus="sealed",initialQty=p.pack,cost=p.cost}){
+    return {id:id(),product:p.id,lot,expiry,supplier:p.supplier||null,acquiredOn,purchaseId,pack:p.pack,cost,initialQty,initialStatus,remaining:initialQty,status:initialStatus};
+  }
+  function activateTracking(state,pid,{id,today}){
+    if(!isDate(today))throw Error("Data inválida.");
+    const draft=clone(state),p=draft.stock.find(x=>x.id===pid);
+    if(!p)throw Error("Insumo não encontrado.");
+    if(p.trackPackages)return draft;
+    const sealed=number(p.sealed,"Embalagens lacradas",0,500,true),open=number(p.open,"Saldo aberto",0,p.pack);
+    if(sealed+(open>0?1:0)>500)throw Error("Controle por embalagem aceita até 500 unidades na ativação.");
+    draft.stockPackages??=[];
+    if(packageRows(draft,pid).length)throw Error("Já existe histórico de embalagens.");
+    p.trackPackages=true;
+    for(let n=0;n<sealed;n++)draft.stockPackages.push(createPackage(p,{id,acquiredOn:today}));
+    if(open>0)draft.stockPackages.push(createPackage(p,{id,acquiredOn:today,initialStatus:"open",initialQty:open}));
+    syncPackageBalance(draft,p);return draft;
+  }
+  function trackedOpen(draft,p,today,id,aid=null){
+    const rows=packageRows(draft,p.id);
+    if(rows.some(x=>x.status==="open"))throw Error("Já existe uma embalagem aberta. Utilize ou descarte antes de abrir outra.");
+    const pack=rows.filter(x=>x.status==="sealed"&&usablePackage(x,today)&&x.acquiredOn<=today).sort(packageOrder)[0];
+    if(!pack)throw Error("Não há embalagem lacrada dentro da validade.");
+    pack.status="open";
+    draft.movements.push({id:id(),date:today,product:p.id,type:"Abertura",qty:pack.pack,note:"Abertura · "+(pack.lot||"lote não informado"),packageId:pack.id,...(aid?{appointmentId:aid}:{})});
+    syncPackageBalance(draft,p);return pack;
+  }
+  function openTrackedPackage(state,pid,{id,today}){
+    if(!isDate(today))throw Error("Data inválida.");
+    const draft=clone(state),p=draft.stock.find(x=>x.id===pid);
+    if(!p?.trackPackages)throw Error("Ative o controle por embalagem.");
+    trackedOpen(draft,p,today,id);return draft;
+  }
+  function discardPackage(state,packageId,reason,{id,today}){
+    if(!isDate(today))throw Error("Data inválida.");
+    reason=String(reason||"").trim();if(!reason||reason.length>200)throw Error("Informe o motivo do descarte (até 200 caracteres).");
+    const draft=clone(state),pack=(draft.stockPackages||[]).find(x=>x.id===packageId),p=draft.stock.find(x=>x.id===pack?.product);
+    if(!p?.trackPackages||!["sealed","open"].includes(pack.status)||pack.remaining<=0)throw Error("Embalagem sem saldo para descarte.");
+    if(today<pack.acquiredOn)throw Error("Data anterior à entrada da embalagem.");
+    draft.movements.push({id:id(),date:today,product:p.id,type:"Ajuste",qty:-pack.remaining,note:"Descarte: "+reason,packageId:pack.id});
+    pack.remaining=0;pack.status="discarded";syncPackageBalance(draft,p);return draft;
+  }
+  function consumeTracked(draft,p,q,{today,id,aid,clientName}){
+    const rows=packageRows(draft,p.id);
+    let open=rows.find(x=>x.status==="open");
+    if(open&&!usablePackage(open,today))throw Error("Embalagem aberta vencida de "+p.name+". Registre o descarte antes de concluir.");
+    if(usableStock(draft,p,today)<q)throw Error("Saldo válido insuficiente de "+p.name+".");
+    let need=q,cost=0;
+    while(need>0){
+      if(!open||open.status!=="open")open=trackedOpen(draft,p,today,id,aid);
+      if(open.acquiredOn>today)throw Error("Embalagem com entrada futura.");
+      const take=quantity(Math.min(need,open.remaining));
+      if(take<=0)throw Error("Saldo inconsistente da embalagem.");
+      cost+=take*open.cost/open.pack;open.remaining=quantity(open.remaining-take);need=quantity(need-take);
+      if(open.remaining===0)open.status="empty";
+      draft.movements.push({id:id(),date:today,product:p.id,type:"Baixa",qty:take,note:"Atendimento "+clientName+" · "+(open.lot||"lote não informado"),appointmentId:aid,packageId:open.id});
+      syncPackageBalance(draft,p);
+    }
+    return cost;
+  }
   function completeAppointment(state,aid,{today,id,method}){
     if(!isDate(today))throw Error("Data de recebimento inválida.");
     if(!methods.includes(method)&&method!=="Cashback")throw Error("Informe a forma de pagamento utilizada.");
@@ -150,12 +225,14 @@
     }
     for(const {pid,q} of recipe){
       const p=draft.stock.find(x=>x.id===pid);
+      if(p.trackPackages){if(usableStock(draft,p,today)<q)throw Error("Saldo válido insuficiente de "+p.name+".");continue;}
       const pack=number(p.pack,"Embalagem",0.000001),sealed=number(p.sealed,"Embalagens lacradas",0,1000000,true),open=number(p.open,"Saldo aberto",0,pack);
       if(quantity(open+sealed*pack)<q)throw Error("Saldo insuficiente de "+p.name+". Registre uma compra antes de concluir.");
       cost+=q*number(p.cost,"Custo da embalagem")/pack;
     }
     for(const {pid,q} of recipe){
       const p=draft.stock.find(x=>x.id===pid);
+      if(p.trackPackages){cost+=consumeTracked(draft,p,q,{today,id,aid,clientName:c.name});continue;}
       if(q<=p.open)p.open=quantity(p.open-q);
       else {
         const need=quantity(q-p.open);
@@ -173,7 +250,7 @@
     draft.ledger.push({id:id(),date:today,type:"Entrada",desc:(advance>0?"Saldo: ":"")+s.name+" · "+c.name,cat:"Serviços",amount:remaining,status:"Pago",method,appointmentId:aid});
     return draft;
   }
-  function registerPurchase(state,input,{id,method}){
+  function registerPurchase(state,input,{id,method,today}){
     if(!methods.includes(method))throw Error("Forma de pagamento inválida.");
     if(!isDate(input.date))throw Error("Data da compra inválida.");
     const qty=number(input.qty,"Quantidade de embalagens",1,1000000,true);
@@ -181,9 +258,19 @@
     const draft=clone(state),p=draft.stock.find(x=>x.id===input.product);
     if(!p)throw Error("Selecione um insumo.");
     const pack=number(p.pack,"Conteúdo por embalagem",0.000001);
+    if(p.trackPackages&&today&&input.date>today)throw Error("Data de compra futura não permitida.");
+    if(p.trackPackages&&qty>500)throw Error("Registre até 500 embalagens por compra.");
+    const lot=String(input.lot||"").trim(),expiry=input.expiry||null;
+    if(lot.length>100)throw Error("Número do lote muito longo.");
+    if(expiry&&(!isDate(expiry)||expiry<input.date))throw Error("Validade inválida ou anterior à compra.");
     p.sealed=number(p.sealed,"Embalagens lacradas",0,1000000,true)+qty;
     p.cost=total/qty;draft.shopping[p.id]="Comprado";
     const purchaseId=id();
+    if(p.trackPackages){
+      draft.stockPackages??=[];
+      for(let n=0;n<qty;n++)draft.stockPackages.push(createPackage(p,{id,lot,expiry,acquiredOn:input.date,purchaseId,cost:total/qty}));
+      syncPackageBalance(draft,p);
+    }
     draft.ledger.push({id:id(),date:input.date,type:"Saída",desc:"Compra: "+p.name,cat:"Estoque",amount:total,status:"Pago",method,purchaseId});
     draft.movements.push({id:id(),date:input.date,product:p.id,type:"Compra",qty:quantity(qty*pack),note:"Lote "+(input.lot||"não informado")+" · validade "+(input.expiry||"não informada"),purchaseId});
     return draft;
@@ -259,5 +346,5 @@
     }
     return "\uFEFF"+lines.join("\r\n");
   }
-  return {methods,discount,netPrice,number,isDate,minutes,roundMoney,effectivePrice,parseRecipe,bookingQuote,checkSlot,pixAdvance,recordPixAdvance,refundPixAdvance,changeStatus,completeAppointment,registerPurchase,safeCsvCell,validMonth,monthlyFinance,monthlyFinanceCSV};
+  return {methods,discount,netPrice,number,isDate,minutes,roundMoney,effectivePrice,parseRecipe,bookingQuote,checkSlot,pixAdvance,recordPixAdvance,refundPixAdvance,changeStatus,completeAppointment,registerPurchase,safeCsvCell,validMonth,monthlyFinance,monthlyFinanceCSV,packageRows,usablePackage,usableStock,stockValue,activateTracking,openTrackedPackage,discardPackage};
 });

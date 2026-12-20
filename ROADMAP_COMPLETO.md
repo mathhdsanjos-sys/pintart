@@ -27,17 +27,17 @@ Este documento organiza a implementação integral do briefing da plataforma.
 
 ### Fase 2 — Estoque profissional e custos
 
-- [ ] Lotes e unidades físicas.
-- [ ] Status lacrado, aberto, esgotado e descartado.
-- [ ] Validade e fornecedor.
-- [ ] Ficha técnica de consumo por serviço.
-- [ ] Baixa automática por atendimento.
-- [ ] Consumo adicional de reparos.
-- [ ] Custo por atendimento e cliente.
-- [ ] Margem real por serviço.
-- [ ] Autonomia projetada.
-- [ ] Lista automática de compras.
-- [ ] Kit de descartáveis.
+- [x] Lotes e unidades físicas. (Prévia Supabase: controle individual.)
+- [x] Status lacrado, aberto, esgotado e descartado. (Prévia Supabase.)
+- [x] Validade e fornecedor. (Prévia Supabase: alerta e bloqueio de consumo vencido.)
+- [x] Ficha técnica de consumo por serviço. (Prévia Supabase.)
+- [x] Baixa automática por atendimento. (Prévia Supabase: unidade rastreada quando controle ativo.)
+- [x] Consumo adicional de reparos. (Prévia Supabase.)
+- [x] Custo por atendimento e cliente. (Prévia Supabase: custo de aquisição por embalagem rastreada.)
+- [x] Margem gerencial por serviço. (Após desconto e material; despesas fixas e tributos à parte.)
+- [x] Autonomia projetada. (Prévia Supabase: exclui materiais vencidos.)
+- [x] Lista sugerida de compras. (Prévia Supabase: sem pedido automático a fornecedor.)
+- [x] Kit de descartáveis. (Prévia Supabase.)
 
 ### Fase 3 — Clientes novas e prioridade
 

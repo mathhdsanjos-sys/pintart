@@ -25,3 +25,19 @@
  body:has(.monthly-report) .shell,body:has(.monthly-report) .workspace,body:has(.monthly-report) .content{display:block!important;max-width:none!important;min-height:0!important;margin:0!important;padding:0!important}
  .monthly-report{font-size:10pt}.monthly-report .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.monthly-report .card{box-shadow:none!important;border:1px solid #bbb;break-inside:avoid}.monthly-report .kpi{min-height:0;padding:10px}.monthly-report .kpi-val{font-size:17px}.monthly-report .tablecard{break-inside:auto}.monthly-report .tablewrap{overflow:visible}.monthly-report table{width:100%;min-width:0}.monthly-report th,.monthly-report td{padding:6px;font-size:9pt;white-space:normal!important}.monthly-report tr{break-inside:avoid}.monthly-report thead{display:table-header-group}.monthly-report .report-section-title{break-after:avoid}
 }
+
+/* Pintart — visual direction from the supplied typographic reference. */
+:root{--navy:#172b3d;--navy2:#213b4f;--ink:#203446;--muted:#62717c;--bg:#f8f6f3;--surface:#fff;--line:#e6e0da;--nude:#986d5c;--shadow:0 3px 12px #20344608;--font-display:"Playfair Display",Georgia,serif;--font-body:"Lato",system-ui,Arial,sans-serif}
+body{font-family:var(--font-body);font-size:14px;line-height:1.45}
+button,input,select,textarea{font-family:var(--font-body)}
+h1,h2,.wordmark{font-family:var(--font-display);letter-spacing:-.25px}
+h1{font-weight:700;line-height:1.2}h2{font-weight:700;line-height:1.3}h3{font-family:var(--font-body);font-weight:700}
+.wordmark{font-weight:700;letter-spacing:.8px}
+.brand small{font-size:10px;letter-spacing:1px}
+.auth-card{border:1px solid #eee5dd}
+.auth-card .wordmark{color:var(--navy)}
+.pagehead h1{font-size:32px}
+.kpi-val{font-family:var(--font-body);font-variant-numeric:tabular-nums}
+.brand-signature{font-family:"Ballet","Playfair Display",Georgia,serif;font-weight:400;letter-spacing:0;line-height:1.7;font-optical-sizing:auto}
+@media(max-width:540px){.pagehead h1{font-size:26px}}
+.package-id{font-size:10px;overflow-wrap:anywhere;max-width:145px;white-space:normal;line-height:1.4}.dialog .tablecard{margin-top:10px;max-width:100%}.dialog .tablewrap{overflow:auto}.dialog .tablecard .toolbar{display:none}
