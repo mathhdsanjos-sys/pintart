@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { createApp } from "../server/_core/index";
+import { createApp } from "../dist-server/index.js";
 
 let appPromise: ReturnType<typeof createApp> | undefined;
 
