@@ -95,7 +95,10 @@
     if(a.status===target)return state;
     if(terminalStatuses.has(a.status))throw Error("Atendimento encerrado. Não é permitido alterar seu status.");
     if(!["Confirmado","Cancelado","No show"].includes(target))throw Error("Status inválido.");
-    if(target==="Confirmado")checkSlot(draft,a,aid);
+    if(target==="Confirmado"){
+      if(Number(a.portalSignalRequired||0)>pixAdvance(draft,aid).received)throw Error("Confirme o recebimento do sinal exigido antes de confirmar.");
+      checkSlot(draft,a,aid);
+    }
     if(["Cancelado","No show"].includes(target)&&pixAdvance(draft,aid).received>0)throw Error("Existe sinal recebido. Registre o estorno integral após conferência no banco antes de cancelar ou marcar falta.");
     if(target==="No show"){
       const c=draft.clients.find(x=>x.id===a.client);
@@ -117,6 +120,7 @@
     if(draft.ledger.some(x=>x.appointmentId===aid))throw Error("Já existe lançamento vinculado a este atendimento.");
     const price=roundMoney(number(a.price,"Valor do atendimento"));
     const advance=pixAdvance(draft,aid).received,remaining=roundMoney(price-advance);
+    if(Number(a.portalSignalRequired||0)>advance)throw Error("Confirme o recebimento do sinal exigido antes de concluir.");
     if(remaining<0)throw Error("Sinal superior ao valor do atendimento.");
     if(remaining===0&&advance>0)method="Pix";
     const recipe=parseRecipe(s.recipe,draft.stock);

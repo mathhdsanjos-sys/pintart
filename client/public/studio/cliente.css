@@ -20,3 +20,5 @@
 #customer-app .portalheader .wordmark{color:var(--navy)}
 #customer-app fieldset{border:0;margin:0;padding:0;min-width:0}
 #customer-app .auth-card .wordmark{color:var(--navy)}
+
+.customer-record-expanded{flex-wrap:wrap}.customer-detail{flex-basis:100%;min-width:0}.customer-detail:empty{display:none}.customer-detail .pix-qr{display:block;max-width:220px;width:100%;height:auto;margin:14px auto;background:white;image-rendering:pixelated}.customer-detail textarea{display:block;width:100%;margin:6px 0 10px;overflow-wrap:anywhere}.customer-detail .callout p{margin:6px 0}.customer-detail form{margin:8px 0}.customer-record .actions{flex-wrap:wrap}

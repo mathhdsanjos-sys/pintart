@@ -58,3 +58,12 @@ test("recuperação usa somente destino da própria área da cliente",async()=>{
  assert.match(calls.at(-1).url,/redirect_to=https%3A%2F%2Fpintart.example%2Fstudio%2Fcliente.html$/);
  assert.equal(calls.at(-1).opts.headers.Authorization,undefined);
 });
+
+test("alteração e consulta de Pix usam somente identificador do atendimento na RPC autenticada",async()=>{
+ const {api,calls}=sandbox();await api.login("cliente@example.invalid","secret");
+ await api.rpc("pix_details",{appointment_id:"appt-1"});assert.deepEqual(calls.at(-1).data.args,{appointment_id:"appt-1"});
+ await api.rpc("change_request",{appointment_id:"appt-1",kind:"reschedule",date:"2099-01-02",time:"10:00"});
+ assert.equal(calls.at(-1).opts.headers.Authorization,"Bearer mock-token");
+ assert.equal(calls.at(-1).data.args.client_id,undefined);
+ await api.logout();await assert.rejects(api.rpc("pix_details",{appointment_id:"appt-1"}),/login/);
+});

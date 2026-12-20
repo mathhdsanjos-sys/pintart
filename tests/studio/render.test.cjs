@@ -74,3 +74,15 @@ test("painel Pix informa sinal confirmado e ação de estorno",()=>{
  assert.match(html,/Sinal recebido/);assert.match(html,/Saldo a receber/);assert.match(html,/pixRefund:a/);
  assert.doesNotMatch(html,/pixReceive:a/);assert.match(html,/Confira o extrato/);
 });
+
+test("admin distingue nova reserva, reagendamento e cancelamento com sinal",()=>{
+ const {run}=sandbox(),html=run(`portalRows=[{id:'x',appointment_id:'app1',kind:'reschedule',client:'<Jo>',service:'Unhas',old_date:'2099-01-01',old_time:'09:00',date:'2099-01-02',time:'10:00',duration:60,price:50,signal_received:10},{id:'y',appointment_id:'app2',kind:'cancel',client:'Nome',service:'Unhas',date:'2099-01-01',time:'09:00',duration:60,price:50,signal_received:12}];portalRequests()`);
+ assert.match(html,/Reagendamento/);assert.match(html,/Anterior:/);assert.match(html,/&lt;Jo&gt;/);assert.match(html,/Cancelamento/);assert.match(html,/estorno integral/);assert.match(html,/appointment:app2/);
+});
+test("Pix do portal desativado por padrão e sinal obrigatório visível no atendimento",()=>{
+ const {run}=sandbox();
+ assert.equal(run("state.settings.portalPix"),false);
+ assert.match(run("settingsFields()"),/Pix do sinal no portal/);
+ const html=run("pixAppointmentPanel({id:'a',price:100,status:'Pendente',portalSignalRequired:25})");
+ assert.match(html,/Sinal obrigatório/);assert.match(html,/Aguardando sinal conferido/);
+});

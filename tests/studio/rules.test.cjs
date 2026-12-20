@@ -99,3 +99,13 @@ test("estorno integral é saída real, única, vinculada e permite cancelar",()=
  assert.throws(()=>refund(refunded),/Não há sinal/);
  assert.equal(R.changeStatus(refunded,"a1","Cancelado").appointments[0].status,"Cancelado");
 });
+
+test("sinal obrigatório do portal bloqueia confirmação e conclusão até o crédito conferido",()=>{
+ const old=fixture();old.appointments[0].status="Pendente";old.appointments[0].portalSignalRequired=25;
+ assert.throws(()=>R.changeStatus(old,"a1","Confirmado"),/sinal exigido/);
+ assert.throws(()=>R.completeAppointment(old,"a1",{today:day,id,method:"Pix"}),/sinal exigido/);
+ const partial=receive(old,10);assert.throws(()=>R.changeStatus(partial,"a1","Confirmado"),/sinal exigido/);
+ const paid=receive(old,25),confirmed=R.changeStatus(paid,"a1","Confirmado");
+ assert.equal(confirmed.appointments[0].status,"Confirmado");
+ assert.equal(R.completeAppointment(confirmed,"a1",{today:day,id,method:"Pix"}).ledger.find(l=>l.appointmentId==="a1").amount,25);
+});

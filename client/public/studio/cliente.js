@@ -35,18 +35,60 @@
    form.onsubmit=ev=>{ev.preventDefault();const f=new FormData(form);lock(form,async()=>{catalog=await api.verify(f.get("factor"),f.get("code"));await showPage()})};
    root.querySelector("#back").onclick=async()=>{await api.logout();loginPage()};
  }
+ const kindLabel=kind=>kind==="cancel"?"Cancelamento":kind==="reschedule"?"Reagendamento":"Reserva";
  function record(r,request=false){
-   return '<article class="customer-record"><div><strong>'+e(r.service)+'</strong><p class="muted">'+e(date(r.date))+' · '+e(r.time)+' · '+e(money(r.price))+'</p><span class="status '+(r.status==="Confirmado"||r.status==="Aprovado"?"green":r.status==="Solicitado"?"amber":"")+'">'+e(r.status)+'</span></div>'+(request&&r.status==="Solicitado"?'<button class="btn smallbtn" data-cancel="'+e(r.id)+'">Cancelar solicitação</button>':'')+'</article>';
+   const active=["Pendente","Confirmado"].includes(r.status);
+   const paid=Number(r.signal_received||0),required=Number(r.signal_required||0);
+   const payment=!request&&active&&(required>0||paid>0)?
+     '<p class="small muted">'+(required>0?'Sinal exigido: '+e(money(required))+' · ':'')+'Recebimento conferido: '+e(money(paid))+(required>paid?' · Aguardando conferência do estúdio':'')+'</p>':'';
+   const controls=request&&r.status==="Solicitado"?'<button class="btn smallbtn" data-cancel="'+e(r.id)+'">Cancelar solicitação</button>':!request?
+      '<div class="actions">'+(r.can_pix?'<button class="btn smallbtn" data-pay="'+e(r.id)+'">Pix do sinal</button>':'')+(r.can_change?'<button class="btn smallbtn" data-reschedule="'+e(r.id)+'">Reagendar</button><button class="btn smallbtn" data-ask-cancel="'+e(r.id)+'">Solicitar cancelamento</button>':'')+'</div>':'';
+   return '<article class="customer-record customer-record-expanded"><div><strong>'+e(r.service)+'</strong><p class="muted">'+e(date(r.date))+' · '+e(r.time)+' · '+e(money(r.price))+'</p><span class="status '+(r.status==="Confirmado"||r.status==="Aprovado"?"green":r.status==="Solicitado"||r.status==="Pendente"?"amber":"")+'">'+e(r.status)+'</span>'+payment+'</div>'+controls+(!request?'<div data-detail="'+e(r.id)+'" class="customer-detail"></div>':'')+'</article>';
+ }
+ function changeRecord(r){
+   return '<article class="customer-record"><div><strong>'+e(kindLabel(r.kind))+' · '+e(r.service)+'</strong><p class="muted">'+e(date(r.old_date))+' às '+e(r.old_time)+(r.kind==="reschedule"?' → '+e(date(r.date))+' às '+e(r.time):'')+'</p><span class="status">'+e(r.status)+'</span></div>'+(r.status==="Solicitado"?'<button class="btn smallbtn" data-withdraw="'+e(r.id)+'">Retirar pedido</button>':'')+'</article>';
+ }
+ function details(panel,id){
+   const target=Array.from(panel.querySelectorAll("[data-detail]")).find(x=>x.dataset.detail===id);
+   panel.querySelectorAll("[data-detail]").forEach(x=>x.innerHTML="");
+   return target;
  }
  async function history(){
    const data=await api.rpc("mine");
    const panel=document.getElementById("customer-history");if(!panel)return;
-   panel.innerHTML='<h2>Meus atendimentos</h2><p class="muted">Saldo de cashback: <strong>'+e(money(data.cashback))+'</strong></p><div class="customer-list">'+(data.appointments.length?data.appointments.map(r=>record(r)).join(""):'<p class="muted">Nenhum atendimento registrado.</p>')+'</div><h2 style="margin-top:24px">Minhas solicitações</h2><div class="customer-list">'+(data.requests.length?data.requests.map(r=>record(r,true)).join(""):'<p class="muted">Nenhuma solicitação registrada.</p>')+'</div>';
-   panel.querySelectorAll("[data-cancel]").forEach(b=>b.onclick=async()=>{if(busy||!confirm("Cancelar somente esta solicitação pendente?"))return;busy=true;b.disabled=true;try{await api.rpc("cancel",{id:b.dataset.cancel});await history();msg("Solicitação cancelada.")}catch(err){msg(err.message)}finally{busy=false;b.disabled=false}});
+   panel.innerHTML='<div class="actions" style="justify-content:space-between;align-items:center"><h2>Meus atendimentos</h2><button class="btn smallbtn" type="button" data-refresh-history>Atualizar</button></div><p class="muted">Saldo de cashback: <strong>'+e(money(data.cashback))+'</strong></p><div class="customer-list">'+(data.appointments.length?data.appointments.map(r=>record(r)).join(""):'<p class="muted">Nenhum atendimento registrado.</p>')+'</div><h2 style="margin-top:24px">Minhas solicitações</h2><div class="customer-list">'+(data.requests.length?data.requests.map(r=>record(r,true)).join(""):'<p class="muted">Nenhuma solicitação registrada.</p>')+'</div><h2 style="margin-top:24px">Alterações solicitadas</h2><div class="customer-list">'+((data.changes||[]).length?data.changes.map(changeRecord).join(""):'<p class="muted">Nenhuma alteração registrada.</p>')+'</div>';
+   const action=(button,fn)=>async()=>{if(busy)return;busy=true;button.disabled=true;try{await fn()}catch(err){msg(err.message)}finally{busy=false;button.disabled=false}};
+   const refresh=panel.querySelector("[data-refresh-history]");refresh.onclick=action(refresh,async()=>{await history();msg("Registros atualizados.")});
+   panel.querySelectorAll("[data-cancel]").forEach(b=>b.onclick=action(b,async()=>{if(!confirm("Cancelar somente esta solicitação pendente?"))return;await api.rpc("cancel",{id:b.dataset.cancel});await history();msg("Solicitação cancelada.")}));
+   panel.querySelectorAll("[data-withdraw]").forEach(b=>b.onclick=action(b,async()=>{if(!confirm("Retirar o pedido de alteração?"))return;await api.rpc("withdraw_change",{id:b.dataset.withdraw});await history();msg("Pedido retirado. O atendimento original não foi alterado.")}));
+   panel.querySelectorAll("[data-ask-cancel]").forEach(b=>b.onclick=action(b,async()=>{if(!confirm("Solicitar o cancelamento? O horário permanece reservado até a aprovação do estúdio. Caso haja sinal pago, o estúdio verificará a devolução."))return;await api.rpc("change_request",{appointment_id:b.dataset.askCancel,kind:"cancel"});await history();msg("Pedido enviado. Aguarde a confirmação do estúdio.")}));
+   panel.querySelectorAll("[data-pay]").forEach(b=>b.onclick=action(b,async()=>{
+     const target=details(panel,b.dataset.pay);if(!target)return;
+     const result=await api.rpc("pix_details",{appointment_id:b.dataset.pay});
+     const code=StudioPix.build({...result,txid:StudioPix.txid(b.dataset.pay,"signal")});
+     const qr=qrcode(0,"M");qr.addData(code);qr.make();
+     target.innerHTML='<div class="callout info"><strong>Sinal: '+e(money(result.amount))+'</strong><p>Confira o recebedor '+e(result.name)+' e o valor no aplicativo bancário. O código não confirma o pagamento. Depois de pagar, aguarde a conferência da profissional. Não reutilize códigos antigos.</p><img class="pix-qr" alt="QR Code Pix para o sinal" src="'+e(qr.createDataURL(5,20))+'"><label>Pix copia e cola<textarea rows="4" readonly>'+e(code)+'</textarea></label><button type="button" class="btn smallbtn" data-copy>Copiar código</button><p class="small muted">Se já pagou, não pague novamente. Consulte o estúdio.</p></div>';
+     target.querySelector("[data-copy]").onclick=async()=>{const field=target.querySelector("textarea");try{await navigator.clipboard.writeText(field.value);msg("Código copiado.")}catch{field.focus();field.select();msg("Selecione e copie o código.")}};
+   }));
+   panel.querySelectorAll("[data-reschedule]").forEach(b=>b.onclick=()=>{
+     if(busy)return;
+     const target=details(panel,b.dataset.reschedule);if(!target)return;
+     const aid=b.dataset.reschedule;
+     target.innerHTML='<form><div class="field"><label>Nova data<input type="date" name="date" min="'+e(catalog.today)+'" required></label></div><button class="btn smallbtn" type="submit">Consultar novos horários</button></form><div data-slots></div><p class="small muted">O horário original permanece ativo até a aprovação. O valor e a duração devem permanecer iguais.</p>';
+     const f=target.querySelector("form"),slots=target.querySelector("[data-slots]");
+     f.onchange=()=>{slots.innerHTML=""};
+     f.onsubmit=ev=>{ev.preventDefault();const d=new FormData(f).get("date");lock(f,async()=>{
+       slots.innerHTML="";const q=await api.rpc("change_slots",{appointment_id:aid,date:d});
+       slots.innerHTML=q.slots.length?'<form><fieldset><legend>Novos horários</legend><div class="slot-options">'+q.slots.map(t=>'<label><input type="radio" name="time" value="'+e(t)+'" required>'+e(t)+'</label>').join("")+'</div></fieldset><button class="btn primary smallbtn" type="submit">Solicitar reagendamento</button></form>':'<p class="muted">Nenhuma vaga compatível.</p>';
+       const change=slots.querySelector("form");if(change)change.onsubmit=event=>{event.preventDefault();const time=new FormData(change).get("time");lock(change,async()=>{
+         await api.rpc("change_request",{appointment_id:aid,kind:"reschedule",date:d,time});await history();msg("Reagendamento solicitado. Aguarde a aprovação do estúdio.");
+       })};
+     })};
+   });
  }
  async function showPage(){
    quote=null;
-   root.innerHTML='<div class="portal"><header class="portalheader"><span class="wordmark">PINTART</span><button class="btn" id="customer-logout">Sair</button></header><section class="customer-hero"><h1>Olá, '+e(catalog.name)+'!</h1><p>Escolha seu cuidado e acompanhe suas visitas ao estúdio.</p></section><div id="customer-message" role="status"></div><div class="customer-grid"><section class="card panel"><h2>Solicitar um horário</h2>'+(catalog.open&&catalog.services.length?'<form id="customer-booking"><div class="field"><label for="service">Procedimento</label><select id="service" name="service" required><option value="">Selecione</option>'+catalog.services.map(s=>'<option value="'+e(s.id)+'">'+e(s.name)+' · a partir de '+e(money(s.price))+'</option>').join("")+'</select></div><div class="field"><label for="date">Data desejada</label><input type="date" name="date" id="date" min="'+e(catalog.today)+'" required></div><button class="btn" type="submit">Consultar horários</button></form><div id="customer-slots"></div><p class="small muted" style="margin-top:14px">O horário só estará reservado após a confirmação da profissional. Nenhum pagamento é solicitado nesta etapa.</p>':'<div class="callout">'+(catalog.open?'O catálogo ainda não possui serviços ativos.':'A agenda online está fechada no momento.')+'</div>')+'</section><section class="card panel" id="customer-history"><p class="muted">Carregando seus registros…</p></section></div></div>';
+   root.innerHTML='<div class="portal"><header class="portalheader"><span class="wordmark">PINTART</span><button class="btn" id="customer-logout">Sair</button></header><section class="customer-hero"><h1>Olá, '+e(catalog.name)+'!</h1><p>Escolha seu cuidado e acompanhe suas visitas ao estúdio.</p></section><div id="customer-message" role="status"></div><div class="customer-grid"><section class="card panel"><h2>Solicitar um horário</h2>'+(catalog.open&&catalog.services.length?'<form id="customer-booking"><div class="field"><label for="service">Procedimento</label><select id="service" name="service" required><option value="">Selecione</option>'+catalog.services.map(s=>'<option value="'+e(s.id)+'">'+e(s.name)+' · a partir de '+e(money(s.price))+'</option>').join("")+'</select></div><div class="field"><label for="date">Data desejada</label><input type="date" name="date" id="date" min="'+e(catalog.today)+'" required></div><button class="btn" type="submit">Consultar horários</button></form><div id="customer-slots"></div><p class="small muted" style="margin-top:14px">O pedido não reserva horário. Após a aprovação, acompanhe o atendimento; se houver sinal exigido, a confirmação depende da conferência do crédito.</p>':'<div class="callout">'+(catalog.open?'O catálogo ainda não possui serviços ativos.':'A agenda online está fechada no momento.')+'</div>')+'</section><section class="card panel" id="customer-history"><p class="muted">Carregando seus registros…</p></section></div></div>';
    const logout=root.querySelector("#customer-logout");
    logout.onclick=async()=>{if(busy)return;busy=true;try{await api.logout();loginPage()}finally{busy=false}};
    const f=root.querySelector("#customer-booking");
@@ -60,7 +102,7 @@
        slots.innerHTML='<p style="margin-top:14px"><strong>'+e(money(q.price))+'</strong> · '+e(q.duration)+' min</p>'+(q.slots.length?'<form id="customer-request"><fieldset><legend>Horários disponíveis</legend><div class="slot-options">'+q.slots.map(t=>'<label><input type="radio" name="time" value="'+e(t)+'" required>'+e(t)+'</label>').join("")+'</div></fieldset><button class="btn primary" type="submit">Solicitar este horário</button></form>':'<p class="muted">Nenhum horário disponível para esta data.</p>');
        const request=root.querySelector("#customer-request");
        if(request)request.onsubmit=ev=>{ev.preventDefault();if(!quote)return;const args={...quote,time:new FormData(request).get("time")};lock(request,async()=>{
-         await api.rpc("request",args);quote=null;slots.innerHTML="";msg("Solicitação enviada. Aguarde a confirmação do estúdio.");await history();
+         await api.rpc("request",args);quote=null;slots.innerHTML="";msg("Solicitação enviada. Aguarde a análise do estúdio.");await history();
        })};
        msg("");
      })};
