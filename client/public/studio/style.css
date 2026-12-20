@@ -10,3 +10,6 @@
 .cloud-block{position:fixed;inset:0;z-index:200;background:#102236bb;display:grid;place-items:center;padding:20px}
 .cloud-block .auth-card{max-width:530px}.cloud-block .actions{margin-top:18px}
 @media(max-width:540px){.topright .cloud-sync{font-size:10px;padding:5px 7px}}
+
+
+.backup-overlay{position:fixed;inset:0;z-index:250;background:#102236bb;display:grid;place-items:center;padding:16px;overflow:auto}.backup-overlay .auth-card{max-width:530px;max-height:calc(100dvh - 32px);overflow:auto}.backup-overlay .auth-card input[type=file]{max-width:100%}

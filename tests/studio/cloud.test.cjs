@@ -36,3 +36,21 @@ test('detects concurrent updates without overwriting',async()=>{
  await new Promise(resolve=>setImmediate(resolve));assert.equal(cloud.isBlocked(),true);
  await assert.rejects(cloud.save({clients:[1]}),/bloqueada/);
 });
+
+test('backup lê a versão persistida sem escrever no banco',async()=>{
+ const {cloud,requests}=sandbox();
+ await cloud.login('admin@example.invalid','secret');
+ const write=cloud.save({clients:[{id:'a'}]});
+ await assert.rejects(cloud.snapshot(),/Aguarde a sincronização/);
+ await write;
+ await new Promise(resolve=>setImmediate(resolve));
+ const snapshot=await cloud.snapshot();
+ assert.equal(snapshot.version,1);
+ assert.equal(snapshot.source,'cloud');
+ assert.equal(JSON.stringify(snapshot.payload),'{"clients":[{"id":"a"}]}');
+ assert.equal(requests.at(-1).opts.method,undefined);
+ assert.equal(requests.at(-1).opts.headers.Authorization,'Bearer token');
+ assert.equal(requests.filter(x=>x.opts.method==='PATCH').length,1);
+ await cloud.logout();
+ await assert.rejects(cloud.snapshot(),/Aguarde a sincronização/);
+});

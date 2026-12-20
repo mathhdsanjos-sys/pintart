@@ -46,6 +46,13 @@
    chain=job.catch(err=>{blocked=true;emit("error",err.message)}).finally(()=>{pending=Math.max(0,pending-1);if(!blocked&&!pending)emit("online")});
    return job;
  }
+ async function snapshot(){
+   if(!session||blocked||pending)throw Error("Aguarde a sincronização ou recarregue o painel antes de gerar o backup.");
+   await validateSession();
+   const rows=await http(statePath,{},true);
+   if(!Array.isArray(rows)||rows.length!==1)throw Error("Conta não autorizada ou banco indisponível.");
+   return {source:"cloud",version:rows[0].version,payload:rows[0].payload};
+ }
  async function register(email,password){
    if(!registrationOpen)throw Error("Cadastros administrativos fechados. Utilize a conta existente.");
    // Confirmation email is sent by Supabase; the user chooses the password.
@@ -62,5 +69,6 @@
    if(session)try{await http("/auth/v1/logout",{method:"POST"},true)}catch{}
    session=null;version=null;revisionJSON=null;blocked=false;pending=0;emit("offline");
  }
- window.StudioCloud=Object.freeze({configured,registrationOpen,login,register,logout,load,save,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn)},hasSession:()=>!!session,hasPending:()=>pending>0,isBlocked:()=>blocked});
+ window.StudioCloud=Object.freeze({configured,registrationOpen,login,register,logout,load,save,snapshot,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn)},hasSession:()=>!!session,hasPending:()=>pending>0,isBlocked:()=>blocked});
 })();
+

@@ -32,3 +32,10 @@ test("homologação com cadastros fechados não exibe primeiro acesso",()=>{
   const {run,nodes}=sandbox();run("authPage()");
   assert.ok(!nodes.get("app").innerHTML.includes("Primeiro acesso"));
 });
+
+test("configurações oferece exportação protegida e verificação sem restauração automática",()=>{
+ const {run}=sandbox(),html=run("settings()");
+ assert.match(html,/Gerar backup protegido/);
+ assert.match(html,/Verificar arquivo/);
+ assert.match(html,/restauração ainda é administrativa/);
+});
