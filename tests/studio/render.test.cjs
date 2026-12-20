@@ -152,3 +152,15 @@ test("painel agrupa fila do portal pela classificação do servidor",()=>{
  assert.match(html,/&lt;Nova&gt;/);assert.doesNotMatch(html,/Sem classificação/);
  assert.ok(html.indexOf("Recorrente")<html.indexOf("&lt;Nova&gt;"));
 });
+
+test("controle financeiro mostra fechamento apenas após consultar o banco e escapa histórico",()=>{
+ const {run}=sandbox();
+ const open=run("tab='close';reportMonth='2000-01';finance()");
+ assert.match(open,/Consultar fechamento/);assert.doesNotMatch(open,/data-act="financeClose"/);
+ const closed=run("financeHistory={month:reportMonth,events:[{id:'1',action:'close',reason:'<motivo>',at:'2026-12-01T12:00:00Z',version:2,snapshot:{received:100,paid:50}}]};finance()");
+ assert.match(closed,/Reabrir mês/);assert.match(closed,/&lt;motivo&gt;/);assert.match(closed,/Fechado/);
+});
+test("relatório inclui centro de custo, taxas, ajustes e exportação Excel",()=>{
+ const {run}=sandbox(),html=run("tab='monthly';finance()");
+ assert.match(html,/Centros de custo/);assert.match(html,/Taxas vinculadas/);assert.match(html,/reportXLSX/);
+});

@@ -280,6 +280,37 @@
     if(/^[\s\uFEFF]*[=+@-]/.test(val)||/^[\t\r\n]/.test(val))val="'"+val;
     return '"'+val.replaceAll('"','""')+'"';
   }
+  const centers=["Serviços","Materiais e estoque","Despesas fixas","Marketing","Taxas financeiras","Reembolsos","Tributos","Outros","Não classificado"];
+  function costCenter(l){
+    if(l.financeAdjustment==="fee")return "Taxas financeiras";
+    if(l.financeAdjustment==="refund"||l.pixRefundFor)return "Reembolsos";
+    if(l.appointmentId||l.pixAdvanceFor)return "Serviços";
+    if(l.purchaseId)return "Materiais e estoque";
+    if(centers.includes(l.costCenter))return l.costCenter;
+    if(l.cat==="Serviços"||l.cat==="Sinal")return "Serviços";
+    if(["Material","Materiais","Estoque","Insumos"].includes(l.cat))return "Materiais e estoque";
+    return "Não classificado";
+  }
+  function adjustableReceipt(l){return !!l&&l.type==="Entrada"&&l.status==="Pago"&&!l.pixAdvanceFor&&!l.financeAdjustment&&Number(l.amount)>0}
+  function adjustmentBalance(state,entryId,kind){
+    const l=(state.ledger||[]).find(x=>x.id===entryId);
+    if(!adjustableReceipt(l)||!["fee","refund"].includes(kind))return 0;
+    const used=state.ledger.filter(x=>x.relatedEntryId===entryId&&x.financeAdjustment===kind).reduce((a,x)=>a+Math.round(Number(x.amount)*100),0);
+    return Math.max(0,(Math.round(Number(l.amount)*100)-used)/100);
+  }
+  function addFinanceAdjustment(state,entryId,kind,data,ctx){
+    const origin=(state.ledger||[]).find(x=>x.id===entryId),available=adjustmentBalance(state,entryId,kind);
+    if(!adjustableReceipt(origin)||!["fee","refund"].includes(kind)||available<=0)throw Error("Recebimento indisponível para este ajuste.");
+    const amount=roundMoney(number(data.amount,"Valor",.01,available));
+    if(amount>available)throw Error("Valor superior ao saldo disponível.");
+    if(!isDate(data.date)||data.date<origin.date||data.date>ctx.today)throw Error("Data deve estar entre o recebimento original e hoje.");
+    const desc=String(data.desc||"").trim(),receiptRef=String(data.receiptRef||"").trim();
+    if(!desc||desc.length>500||receiptRef.length>200)throw Error("Informe uma descrição válida e referência de até 200 caracteres.");
+    if(!methods.includes(data.method))throw Error("Forma de pagamento inválida.");
+    const next=clone(state);
+    next.ledger.push({id:ctx.id(),date:data.date,type:"Saída",desc,cat:kind==="fee"?"Taxa financeira":"Reembolso",amount,status:"Pago",method:data.method,costCenter:kind==="fee"?"Taxas financeiras":"Reembolsos",receiptRef,financeAdjustment:kind,relatedEntryId:entryId});
+    return next;
+  }
   function validMonth(month){
     return typeof month==="string"&&/^\d{4}-(0[1-9]|1[0-2])$/.test(month)&&Number(month.slice(0,4))>0;
   }
@@ -291,7 +322,7 @@
     const within=date=>typeof date==="string"&&isDate(date)&&date.startsWith(month+"-");
     const cents=v=>Math.round((number(v,"Valor financeiro")+Number.EPSILON)*100);
     const cash={received:0,paid:0,receivable:0,payable:0,advances:0,refunds:0};
-    const categories=new Map(),byService=new Map(),byClient=new Map();
+    const categories=new Map(),byCenter=new Map(),byService=new Map(),byClient=new Map(),adjustments={fees:0,refunds:0};
     const serviceNames=new Map((state.services||[]).map(x=>[x.id,x.name]));
     const clientNames=new Map((state.clients||[]).map(x=>[x.id,x.name]));
     const performance={count:0,gross:0,discount:0,net:0,cost:0,margin:0};
@@ -306,8 +337,11 @@
       cash[key]+=amount;
       if(paid&&incoming&&l.pixAdvanceFor)cash.advances+=amount;
       if(paid&&!incoming&&l.pixRefundFor)cash.refunds+=amount;
-      const name=String(l.cat||"Sem categoria");
-      add(categories,name,name,{received:paid&&incoming?amount:0,paid:paid&&!incoming?amount:0,receivable:!paid&&incoming?amount:0,payable:!paid&&!incoming?amount:0});
+      const name=String(l.cat||"Sem categoria"),center=costCenter(l);
+      const amounts={received:paid&&incoming?amount:0,paid:paid&&!incoming?amount:0,receivable:!paid&&incoming?amount:0,payable:!paid&&!incoming?amount:0};
+      add(categories,name,name,amounts);add(byCenter,center,center,amounts);
+      if(l.financeAdjustment==="fee")adjustments.fees+=amount;
+      if(l.financeAdjustment==="refund")adjustments.refunds+=amount;
     }
     for(const a of state.appointments||[]){
       if(a.status!=="Concluído"||!within(a.completedAt))continue;
@@ -320,7 +354,7 @@
     }
     cash.balance=cash.received-cash.paid;
     const sorted=map=>[...map.values()].sort((a,b)=>a.name.localeCompare(b.name,"pt-BR")||String(a.id).localeCompare(String(b.id)));
-    return {month,cash,performance,categories:sorted(categories),services:sorted(byService),clients:sorted(byClient)};
+    return {month,cash,performance,adjustments,centers:sorted(byCenter),categories:sorted(categories),services:sorted(byService),clients:sorted(byClient)};
   }
   function monthlyFinanceCSV(report){
     if(!report||!validMonth(report.month))throw Error("Relatório inválido.");
@@ -340,6 +374,12 @@
       row("Entradas por categoria",x.name,x.received);row("Saídas por categoria",x.name,x.paid);
       row("A receber por categoria",x.name,x.receivable);row("A pagar por categoria",x.name,x.payable);
     }
+    for(const x of report.centers||[]){
+      row("Entradas por centro",x.name,x.received);row("Saídas por centro",x.name,x.paid);
+      row("A receber por centro",x.name,x.receivable);row("A pagar por centro",x.name,x.payable);
+    }
+    row("Ajustes vinculados","Taxas pagas",report.adjustments?.fees||0);
+    row("Ajustes vinculados","Reembolsos pagos",report.adjustments?.refunds||0);
     for(const x of report.services){
       row("Receita líquida por serviço",x.name,x.net,x.count);
       row("Custo por serviço",x.name,x.cost);row("Margem estimada por serviço",x.name,x.margin);
@@ -372,5 +412,5 @@
     const followUp=(state.clients||[]).filter(c=>recurring.has(c.id)&&!future.has(c.id));
     return {valid,capacity,occupied,recurrent,occupation:capacity?Math.round(100*occupied/capacity):0,recurringOccupation:capacity?Math.round(100*recurrent/capacity):0,scheduled:appointments.length,followUp};
   }
-  return {recurringClients,agendaMetrics,methods,discount,netPrice,number,isDate,minutes,roundMoney,effectivePrice,parseRecipe,bookingQuote,checkSlot,pixAdvance,recordPixAdvance,refundPixAdvance,changeStatus,completeAppointment,registerPurchase,safeCsvCell,validMonth,monthlyFinance,monthlyFinanceCSV,packageRows,usablePackage,usableStock,stockValue,activateTracking,openTrackedPackage,discardPackage};
+  return {centers,costCenter,adjustableReceipt,adjustmentBalance,addFinanceAdjustment,recurringClients,agendaMetrics,methods,discount,netPrice,number,isDate,minutes,roundMoney,effectivePrice,parseRecipe,bookingQuote,checkSlot,pixAdvance,recordPixAdvance,refundPixAdvance,changeStatus,completeAppointment,registerPurchase,safeCsvCell,validMonth,monthlyFinance,monthlyFinanceCSV,packageRows,usablePackage,usableStock,stockValue,activateTracking,openTrackedPackage,discardPackage};
 });

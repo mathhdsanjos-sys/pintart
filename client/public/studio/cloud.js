@@ -143,6 +143,19 @@
    chain=job.catch(err=>{blocked=true;emit("error",err.message)}).finally(()=>{pending=Math.max(0,pending-1);if(!blocked&&!pending)emit("online")});
    return job;
  }
+ async function financeMonth(action,month,options={}){
+   if(!authorized()||blocked||pending||portalBusy)throw Error("Aguarde a sincronização ou entre novamente.");
+   if(!["list","report","close","reopen"].includes(action)||!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))throw Error("Operação financeira inválida.");
+   if(aal()!=="aal2")throw Error("Segundo fator obrigatório para fechamento financeiro.");
+   portalBusy=true;
+   try{
+     await validateSession();
+     const result=await http(statePath,{method:"POST",body:JSON.stringify({action:"finance_"+action,args:{month,version,expected_event_id:options.expectedEventId??null,reason:options.reason??""}})},true);
+     if(!Array.isArray(result?.events))throw Error("Resposta do fechamento inválida.");
+     if(action==="report"){if(!result.payload||!Number.isInteger(result.version))throw Error("Relatório inválido.");return result}
+     return result.events;
+   }finally{portalBusy=false}
+ }
  async function automationTask(action,id){
    if(!authorized()||blocked||pending||portalBusy)throw Error("Aguarde a sincronização ou entre novamente.");
    if(!["list","refresh","done","dismiss"].includes(action))throw Error("Operação inválida.");
@@ -209,6 +222,6 @@
    if(session)try{await http("/auth/v1/logout?scope=local",{method:"POST"},true)}catch{}
    session=null;version=null;revisionJSON=null;blocked=false;pending=0;loginFactors=null;emit("offline");
  }
- window.StudioCloud=Object.freeze({configured,registrationOpen,login,verifyLogin,register,logout,load,save,snapshot,automationTask,portalWaitlist,portalAdminList,portalAdminDecision,listFactors,enrollTotp,confirmEnrollment,removeFactor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn)},hasSession:authorized,awaitingMfa:()=>!!session&&!!loginFactors,hasPending:()=>pending>0||portalBusy,isBlocked:()=>blocked});
+ window.StudioCloud=Object.freeze({configured,registrationOpen,login,verifyLogin,register,logout,load,save,snapshot,financeMonth,automationTask,portalWaitlist,portalAdminList,portalAdminDecision,listFactors,enrollTotp,confirmEnrollment,removeFactor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn)},hasSession:authorized,awaitingMfa:()=>!!session&&!!loginFactors,hasPending:()=>pending>0||portalBusy,isBlocked:()=>blocked});
 })();
 

@@ -28,6 +28,7 @@ function sandbox({denied=false,conflict=false,factors=[],failUser=false,failVeri
    if(!url.endsWith('/rpc/pintart_admin_state'))throw Error('unexpected request');
    if(denied||(!verified&&factors.some(f=>f.status==='verified')))return bad('42501',403);
    const req=JSON.parse(opts.body);
+   if(req.action.startsWith('finance_'))return ok(req.action==='finance_report'?{events:[],version,payload}:{events:[{id:'1',action:'close'}]});
    if(req.action==='save'){
      const body=req.args;
      if(conflict||body.version!==version)return bad('40001',409);
@@ -193,4 +194,18 @@ test('gravações em fila calculam alterações em relação à última versão 
  await Promise.all([first,second]);
  const saves=requests.filter(x=>x.url.endsWith('/rpc/pintart_admin_state')).map(x=>JSON.parse(x.opts.body)).filter(x=>x.action==='save');
  assert.equal(saves.length,2);assert.deepEqual(saves[1].args.patch,{settings:{name:'Alterado'}});assert.equal(saves[1].args.version,1);
+});
+
+test('fechamento usa AAL2, versão atual e evento esperado; relatório lê snapshot protegido',async()=>{
+ const {cloud,requests}=sandbox({factors:[totp()]});await cloud.login('admin@example.invalid','secret');
+ await assert.rejects(cloud.financeMonth('list','2026-11'),/entre novamente/);
+ await cloud.verifyLogin(factorId,'123456');
+ await cloud.save({ledger:[]});await new Promise(resolve=>setImmediate(resolve));
+ await assert.rejects(cloud.financeMonth('close','2026-13'),/inválida/);
+ const events=await cloud.financeMonth('close','2026-11',{expectedEventId:'4',reason:'Conferido'});
+ assert.equal(events[0].action,'close');const request=requests.at(-1);
+ assert.deepEqual(JSON.parse(request.opts.body),{action:'finance_close',args:{month:'2026-11',version:1,expected_event_id:'4',reason:'Conferido'}});
+ assert.equal(request.opts.headers.Authorization,'Bearer '+token('aal2'));
+ assert.equal((await cloud.financeMonth('report','2026-11')).version,1);
+ assert.equal(cloud.hasPending(),false);
 });

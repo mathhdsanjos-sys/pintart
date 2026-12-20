@@ -42,22 +42,22 @@ Este documento organiza a implementação integral do briefing da plataforma.
 ### Fase 3 — Clientes novas e prioridade
 
 - [ ] Link público para novas clientes.
-- [ ] Fila separada de novas clientes.
-- [ ] Prioridade de manutenção.
-- [ ] Meta de ocupação.
-- [ ] Liberação automática ou manual.
+- [x] Fila separada de novas clientes. (Prévia Supabase: contas convidadas.)
+- [x] Prioridade de recorrentes. (Prévia: baseada em conclusão; não restringe a tipo de manutenção.)
+- [x] Meta de ocupação. (Prévia: capacidade diária e indicadores semanais.)
+- [x] Liberação automática ou manual. (Meta/prazo ou desativar preferência.)
 - [ ] Notificações por lote e ordem de inscrição.
 
 ### Fase 4 — Financeiro profissional
 
 - [ ] Regime de caixa e competência. (Prévia: caixa por data registrada e visão gerencial de serviços pela conclusão; competência contábil completa pendente.)
-- [ ] Centros de custo.
-- [ ] Taxas, reembolsos e descontos.
-- [ ] Custos reais de materiais.
-- [ ] Fechamento mensal. (Prévia: relatório mensal por mês com caixa, pendências e margem; bloqueio/auditoria de fechamento pendentes.)
-- [ ] PDF, CSV e XLSX. (Prévia: CSV agregado e impressão/salvar como PDF pelo navegador; XLSX pendente.)
-- [ ] Pacote de comprovantes.
-- [ ] Envio ao contador.
+- [x] Centros de custo. (Prévia: opções predefinidas e classificação das origens vinculadas.)
+- [x] Taxas, reembolsos e descontos. (Prévia: ajustes pagos vinculados e cashback; reversão de ajuste pendente.)
+- [x] Custos reais de materiais. (Prévia: custo por embalagem rastreada.)
+- [x] Fechamento mensal. (Prévia: passado, com bloqueio no banco e reabertura auditada; gerencial.)
+- [x] PDF, CSV e XLSX. (Prévia: impressão/salvar como PDF pelo navegador, CSV agregado e XLSX em seis abas.)
+- [ ] Pacote de comprovantes. (Prévia: referência textual em lançamentos manuais e ajustes; anexos pendentes.)
+- [ ] Envio ao contador. (Exportação manual disponível; envio automático pendente.)
 
 ### Fase 5 — Fiscal e tributário
 

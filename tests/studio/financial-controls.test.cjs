@@ -1,0 +1,31 @@
+"use strict";
+const {test}=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
+const load=name=>{const mod={exports:{}};new Function("module","exports",fs.readFileSync(path.join(__dirname,"../../client/public/studio",name),"utf8"))(mod,mod.exports);return mod.exports};
+const R=load("rules.js"),X=load("finance-xlsx.js");
+const initial=()=>({ledger:[{id:"r",type:"Entrada",status:"Pago",amount:100,date:"2026-11-01",desc:"Recebimento",method:"Cartão",cat:"Serviços"},{id:"p",type:"Saída",status:"Pago",amount:30,date:"2026-11-02",cat:"Material",purchaseId:"p1"},{id:"s",type:"Entrada",status:"Pago",amount:20,date:"2026-11-03",pixAdvanceFor:"a"}]});
+const ctx={id:()=>String(Math.random()),today:"2026-12-20"};
+const values={date:"2026-11-30",desc:"Ajuste",receiptRef:"ref",amount:20.12,method:"Pix"};
+test("taxa e reembolso são saídas vinculadas, sem mudar recebimento ou duplicar sinal",()=>{
+ const initialState=initial(),withFee=R.addFinanceAdjustment(initialState,"r","fee",{...values,amount:3.75},ctx);
+ const state=R.addFinanceAdjustment(withFee,"r","refund",values,ctx);
+ assert.equal(initialState.ledger.length,3);
+ assert.equal(state.ledger[4].relatedEntryId,"r");
+ assert.equal(R.adjustmentBalance(state,"r","refund"),79.88);
+ assert.throws(()=>R.addFinanceAdjustment(state,"r","refund",{...values,amount:80},ctx),/Valor/);
+ assert.throws(()=>R.addFinanceAdjustment(state,"s","refund",values,ctx),/indisponível/);
+ assert.throws(()=>R.addFinanceAdjustment(state,"r","fee",{...values,date:"2026-10-30"},ctx),/Data/);
+ const r=R.monthlyFinance(state,"2026-11");
+ assert.equal(r.cash.received,12000);assert.equal(r.cash.paid,5387);
+ assert.deepEqual(r.adjustments,{fees:375,refunds:2012});
+ assert.equal(r.centers.find(x=>x.name==="Materiais e estoque").paid,3000);
+ assert.equal(r.centers.find(x=>x.name==="Taxas financeiras").paid,375);
+});
+test("referências e centros são preservados no arquivo Excel, com texto em vez de fórmula",()=>{
+ const state=initial();state.ledger[0].desc="=HYPERLINK(1)";state.ledger[0].receiptRef="NF & 123";
+ const r=R.monthlyFinance(state,"2026-11"),bytes=X.report(state,r,R.costCenter,[]);
+ assert.equal(bytes[0],0x50);assert.equal(bytes[1],0x4b);
+ const xml=Buffer.from(bytes).toString("utf8");
+ assert.match(xml,/t="inlineStr"><is><t xml:space="preserve">=HYPERLINK\(1\)/);
+ assert.match(xml,/NF &amp; 123/);assert.match(xml,/<v>100<\/v>/);assert.doesNotMatch(xml,/<f>/);
+ assert.match(xml,/Centros de custo/);assert.match(xml,/Fechamentos/);
+});
