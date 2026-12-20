@@ -6,7 +6,7 @@ import { publicRouter } from "./routers/public";
 import { clienteRouter } from "./routers/cliente";
 import { agendaRouter, clientesAdminRouter, overviewRouter } from "./routers/adminAgenda";
 import { albumRouter, comunicadosRouter, cursosRouter, servicosRouter, vitrineRouter } from "./routers/adminConteudo";
-import { arquivosRouter, automacoesRouter, configRouter, estoqueRouter, financeiroRouter } from "./routers/adminOperacao";
+import { arquivosRouter, automacoesRouter, configRouter, estoqueRouter, financeiroRouter, fornecedoresRouter } from "./routers/adminOperacao";
 
 export const appRouter = router({
   system: systemRouter,
@@ -31,6 +31,7 @@ export const appRouter = router({
     comunicados: comunicadosRouter,
     financeiro: financeiroRouter,
     estoque: estoqueRouter,
+    fornecedores: fornecedoresRouter,
     automacoes: automacoesRouter,
     config: configRouter,
     arquivos: arquivosRouter,

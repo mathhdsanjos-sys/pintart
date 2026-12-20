@@ -30,6 +30,7 @@ const LojaAdmin = lazy(() => import("./pages/admin/Conteudo").then(m => ({ defau
 const CursosAdmin = lazy(() => import("./pages/admin/Conteudo").then(m => ({ default: m.CursosAdmin })));
 const ComunicadosAdmin = lazy(() => import("./pages/admin/Conteudo").then(m => ({ default: m.ComunicadosAdmin })));
 const Financeiro = lazy(() => import("./pages/admin/Financeiro"));
+const Fornecedores = lazy(() => import("./pages/admin/Fornecedores"));
 const Automacoes = lazy(() => import("./pages/admin/Automacoes"));
 const Configuracoes = lazy(() => import("./pages/admin/Configuracoes"));
 const PerfilEmpresa = lazy(() => import("./pages/admin/PerfilEmpresa"));
@@ -65,6 +66,7 @@ function Router() {
         <Route path="/admin/clientes/:id" component={ClienteDetalhe} />
         <Route path="/admin/servicos" component={Servicos} />
         <Route path="/admin/financeiro" component={Financeiro} />
+        <Route path="/admin/fornecedores" component={Fornecedores} />
         <Route path="/admin/inspiracoes" component={AlbumAdmin} />
         <Route path="/admin/loja" component={LojaAdmin} />
         <Route path="/admin/cursos" component={CursosAdmin} />

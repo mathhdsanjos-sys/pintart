@@ -13,6 +13,7 @@ import {
   cursos,
   estoqueCompras,
   estoqueItens,
+  fornecedores,
   fichasProcedimento,
   financeiroLancamentos,
   listaEspera,
@@ -142,6 +143,41 @@ export const estoqueRouter = router({
     await db.update(estoqueItens).set({ quantidade: item.quantidade + input.quantidade, ultimoCustoCentavos: Math.round(input.custoTotalCentavos / input.quantidade) }).where(eq(estoqueItens.id, item.id));
     const [lanc] = await db.insert(financeiroLancamentos).values({ tipo: "saida", origem: "compra_material", descricao: `Compra: ${item.nome} (${input.quantidade} ${item.unidade})${input.fornecedor ? ` — ${input.fornecedor}` : ""}`, categoria: item.categoria ?? "Materiais", compraId: Number(res.insertId), valorBrutoCentavos: input.custoTotalCentavos, valorLiquidoCentavos: input.custoTotalCentavos, formaPagamento: input.formaPagamento, status: input.status, data: input.data });
     await db.update(estoqueCompras).set({ lancamentoId: Number(lanc.insertId) }).where(eq(estoqueCompras.id, Number(res.insertId)));
+    return { ok: true };
+  }),
+});
+
+const zFornecedor = z.object({
+  id: z.number().int().optional(),
+  nome: z.string().trim().min(2).max(180),
+  categoria: z.enum(["materiais", "manutencao_predial", "equipamentos", "descartaveis", "outros"]),
+  telefone: z.string().trim().max(30).optional().nullable(),
+  whatsapp: z.string().trim().max(30).optional().nullable(),
+  observacoes: z.string().max(4000).optional().nullable(),
+  ativo: z.boolean().default(true),
+});
+
+export const fornecedoresRouter = router({
+  lista: adminProcedure
+    .input(z.object({ busca: z.string().trim().max(120).optional(), categoria: z.string().optional() }).optional())
+    .query(async ({ input }) => {
+      const db = await requireDb();
+      const filtros = [eq(fornecedores.ativo, true)];
+      if (input?.categoria && input.categoria !== "todas") filtros.push(eq(fornecedores.categoria, input.categoria as typeof fornecedores.categoria.enumValues[number]));
+      const rows = await db.select().from(fornecedores).where(and(...filtros)).orderBy(asc(fornecedores.nome));
+      const busca = input?.busca?.toLocaleLowerCase("pt-BR");
+      return busca ? rows.filter(r => `${r.nome} ${r.telefone ?? ""} ${r.whatsapp ?? ""} ${r.observacoes ?? ""}`.toLocaleLowerCase("pt-BR").includes(busca)) : rows;
+    }),
+  salvar: adminProcedure.input(zFornecedor).mutation(async ({ input }) => {
+    const db = await requireDb();
+    const { id, ...dados } = input;
+    if (id) await db.update(fornecedores).set(dados).where(eq(fornecedores.id, id));
+    else await db.insert(fornecedores).values(dados);
+    return { ok: true };
+  }),
+  arquivar: adminProcedure.input(z.object({ id: z.number().int() })).mutation(async ({ input }) => {
+    const db = await requireDb();
+    await db.update(fornecedores).set({ ativo: false }).where(eq(fornecedores.id, input.id));
     return { ok: true };
   }),
 });

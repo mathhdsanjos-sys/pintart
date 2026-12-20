@@ -553,3 +553,17 @@ export const arquivos = mysqlTable("arquivos", {
   privado: boolean("privado").notNull(),
   criadoEm: timestamp("criadoEm").defaultNow().notNull(),
 });
+
+/** Diretório interno de fornecedores, prestadores e assistência técnica. */
+export const fornecedores = mysqlTable("fornecedores", {
+  id: int("id").autoincrement().primaryKey(),
+  nome: varchar("nome", { length: 180 }).notNull(),
+  categoria: mysqlEnum("categoria", ["materiais", "manutencao_predial", "equipamentos", "descartaveis", "outros"]).default("materiais").notNull(),
+  telefone: varchar("telefone", { length: 30 }),
+  whatsapp: varchar("whatsapp", { length: 30 }),
+  observacoes: text("observacoes"),
+  ativo: boolean("ativo").default(true).notNull(),
+  criadoEm: timestamp("criadoEm").defaultNow().notNull(),
+  atualizadoEm: timestamp("atualizadoEm").defaultNow().onUpdateNow().notNull(),
+}, t => ({ byCategoria: index("fornecedores_categoria_idx").on(t.categoria), byNome: index("fornecedores_nome_idx").on(t.nome) }));
+export type Fornecedor = typeof fornecedores.$inferSelect;

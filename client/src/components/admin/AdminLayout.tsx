@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import {
   BarChart3,
   CalendarDays,
+  ContactRound,
   GraduationCap,
   Images,
   LogOut,
@@ -29,6 +30,7 @@ const NAV: { href: string; label: string; icon: typeof BarChart3 }[] = [
   { href: "/admin/clientes", label: "Clientes", icon: Users },
   { href: "/admin/servicos", label: "Serviços e preços", icon: Palette },
   { href: "/admin/financeiro", label: "Financeiro e estoque", icon: Wallet },
+  { href: "/admin/fornecedores", label: "Fornecedores e manutenção", icon: ContactRound },
   { href: "/admin/inspiracoes", label: "Álbum", icon: Images },
   { href: "/admin/loja", label: "Vitrine e métricas", icon: ShoppingBag },
   { href: "/admin/cursos", label: "Cursos", icon: GraduationCap },
