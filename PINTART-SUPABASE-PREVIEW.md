@@ -109,3 +109,9 @@ Migração remota `20261220041114_pintart_relational_core_projection.sql`, aplic
 ## Etapa 10A — leitura relacional e gravação por RPC
 
 O painel passa a usar `pintart_admin_state` para leitura e alterações parciais por seção, com controle otimista de versão. A leitura reconstrói os dados nas oito tabelas operacionais, preservando campos adicionais, formatos legados, coleções auxiliares e propriedades em registros separados. A migração valida igualdade integral com o documento anterior. O documento legado permanece ativo durante a transição; a retirada da fonte JSON principal depende da validação da nova interface.
+
+## Etapa 10B — migração relacional definitiva
+
+O documento integral anterior fica preservado em `pintart_private.legacy_state_archive`, sem permissão de leitura ou gravação pela API. A fonte ativa é o conjunto de registros relacionais, com os campos auxiliares armazenados por registro e versão em `pintart_private.state_head`. Uma view de compatibilidade sem acesso externo reconstrói o formato utilizado pelo portal e pelos validadores. As transações bloqueiam a versão antes de ler e gravar, validam paridade e atualizam auditoria e backup atomicamente.
+
+Verificação da migração: versão 1 preservada; igualdade integral com o arquivo original; um fator MFA verificado; dois agendamentos de rotina ativos. Testes transacionais de permissões, versão concorrente, registros de todas as oito coleções, Pix, reagendamento, fila de espera e cashback parcial/integral passaram com dados fictícios revertidos. Os 63 testes do painel passaram. Não houve alteração de plano, nem publicação na branch principal. A validação de login real com administrador e cliente na interface publicada permanece pendente. Recarregue a versão preview antes de usar, pois a antiga rota REST direta foi desativada.
