@@ -29,8 +29,11 @@ const fetchWithReadableServerErrors: typeof fetch = async (input, init) => {
   const body = JSON.stringify([
     {
       error: {
-        message,
-        data: { code: "INTERNAL_SERVER_ERROR" },
+        json: {
+          message,
+          code: "INTERNAL_SERVER_ERROR",
+          data: { code: "INTERNAL_SERVER_ERROR", httpStatus: response.status },
+        },
       },
     },
   ]);
