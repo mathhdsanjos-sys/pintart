@@ -1,0 +1,22 @@
+#customer-app .portal{max-width:1050px;margin:0 auto;padding:24px 20px 50px}
+#customer-app .portalheader{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:20px}
+#customer-app .customer-hero{padding:32px 26px;background:var(--navy);color:white;border-radius:20px;margin-bottom:22px}
+#customer-app .customer-hero h1{font:700 clamp(28px,5vw,42px) Editorial,serif;margin:0 0 8px;color:white}
+#customer-app .customer-hero p{margin:0;color:#e6ecf0}
+#customer-app .customer-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:start}
+#customer-app .panel{padding:24px}
+#customer-app .panel h2{font-size:19px;margin:0 0 12px}
+#customer-app .field{margin:12px 0}
+#customer-app .customer-list{display:flex;flex-direction:column;gap:12px}
+#customer-app .customer-record{border-bottom:1px solid var(--line);padding-bottom:12px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px}
+#customer-app .customer-record:last-child{border-bottom:0;padding-bottom:0}
+#customer-app .customer-record p{margin:4px 0}
+#customer-app #customer-message{min-height:24px;white-space:pre-wrap}
+#customer-app .auth-card form{display:flex;flex-direction:column;gap:8px}
+#customer-app .slot-options{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+#customer-app .slot-options label{display:flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;cursor:pointer}
+#customer-app .slot-options input{width:auto}
+@media(max-width:720px){#customer-app .customer-grid{grid-template-columns:1fr}#customer-app .panel{padding:18px}}
+#customer-app .portalheader .wordmark{color:var(--navy)}
+#customer-app fieldset{border:0;margin:0;padding:0;min-width:0}
+#customer-app .auth-card .wordmark{color:var(--navy)}

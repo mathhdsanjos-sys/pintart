@@ -1,0 +1,93 @@
+"use strict";
+(() => {
+ const cfg=window.PINTART_CONFIG||{};
+ let session=null, factors=[], refresh=null, invitation=false;
+ const ready=()=>!!session&&!factors.length;
+ async function http(path,body,auth=false,method){
+   const headers={apikey:cfg.publishableKey,"Content-Type":"application/json"};
+   if(auth){if(!session)throw Error("Entre novamente.");headers.Authorization="Bearer "+session.access_token;}
+   const r=await fetch(cfg.url+path,{method:method||(body===undefined?"GET":"POST"),headers,
+     ...(body===undefined?{}:{body:JSON.stringify(body)}),cache:"no-store",credentials:"omit"});
+   let data=null;try{data=await r.json()}catch{}
+   if(!r.ok){
+     const code=data?.code||data?.error_code;
+     if(code==="42501"){session=null;factors=[];throw Error("Esta conta não está autorizada para acessar esta área.");}
+     if(code==="22023")throw Error(data.message||"Solicitação inválida.");
+     if(code==="23505")throw Error("Já existe uma solicitação neste horário.");
+     if(r.status===429)throw Error("Muitas tentativas. Aguarde e tente novamente.");
+     if(path.includes("/auth/"))throw Error("Não foi possível autenticar. Confira suas credenciais e o código, se necessário.");
+     if(r.status===401){session=null;factors=[];throw Error("Sessão encerrada. Entre novamente.");}
+     throw Error("Não foi possível concluir a operação. Atualize e tente novamente.");
+   }
+   return data;
+ }
+ function setSession(data){
+   if(typeof data?.access_token!=="string"||typeof data?.refresh_token!=="string")throw Error("Sessão inválida.");
+   const expiry=data.expires_at||Math.floor(Date.now()/1000)+data.expires_in;
+   if(!Number.isFinite(expiry))throw Error("Sessão inválida.");
+   session={access_token:data.access_token,refresh_token:data.refresh_token,expiry};
+ }
+ async function ensure(){
+   if(!session)throw Error("Entre novamente.");
+   if(Date.now()/1000>=session.expiry-60){
+     if(!refresh)refresh=http("/auth/v1/token?grant_type=refresh_token",{refresh_token:session.refresh_token})
+       .then(setSession).catch(err=>{session=null;factors=[];throw err}).finally(()=>{refresh=null});
+     await refresh;
+   }
+ }
+ async function logout(){
+   try{if(session)await http("/auth/v1/logout?scope=local",{},true)}catch{}
+   session=null;factors=[];refresh=null;invitation=false;
+ }
+ async function rpc(action,args={}){
+   if(!ready()||invitation)throw Error("Conclua o login antes de continuar.");
+   await ensure();
+   return http("/rest/v1/rpc/pintart_portal",{action,args},true);
+ }
+ async function login(email,password){
+   await logout();
+   try{
+     setSession(await http("/auth/v1/token?grant_type=password",{email,password}));
+     const user=await http("/auth/v1/user",undefined,true);
+     if(!user?.id||(user.factors!=null&&!Array.isArray(user.factors)))throw Error("Conta inválida.");
+     const verified=(user.factors||[]).filter(f=>f.status==="verified");
+     factors=verified.filter(f=>f.factor_type==="totp"&&/^[0-9a-f-]{36}$/i.test(f.id));
+     if(verified.length&&!factors.length)throw Error("Esta conta exige um segundo fator não suportado. Consulte o estúdio.");
+     if(factors.length)return {requiresMfa:true,factors:factors.map(f=>({id:f.id,name:f.friendly_name||"Autenticador"}))};
+     return {requiresMfa:false,catalog:await rpc("catalog")};
+   }catch(err){await logout();throw err}
+ }
+ async function verify(id,code){
+   if(!factors.some(f=>f.id===id)||!/^\d{6}$/.test(code))throw Error("Informe o código de seis dígitos.");
+   await ensure();
+   const path="/auth/v1/factors/"+id;
+   const challenge=await http(path+"/challenge",{},true);
+   setSession(await http(path+"/verify",{challenge_id:challenge.id,code},true));
+   factors=[];
+   try{return await rpc("catalog")}catch(err){await logout();throw err}
+ }
+ async function beginInvitation(tokens){
+   await logout();
+   try{
+     setSession(tokens);
+     const user=await http("/auth/v1/user",undefined,true);
+     if(!user?.email||user.factors?.some(f=>f.status==="verified"))throw Error("Para esta conta, solicite recuperação segura pelo estúdio.");
+     await rpc("catalog");
+     invitation=true;
+     return {email:user.email};
+   }catch(err){await logout();throw err}
+ }
+ async function finishInvitation(password){
+   if(!invitation||!session)throw Error("Link inválido ou encerrado. Solicite outro convite.");
+   if(typeof password!=="string"||password.length<12||password.length>128)throw Error("Escolha uma senha de 12 a 128 caracteres.");
+   await ensure();
+   await http("/auth/v1/user",{password},true,"PUT");
+   await logout();
+ }
+ async function recover(email){
+   // The configured exact URL must be allowlisted by the project owner.
+   const redirect=location.origin+location.pathname;
+   await http("/auth/v1/recover?redirect_to="+encodeURIComponent(redirect),{email});
+ }
+ window.PintartPortal=Object.freeze({login,verify,logout,rpc,beginInvitation,finishInvitation,recover,hasSession:()=>ready()&&!invitation});
+})();

@@ -132,3 +132,26 @@ test('conta com fator não suportado falha de forma segura',async()=>{
  assert.equal(cloud.hasSession(),false);
  assert.equal(requests.some(x=>x.url.includes('/rest/v1/')),false);
 });
+
+test('aprovação de pedido usa versão atual e recarrega o estado confirmado',async()=>{
+ const original=source;let seen=[],version=3, payload={appointments:[]};
+ const ctx={window:{PINTART_CONFIG:{url:'https://pintarttest.supabase.co',publishableKey:'sb_publishable_example'}},
+   fetch:async(url,opts)=>{
+     const ok=data=>({ok:true,json:async()=>data});
+     if(url.includes('/auth/v1/token'))return ok({access_token:token('aal2'),refresh_token:'fake',expires_in:3600});
+     if(url.includes('/auth/v1/user'))return ok({id:'admin',factors:[totp()]});
+     if(url.includes('/rpc/')){
+       const data=JSON.parse(opts.body);seen.push(data);
+       if(data.action==='admin_list')return ok([]);
+       assert.equal(data.args.version,3);version=4;payload={appointments:[{id:'confirmed'}]};return ok({status:'Aprovado'});
+     }
+     return ok([{version,payload}]);
+   },Date,JSON,Error,Promise,Set,atob};
+ vm.runInNewContext(original,ctx);const cloud=ctx.window.StudioCloud;
+ await cloud.login('admin@example.invalid','secret');
+ assert.equal((await cloud.portalAdminList()).length,0);
+ const result=await cloud.portalAdminDecision(factorId,'approve');
+ assert.equal(result.payload.appointments[0].id,'confirmed');
+ assert.equal(seen[1].args.version,3);
+ assert.equal(cloud.hasPending(),false);
+});

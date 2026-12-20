@@ -1,0 +1,60 @@
+"use strict";
+const {test}=require("node:test");
+const assert=require("node:assert/strict"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
+const src=fs.readFileSync(path.join(__dirname,"../../client/public/studio/portal-cloud.js"),"utf8");
+const factor="aaaaaaaa-1111-4444-8888-aaaaaaaaaaaa";
+function sandbox({denied=false,mfa=false}={}){
+ const calls=[];let user={id:"mock",email:"cliente@example.invalid",factors:mfa?[{id:factor,status:"verified",factor_type:"totp"}]:[]};
+ const ctx={window:{PINTART_CONFIG:{url:"https://pintarttest.supabase.co",publishableKey:"sb_publishable_example"}},location:{origin:"https://pintart.example",pathname:"/studio/cliente.html"},Date,JSON,Error,Promise,encodeURIComponent,
+ fetch:async(url,opts)=>{
+  const data=opts.body===undefined?undefined:JSON.parse(opts.body);calls.push({url,opts,data});
+  const ok=data=>({ok:true,json:async()=>data});
+  if(url.includes("/token?"))return ok({access_token:"mock-token",refresh_token:"mock-refresh",expires_in:3600});
+  if(url.endsWith("/user"))return ok(user);
+  if(url.endsWith("/challenge"))return ok({id:"mock-challenge"});
+  if(url.endsWith("/verify"))return ok({access_token:"mock-mfa",refresh_token:"mock-refresh2",expires_in:3600});
+  if(url.includes("/logout")||url.includes("/recover?"))return ok({});
+  if(url.includes("/rpc/"))return denied?{ok:false,status:403,json:async()=>({code:"42501"})}:ok(data.action==="catalog"?{name:"Cliente",services:[],open:false}:{status:"Solicitado"});
+  throw Error("Unexpected request");
+ }};
+ vm.runInNewContext(src,ctx);
+ return {api:ctx.window.PintartPortal,calls};
+}
+test("portal autentica e consulta somente RPC segregada; sem sessão não consulta",async()=>{
+ const {api,calls}=sandbox();await assert.rejects(api.rpc("mine"),/login/);
+ const result=await api.login("cliente@example.invalid","secret");
+ assert.equal(result.catalog.name,"Cliente");
+ await api.rpc("request",{service_id:"svc",date:"2099-01-01",time:"09:00",price:50,duration:60});
+ assert.equal(calls.at(-1).data.args.client_id,undefined);
+ assert.equal(calls.at(-1).opts.headers.Authorization,"Bearer mock-token");
+ assert.ok(calls.every(c=>!c.url.includes("pintart_state")));
+ await api.logout();await assert.rejects(api.rpc("mine"),/login/);
+});
+test("conta não vinculada não entra na área privada",async()=>{
+ const {api}=sandbox({denied:true});await assert.rejects(api.login("other@example.invalid","secret"),/autorizada/);assert.equal(api.hasSession(),false);
+});
+test("usuário com MFA não acessa dados até validar segundo fator",async()=>{
+ const {api,calls}=sandbox({mfa:true});
+ const result=await api.login("cliente@example.invalid","secret");
+ assert.equal(result.requiresMfa,true);
+ assert.equal(calls.some(c=>c.url.includes("/rpc/")),false);
+ await assert.rejects(api.rpc("mine"),/login/);
+ await api.verify(factor,"123456");
+ assert.equal(calls.at(-1).opts.headers.Authorization,"Bearer mock-mfa");
+});
+test("convite confirma vínculo e só autoriza definir senha, encerrando sessão",async()=>{
+ const {api,calls}=sandbox();
+ const result=await api.beginInvitation({access_token:"invite-token",refresh_token:"invite-refresh",expires_in:3600});
+ assert.equal(result.email,"cliente@example.invalid");
+ await assert.rejects(api.rpc("mine"),/login/);
+ await assert.rejects(api.finishInvitation("short"),/12 a 128/);
+ await api.finishInvitation("senha-de-teste-longa");
+ assert.equal(calls.find(c=>c.opts.method==="PUT").url.endsWith("/auth/v1/user"),true);
+ assert.equal(api.hasSession(),false);
+});
+test("recuperação usa somente destino da própria área da cliente",async()=>{
+ const {api,calls}=sandbox();
+ await api.recover("cliente@example.invalid");
+ assert.match(calls.at(-1).url,/redirect_to=https%3A%2F%2Fpintart.example%2Fstudio%2Fcliente.html$/);
+ assert.equal(calls.at(-1).opts.headers.Authorization,undefined);
+});

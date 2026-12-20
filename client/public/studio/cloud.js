@@ -3,7 +3,7 @@
  const config=window.PINTART_CONFIG||{};
  const configured=/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(config.url||"") && /^sb_publishable_[A-Za-z0-9_-]+$/.test(config.publishableKey||"");
  const registrationOpen=config.registrationOpen===true;
- let session=null, version=null, revisionJSON=null, chain=Promise.resolve(), blocked=false, pending=0, loginFactors=null;
+ let session=null, version=null, revisionJSON=null, chain=Promise.resolve(), blocked=false, pending=0, loginFactors=null, portalBusy=false;
  const listeners=new Set();
  const emit=(status,detail="")=>listeners.forEach(fn=>fn(status,detail));
  const readJSON=async r=>{let result;try{result=await r.json()}catch{result=null}if(!r.ok){const code=result?.error_code||result?.code;if(code==="over_email_send_rate_limit"||/email rate limit exceeded/i.test(result?.msg||result?.message||""))throw Error("Limite de e-mails atingido. Utilize o link mais recente; aguarde antes de solicitar outro.");if(code==="email_not_confirmed")throw Error("Confirme seu e-mail antes de entrar.");if(code==="invalid_credentials")throw Error("E-mail ou senha inválidos.");if(code==="signup_disabled")throw Error("Novos cadastros estão bloqueados. Use sua conta autorizada.");const err=Error(result?.msg||result?.message||result?.error_description||"Falha de conexão ("+r.status+").");err.code=code;err.status=r.status;throw err;}return result};
@@ -103,7 +103,7 @@
    const row=rows[0];version=row.version;revisionJSON=JSON.stringify(row.payload);blocked=false;pending=0;emit("online");return row.payload;
  }
  function save(payload){
-   if(blocked||!authorized()) return Promise.reject(Error("Sincronização bloqueada. Recarregue os dados."));
+   if(blocked||portalBusy||!authorized()) return Promise.reject(Error("Sincronização bloqueada. Recarregue os dados."));
    const snapshot=JSON.parse(JSON.stringify(payload));
    const serialized=JSON.stringify(snapshot);
    if(serialized===revisionJSON&&pending===0)return Promise.resolve();
@@ -119,6 +119,24 @@
    });
    chain=job.catch(err=>{blocked=true;emit("error",err.message)}).finally(()=>{pending=Math.max(0,pending-1);if(!blocked&&!pending)emit("online")});
    return job;
+ }
+ async function portalAdminList(){
+   if(!authorized()||blocked||portalBusy)throw Error("Entre novamente ou aguarde a sincronização.");
+   await validateSession();
+   return http("/rest/v1/rpc/pintart_portal",{method:"POST",body:JSON.stringify({action:"admin_list",args:{}})},true);
+ }
+ async function portalAdminDecision(id,decision){
+   if(!authorized()||blocked||pending||portalBusy)throw Error("Aguarde a sincronização antes de decidir.");
+   if(!uuid(id)||!["approve","reject"].includes(decision))throw Error("Solicitação inválida.");
+   portalBusy=true;
+   try{
+     await validateSession();
+     const result=await http("/rest/v1/rpc/pintart_portal",{method:"POST",body:JSON.stringify({action:"admin_decide",args:{id,decision,version}})},true);
+     if(decision==="approve"){
+       try{return {result,payload:await load()}}catch(err){blocked=true;emit("error","A confirmação pode ter sido gravada. Recarregue os dados antes de continuar.");throw err}
+     }
+     return {result};
+   }finally{portalBusy=false}
  }
  async function snapshot(){
    if(!authorized()||blocked||pending)throw Error("Aguarde a sincronização ou recarregue o painel antes de gerar o backup.");
@@ -157,6 +175,6 @@
    if(session)try{await http("/auth/v1/logout?scope=local",{method:"POST"},true)}catch{}
    session=null;version=null;revisionJSON=null;blocked=false;pending=0;loginFactors=null;emit("offline");
  }
- window.StudioCloud=Object.freeze({configured,registrationOpen,login,verifyLogin,register,logout,load,save,snapshot,listFactors,enrollTotp,confirmEnrollment,removeFactor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn)},hasSession:authorized,awaitingMfa:()=>!!session&&!!loginFactors,hasPending:()=>pending>0,isBlocked:()=>blocked});
+ window.StudioCloud=Object.freeze({configured,registrationOpen,login,verifyLogin,register,logout,load,save,snapshot,portalAdminList,portalAdminDecision,listFactors,enrollTotp,confirmEnrollment,removeFactor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn)},hasSession:authorized,awaitingMfa:()=>!!session&&!!loginFactors,hasPending:()=>pending>0||portalBusy,isBlocked:()=>blocked});
 })();
 

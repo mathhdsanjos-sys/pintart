@@ -45,3 +45,21 @@ test("configurações exibe a opção gratuita de autenticação em dois fatores
  assert.match(html,/Gerenciar autenticação em dois fatores/);
  assert.match(html,/banco exige o segundo fator/);
 });
+
+test("painel de pedidos apresenta dados escapados e ações de aprovação/recusa",()=>{
+ const {run}=sandbox();
+ const html=run("portalRows=[{id:'test-1',client:'<script>x</script>',service:'Manicure',date:'2099-01-01',time:'09:00',duration:60,price:50,requires_review:true}];portalRequests()");
+ assert.match(html,/&lt;script&gt;/);assert.match(html,/portalApprove:test-1/);assert.match(html,/portalReject:test-1/);assert.match(html,/Rever política/);
+ assert.match(run("portal()"),/cliente\.html/);
+});
+
+test("fila de WhatsApp manual inclui apenas consentimento, número válido e regra ativa",()=>{
+ const {run}=sandbox();
+ const html=run(`state.clients=[{id:'a',name:'Cliente A',phone:'+5547999999999',consent:true},{id:'b',name:'Cliente B',phone:'+5547999999998',consent:false}];
+ state.services=[{id:'s',name:'Manicure',price:50,duration:60,active:true}];
+ state.appointments=[{id:'1',client:'a',service:'s',date:today,time:'10:00',status:'Confirmado'},{id:'2',client:'b',service:'s',date:today,time:'11:00',status:'Confirmado'}];
+ state.rules.find(r=>r.id==='r1').on=true;manualWhatsAppQueue()`);
+ assert.match(html,/wa\.me\/5547999999999\?text=/);
+ assert.doesNotMatch(html,/5547999999998|Cliente B/);
+ assert.match(html,/revise e envie/);
+});
