@@ -107,7 +107,18 @@ export const estoqueRouter = router({
     const db = await requireDb();
     const [itens, compras] = await Promise.all([db.select().from(estoqueItens).orderBy(estoqueItens.nome), db.select().from(estoqueCompras).orderBy(desc(estoqueCompras.data), desc(estoqueCompras.id)).limit(100)]);
     const nomes = Object.fromEntries(itens.map(i => [i.id, i.nome]));
-    return { itens: itens.map(i => ({ ...i, baixo: i.quantidade <= i.estoqueMinimo })), compras: compras.map(c => ({ ...c, itemNome: nomes[c.itemId] ?? "—" })) };
+    const itensComStatus = itens.map(i => ({ ...i, baixo: i.quantidade <= i.estoqueMinimo }));
+    const sugestoesCompra = itensComStatus.filter(i => i.baixo).map(i => ({
+      itemId: i.id,
+      itemNome: i.nome,
+      unidade: i.unidade,
+      quantidadeAtual: i.quantidade,
+      estoqueMinimo: i.estoqueMinimo,
+      quantidadeSugerida: Math.max(1, i.estoqueMinimo - i.quantidade),
+      custoEstimadoCentavos: Math.max(1, i.estoqueMinimo - i.quantidade) * i.ultimoCustoCentavos,
+      motivo: i.quantidade === 0 ? "Última reserva consumida" : "Abaixo do estoque mínimo",
+    }));
+    return { itens: itensComStatus, compras: compras.map(c => ({ ...c, itemNome: nomes[c.itemId] ?? "—" })), sugestoesCompra };
   }),
   salvarItem: adminProcedure.input(z.object({ id: z.number().int().optional(), nome: z.string().min(2).max(160), categoria: z.string().max(120).optional().nullable(), unidade: z.string().min(1).max(20), quantidade: z.number().int().min(0).default(0), estoqueMinimo: z.number().int().min(0).default(0), ultimoCustoCentavos: z.number().int().min(0).default(0) })).mutation(async ({ input }) => {
     const db = await requireDb();
@@ -260,4 +271,3 @@ export const arquivosRouter = router({
     return { url: await urlDeArquivo(a), nome: a.nome };
   }),
 });
-

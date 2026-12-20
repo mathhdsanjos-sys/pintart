@@ -8,7 +8,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PAGAMENTO_LABEL, brDate, brl, dateOnly, todayLocal, addDaysLocal } from "@/lib/format";
 import { trpc } from "@/lib/trpc";
 import { uploadFile } from "@/lib/upload";
-import { Download, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
+import { AlertTriangle, Download, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { toast } from "sonner";
@@ -214,6 +214,27 @@ function Estoque() {
         </div>
         {q.data?.itens.length === 0 && <Empty>Nenhum item. Cadastre géis, tips, lixas…</Empty>}
       </Panel>
+      {(q.data?.sugestoesCompra.length ?? 0) > 0 && (
+        <Panel title="Lista de compras sugerida" eyebrow="Gerada automaticamente pelo estoque mínimo">
+          <div className="space-y-2">
+            {q.data?.sugestoesCompra.map(s => (
+              <div key={s.itemId} className="flex flex-col gap-3 rounded-xl border border-border/70 bg-secondary/30 p-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-start gap-2">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--color-brass)]" />
+                  <div>
+                    <p className="font-medium">{s.itemNome}</p>
+                    <p className="text-xs text-muted-foreground">{s.motivo} · atual: {s.quantidadeAtual} {s.unidade} · mínimo: {s.estoqueMinimo}</p>
+                  </div>
+                </div>
+                <div className="flex items-center justify-between gap-4 sm:justify-end">
+                  <span className="text-sm">Comprar <strong>{s.quantidadeSugerida} {s.unidade}</strong> · {brl(s.custoEstimadoCentavos)}</span>
+                  <Button size="sm" variant="outline" className="rounded-full" onClick={() => setCompra({ itemId: s.itemId, quantidade: s.quantidadeSugerida, custoTotalCentavos: s.custoEstimadoCentavos, fornecedor: "", formaPagamento: "pix", status: "pago", data: todayLocal() })}>Registrar</Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Panel>
+      )}
       <Panel title="Últimas compras">
         <ul className="text-sm space-y-1">
           {q.data?.compras.slice(0, 15).map(c => <li key={c.id} className="flex justify-between"><span>{brDate(c.data)} · {c.itemNome} ({c.quantidade}){c.fornecedor ? ` · ${c.fornecedor}` : ""}</span><span className="tabular-nums">{brl(c.custoTotalCentavos)}</span></li>)}
