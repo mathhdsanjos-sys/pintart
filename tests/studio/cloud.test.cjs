@@ -2,28 +2,47 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 const source=fs.readFileSync(path.join(__dirname,'../../client/public/studio/cloud.js'),'utf8');
-function sandbox({denied=false,conflict=false}={}){
- let version=0,payload={},requests=[];
+const factorId='aaaaaaaa-1111-4444-8888-aaaaaaaaaaaa',challengeId='bbbbbbbb-1111-4444-8888-bbbbbbbbbbbb';
+const totp=(status='verified')=>({id:factorId,friendly_name:'Autenticador fictício',factor_type:'totp',status});
+const token=aal=>'eyJ0eXAiOiJKV1QifQ.'+Buffer.from(JSON.stringify({aal})).toString('base64url')+'.fake-signature';
+function sandbox({denied=false,conflict=false,factors=[],failUser=false,failVerification=false}={}){
+ let version=0,payload={},requests=[],verified=false;
+ factors=factors.map(f=>({...f}));
+ const ok=data=>({ok:true,json:async()=>data}),bad=(code,status=400)=>({ok:false,status,json:async()=>({error_code:code,message:'MOCK: '+code})});
  const ctx={window:{PINTART_CONFIG:{url:'https://pintarttest.supabase.co',publishableKey:'sb_publishable_example'}},fetch:async(url,opts)=>{
    requests.push({url,opts});
-   if(url.includes('/auth/v1/token'))return {ok:true,json:async()=>({access_token:'token',refresh_token:'refresh',expires_in:3600})};
+   if(url.includes('/auth/v1/token')){verified=false;return ok({access_token:token('aal1'),refresh_token:'fake-refresh',expires_in:3600})}
+   if(url.includes('/auth/v1/user'))return failUser?bad('unexpected_failure',503):ok({id:'mock-user',factors});
+   if(url.includes('/auth/v1/logout'))return ok({});
+   if(url.endsWith('/auth/v1/factors')&&opts.method==='POST'){factors.push(totp('unverified'));return ok({id:factorId,type:'totp',totp:{secret:'JBSWY3DPEHPK3PXP',qr_code:'<svg xmlns="http://www.w3.org/2000/svg"></svg>'}})}
+   if(url.endsWith('/challenge'))return ok({id:challengeId});
+   if(url.endsWith('/verify')){
+     const body=JSON.parse(opts.body);
+     if(failVerification||body.code!=='123456')return bad('mfa_verification_failed');
+     if(body.challenge_id!==challengeId)return bad('mfa_challenge_expired');
+     factors.forEach(f=>{f.status='verified'});verified=true;
+     return ok({access_token:token('aal2'),refresh_token:'fake-refresh-mfa',expires_in:3600});
+   }
+   if(url.includes('/auth/v1/factors/')&&opts.method==='DELETE'){factors=factors.filter(f=>!url.endsWith(f.id));return ok({id:factorId})}
+   if(!url.includes('/rest/v1/pintart_state'))throw Error('unexpected request');
+   if(denied||(!verified&&factors.some(f=>f.status==='verified')))return ok([]);
    if(opts.method==='PATCH'){
      const body=JSON.parse(opts.body);
-     if(conflict||!url.endsWith('version=eq.'+version))return {ok:true,json:async()=>[]};
+     if(conflict||!url.endsWith('version=eq.'+version))return ok([]);
      version=body.version;payload=body.payload;
    }
-   return {ok:true,json:async()=>denied?[]:[{version,payload}]};
- },Date,JSON,Error,Promise,Set};
+   return ok([{version,payload}]);
+ },Date,JSON,Error,Promise,Set,atob};
  vm.runInNewContext(source,ctx);return {cloud:ctx.window.StudioCloud,requests};
 }
 test('authorized login loads persisted records; saves use optimistic version check',async()=>{
  const {cloud,requests}=sandbox();
- assert.equal(JSON.stringify(await cloud.login('admin@example.invalid','secret')), '{}');
+ assert.equal(JSON.stringify((await cloud.login('admin@example.invalid','secret')).payload), '{}');
  await cloud.save({clients:[{id:'a'}]});
  await cloud.save({clients:[{id:'a'},{id:'b'}]});
  const patches=requests.filter(x=>x.opts.method==='PATCH');
  assert.equal(patches.length,2);assert.match(patches[0].url,/version=eq\.0$/);assert.match(patches[1].url,/version=eq\.1$/);
- assert.equal(patches[0].opts.headers.Authorization,'Bearer token');
+ assert.equal(patches[0].opts.headers.Authorization,'Bearer '+token('aal1'));
 });
 test('non-authorized user cannot save',async()=>{
  const {cloud}=sandbox({denied:true});
@@ -49,8 +68,67 @@ test('backup lê a versão persistida sem escrever no banco',async()=>{
  assert.equal(snapshot.source,'cloud');
  assert.equal(JSON.stringify(snapshot.payload),'{"clients":[{"id":"a"}]}');
  assert.equal(requests.at(-1).opts.method,undefined);
- assert.equal(requests.at(-1).opts.headers.Authorization,'Bearer token');
+ assert.equal(requests.at(-1).opts.headers.Authorization,'Bearer '+token('aal1'));
  assert.equal(requests.filter(x=>x.opts.method==='PATCH').length,1);
  await cloud.logout();
  await assert.rejects(cloud.snapshot(),/Aguarde a sincronização/);
+});
+test('senha não carrega nem exporta dados de conta com segundo fator confirmado',async()=>{
+ const {cloud,requests}=sandbox({factors:[totp()]});
+ const result=await cloud.login('admin@example.invalid','secret');
+ assert.equal(result.requiresMfa,true);assert.equal(result.factors[0].id,factorId);
+ assert.equal(cloud.hasSession(),false);assert.equal(cloud.awaitingMfa(),true);
+ assert.equal(requests.some(x=>x.url.includes('/rest/v1/')),false);
+ await assert.rejects(cloud.load(),/segundo fator/);
+ await assert.rejects(cloud.snapshot(),/Aguarde/);
+ await assert.rejects(cloud.save({}),/bloqueada/);
+ await assert.rejects(cloud.verifyLogin(factorId,'123'),/seis dígitos/);
+ await assert.rejects(cloud.verifyLogin(factorId,'654321'),/Código incorreto/);
+ assert.equal(cloud.awaitingMfa(),true);
+ assert.equal(requests.some(x=>x.url.includes('/rest/v1/')),false);
+ const payload=await cloud.verifyLogin(factorId,'123456');
+ assert.equal(JSON.stringify(payload),'{}');assert.equal(cloud.hasSession(),true);
+ assert.equal(requests.at(-1).opts.headers.Authorization,'Bearer '+token('aal2'));
+ await cloud.save({clients:[]});
+ assert.equal(requests.at(-1).opts.headers.Authorization,'Bearer '+token('aal2'));
+});
+test('ativação somente após código válido e usa sessão elevada na leitura',async()=>{
+ const {cloud,requests}=sandbox();
+ await cloud.login('admin@example.invalid','secret');
+ const enrollment=await cloud.enrollTotp();
+ assert.equal(enrollment.id,factorId);
+ assert.equal((await cloud.listFactors())[0].status,'unverified');
+ await assert.rejects(cloud.enrollTotp(),/ativação pendente/);
+ await assert.rejects(cloud.confirmEnrollment(factorId,'654321'),/Código incorreto/);
+ assert.equal((await cloud.listFactors())[0].status,'unverified');
+ await cloud.confirmEnrollment(factorId,'123456');
+ assert.equal(requests.at(-1).opts.headers.Authorization,'Bearer '+token('aal2'));
+ assert.equal((await cloud.listFactors())[0].status,'verified');
+ const removed=await cloud.removeFactor(factorId);
+ assert.equal(removed.signedOut,true);assert.equal(cloud.hasSession(),false);
+});
+test('cadastro incompleto não bloqueia login e pode ser cancelado',async()=>{
+ const {cloud}=sandbox({factors:[totp('unverified')]});
+ assert.equal((await cloud.login('admin@example.invalid','secret')).requiresMfa,false);
+ assert.equal((await cloud.removeFactor(factorId)).signedOut,false);
+ assert.equal((await cloud.listFactors()).length,0);
+});
+test('não carrega dados quando consulta de fatores falha',async()=>{
+ const {cloud,requests}=sandbox({failUser:true});
+ await assert.rejects(cloud.login('admin@example.invalid','secret'),/unexpected_failure/);
+ assert.equal(cloud.hasSession(),false);
+ assert.equal(requests.some(x=>x.url.includes('/rest/v1/')),false);
+});
+test('cancelar desafio encerra a sessão e exige novo login',async()=>{
+ const {cloud}=sandbox({factors:[totp()]});
+ await cloud.login('admin@example.invalid','secret');
+ await cloud.logout();
+ assert.equal(cloud.awaitingMfa(),false);
+ await assert.rejects(cloud.verifyLogin(factorId,'123456'),/Sessão de verificação encerrada/);
+});
+test('conta com fator não suportado falha de forma segura',async()=>{
+ const {cloud,requests}=sandbox({factors:[{...totp(),factor_type:'phone'}]});
+ await assert.rejects(cloud.login('admin@example.invalid','secret'),/segundo fator não compatível/);
+ assert.equal(cloud.hasSession(),false);
+ assert.equal(requests.some(x=>x.url.includes('/rest/v1/')),false);
 });

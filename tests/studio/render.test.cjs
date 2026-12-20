@@ -39,3 +39,9 @@ test("configurações oferece exportação protegida e verificação sem restaur
  assert.match(html,/Verificar arquivo/);
  assert.match(html,/restauração ainda é administrativa/);
 });
+test("configurações exibe a opção gratuita de autenticação em dois fatores",()=>{
+ const {run}=sandbox(),html=run("settings()");
+ assert.match(html,/Segurança da conta/);
+ assert.match(html,/Gerenciar autenticação em dois fatores/);
+ assert.match(html,/banco exige o segundo fator/);
+});
