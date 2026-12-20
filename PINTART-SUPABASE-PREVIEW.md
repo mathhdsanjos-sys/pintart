@@ -30,3 +30,5 @@ Novo painel isolado acessível em **/studio/index.html** na implantação de Pre
 - Rode `node --test tests/studio/*.test.cjs` para as regras e o adaptador de persistência. Ainda é necessário testar a interface end-to-end de atendimento/compra em homologação.
 - A modelagem ainda usa um estado JSON validado por regras do servidor; não equivale ao modelo relacional definitivo. Portal público, WhatsApp/OTP, confirmação de pagamento Pix, recuperação de senha e emissão fiscal ainda não estão implementados; não use dados reais até concluir revisão e testes.
 - Para um projeto novo, crie/confirme primeiro o usuário antes de conceder administração: a tabela privada agora exige `user_id` da conta de Auth e e-mail confirmado.
+
+- Cadastros públicos desativados no Supabase durante a homologação (a conta administrativa já foi confirmada). O botão de primeiro acesso só aparece se `registrationOpen: true` for configurado explicitamente, e exige reativação deliberada do cadastro no servidor. Alteração segura de senha foi habilitada. A prevenção de senhas vazadas depende de plano Pro; não houve contratação.

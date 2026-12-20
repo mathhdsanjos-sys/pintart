@@ -2,6 +2,7 @@
 (() => {
  const config=window.PINTART_CONFIG||{};
  const configured=/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(config.url||"") && /^sb_publishable_[A-Za-z0-9_-]+$/.test(config.publishableKey||"");
+ const registrationOpen=config.registrationOpen===true;
  let session=null, version=null, revisionJSON=null, chain=Promise.resolve(), blocked=false, pending=0;
  const listeners=new Set();
  const emit=(status,detail="")=>listeners.forEach(fn=>fn(status,detail));
@@ -46,6 +47,7 @@
    return job;
  }
  async function register(email,password){
+   if(!registrationOpen)throw Error("Cadastros administrativos fechados. Utilize a conta existente.");
    // Confirmation email is sent by Supabase; the user chooses the password.
    await http("/auth/v1/signup",{method:"POST",body:JSON.stringify({email,password})});
  }
@@ -60,5 +62,5 @@
    if(session)try{await http("/auth/v1/logout",{method:"POST"},true)}catch{}
    session=null;version=null;revisionJSON=null;blocked=false;pending=0;emit("offline");
  }
- window.StudioCloud=Object.freeze({configured,login,register,logout,load,save,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn)},hasSession:()=>!!session,hasPending:()=>pending>0,isBlocked:()=>blocked});
+ window.StudioCloud=Object.freeze({configured,registrationOpen,login,register,logout,load,save,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn)},hasSession:()=>!!session,hasPending:()=>pending>0,isBlocked:()=>blocked});
 })();

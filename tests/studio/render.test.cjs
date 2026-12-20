@@ -28,3 +28,7 @@ test("capacidade de agenda acompanha horários configurados",()=>{
   const {run}=sandbox();
   assert.match(run("state.settings.start='10:00';state.settings.end='15:00';dashboard()"),/ocupadas de 5h/);
 });
+test("homologação com cadastros fechados não exibe primeiro acesso",()=>{
+  const {run,nodes}=sandbox();run("authPage()");
+  assert.ok(!nodes.get("app").innerHTML.includes("Primeiro acesso"));
+});
