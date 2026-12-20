@@ -115,3 +115,21 @@ O painel passa a usar `pintart_admin_state` para leitura e alterações parciais
 O documento integral anterior fica preservado em `pintart_private.legacy_state_archive`, sem permissão de leitura ou gravação pela API. A fonte ativa é o conjunto de registros relacionais, com os campos auxiliares armazenados por registro e versão em `pintart_private.state_head`. Uma view de compatibilidade sem acesso externo reconstrói o formato utilizado pelo portal e pelos validadores. As transações bloqueiam a versão antes de ler e gravar, validam paridade e atualizam auditoria e backup atomicamente.
 
 Verificação da migração: versão 1 preservada; igualdade integral com o arquivo original; um fator MFA verificado; dois agendamentos de rotina ativos. Testes transacionais de permissões, versão concorrente, registros de todas as oito coleções, Pix, reagendamento, fila de espera e cashback parcial/integral passaram com dados fictícios revertidos. Os 63 testes do painel passaram. Não houve alteração de plano, nem publicação na branch principal. A validação de login real com administrador e cliente na interface publicada permanece pendente. Recarregue a versão preview antes de usar, pois a antiga rota REST direta foi desativada.
+
+## Etapa 11 — desempenho e relatório financeiro mensal
+
+A validação de integridade utiliza mapas de registros e de sinais Pix, evitando pesquisas repetidas no histórico. Os mesmos testes transacionais da etapa 10B (permissões, agendamento, Pix, reagendamento, fila e cashback) foram repetidos e aprovados. As chaves auxiliares não recebem grants externos.
+
+Medições no banco Supabase da prévia com dados sintéticos, em transações revertidas (tempo de processamento SQL/RPC, sem latência HTTP, uma execução por cenário):
+
+| Cenário de 250 clientes, 500 atendimentos e 500 lançamentos | Antes | Depois |
+|---|---:|---:|
+| Carga inicial | 2.099,02 ms | 435,41 ms |
+| Leitura | 108,04 ms | 178,13 ms |
+| Edição de uma cliente | 5.509,44 ms | 637,56 ms |
+
+Com 500 clientes, 1.000 atendimentos e 1.000 lançamentos: carga 766,48 ms, leitura 526,42 ms e edição 1.648,28 ms. Não são testes de usuários simultâneos nem garantias de velocidade em produção. A versão 1 e todos os registros originais foram preservados; nenhum cliente/atendimento fictício permaneceu. O script reproduzível está em `tests/studio/load-benchmark.sql` e exige uma base piloto sem clientes ou atendimentos.
+
+O painel Financeiro inclui a aba Relatório mensal, com seleção de mês, caixa por data/status do lançamento, valores pendentes, sinais e estornos Pix, resultado gerencial de serviços por data de conclusão, descontos de cashback, custos e margem por serviço e cliente. A exportação gerencial em CSV não inclui a identificação das clientes; a impressão do relatório agregado usa o diálogo de impressão/salvar como PDF do navegador. Os relatórios não criam nem encerram períodos, não constituem escrituração contábil e não incluem dedução de despesas fixas, taxas ou tributos na margem dos serviços.
+
+67 testes automatizados do painel aprovados. Ainda é necessário conferir o relatório visual e a impressão com acesso autenticado real, validar um volume de operação simultânea e concluir o fechamento auditado e exportação XLSX. Nenhum plano pago contratado.

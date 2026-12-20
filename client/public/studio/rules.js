@@ -193,5 +193,71 @@
     if(/^[\s\uFEFF]*[=+@-]/.test(val)||/^[\t\r\n]/.test(val))val="'"+val;
     return '"'+val.replaceAll('"','""')+'"';
   }
-  return {methods,discount,netPrice,number,isDate,minutes,roundMoney,effectivePrice,parseRecipe,bookingQuote,checkSlot,pixAdvance,recordPixAdvance,refundPixAdvance,changeStatus,completeAppointment,registerPurchase,safeCsvCell};
+  function validMonth(month){
+    return typeof month==="string"&&/^\d{4}-(0[1-9]|1[0-2])$/.test(month)&&Number(month.slice(0,4))>0;
+  }
+  // Monthly managerial report, not a fiscal/accounting close. Cash follows the
+  // ledger date and paid status; service performance follows completion date.
+  // Keep the two views separate so prepaid Pix is never counted twice.
+  function monthlyFinance(state,month){
+    if(!validMonth(month))throw Error("Selecione um mês válido.");
+    const within=date=>typeof date==="string"&&isDate(date)&&date.startsWith(month+"-");
+    const cents=v=>Math.round((number(v,"Valor financeiro")+Number.EPSILON)*100);
+    const cash={received:0,paid:0,receivable:0,payable:0,advances:0,refunds:0};
+    const categories=new Map(),byService=new Map(),byClient=new Map();
+    const serviceNames=new Map((state.services||[]).map(x=>[x.id,x.name]));
+    const clientNames=new Map((state.clients||[]).map(x=>[x.id,x.name]));
+    const performance={count:0,gross:0,discount:0,net:0,cost:0,margin:0};
+    const add=(map,key,name,values)=>{
+      if(!map.has(key))map.set(key,{id:key,name,...Object.fromEntries(Object.keys(values).map(k=>[k,0]))});
+      const row=map.get(key);for(const k of Object.keys(values))row[k]+=values[k];
+    };
+    for(const l of state.ledger||[]){
+      if(!within(l.date)||!["Entrada","Saída"].includes(l.type))continue;
+      const amount=cents(l.amount),incoming=l.type==="Entrada",paid=l.status==="Pago";
+      const key=paid?(incoming?"received":"paid"):(incoming?"receivable":"payable");
+      cash[key]+=amount;
+      if(paid&&incoming&&l.pixAdvanceFor)cash.advances+=amount;
+      if(paid&&!incoming&&l.pixRefundFor)cash.refunds+=amount;
+      const name=String(l.cat||"Sem categoria");
+      add(categories,name,name,{received:paid&&incoming?amount:0,paid:paid&&!incoming?amount:0,receivable:!paid&&incoming?amount:0,payable:!paid&&!incoming?amount:0});
+    }
+    for(const a of state.appointments||[]){
+      if(a.status!=="Concluído"||!within(a.completedAt))continue;
+      const gross=cents(a.price),discountCents=cents(a.cashbackDiscount||0),cost=cents(a.cost||0);
+      if(discountCents>gross)throw Error("Desconto superior ao valor do serviço.");
+      const net=gross-discountCents,values={count:1,gross,discount:discountCents,net,cost,margin:net-cost};
+      for(const k of Object.keys(values))performance[k]+=values[k];
+      add(byService,a.service,serviceNames.get(a.service)||"Serviço não identificado",values);
+      add(byClient,a.client,clientNames.get(a.client)||"Cliente não identificada",values);
+    }
+    cash.balance=cash.received-cash.paid;
+    const sorted=map=>[...map.values()].sort((a,b)=>a.name.localeCompare(b.name,"pt-BR")||String(a.id).localeCompare(String(b.id)));
+    return {month,cash,performance,categories:sorted(categories),services:sorted(byService),clients:sorted(byClient)};
+  }
+  function monthlyFinanceCSV(report){
+    if(!report||!validMonth(report.month))throw Error("Relatório inválido.");
+    // All monetary cells originate from validated integer cents; names are
+    // spreadsheet-formula-safe. No client names or contact data in the export.
+    const cell=v=>safeCsvCell(v);
+    const amount=cents=>{
+      if(!Number.isSafeInteger(cents))throw Error("Valor fora do intervalo seguro.");
+      return '"'+(cents/100).toFixed(2).replace(".",",")+'"';
+    };
+    const lines=[["Mês","Grupo","Descrição","Quantidade","Valor (R$)"].map(cell).join(";")];
+    const row=(group,label,value,count="")=>lines.push([cell(report.month),cell(group),cell(label),cell(count),amount(value)].join(";"));
+    const c=report.cash,p=report.performance;
+    for(const [label,key] of [["Entradas recebidas","received"],["Saídas pagas","paid"],["Saldo do caixa","balance"],["A receber","receivable"],["A pagar","payable"],["Sinais Pix incluídos nas entradas","advances"],["Estornos Pix incluídos nas saídas","refunds"]])row("Caixa",label,c[key]);
+    for(const [label,key] of [["Receita bruta","gross"],["Descontos de cashback","discount"],["Receita líquida dos serviços","net"],["Custo de materiais","cost"],["Margem de contribuição estimada","margin"]])row("Serviços concluídos",label,p[key],key==="gross"?p.count:"");
+    for(const x of report.categories){
+      row("Entradas por categoria",x.name,x.received);row("Saídas por categoria",x.name,x.paid);
+      row("A receber por categoria",x.name,x.receivable);row("A pagar por categoria",x.name,x.payable);
+    }
+    for(const x of report.services){
+      row("Receita líquida por serviço",x.name,x.net,x.count);
+      row("Custo por serviço",x.name,x.cost);row("Margem estimada por serviço",x.name,x.margin);
+    }
+    return "\uFEFF"+lines.join("\r\n");
+  }
+  return {methods,discount,netPrice,number,isDate,minutes,roundMoney,effectivePrice,parseRecipe,bookingQuote,checkSlot,pixAdvance,recordPixAdvance,refundPixAdvance,changeStatus,completeAppointment,registerPurchase,safeCsvCell,validMonth,monthlyFinance,monthlyFinanceCSV};
 });

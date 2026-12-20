@@ -100,3 +100,18 @@ test("configurações mantêm novos módulos desligados e atendimento desconta c
  const html=run("pixAppointmentPanel({id:'a',price:50,cashbackDiscount:50,status:'Confirmado'})");
  assert.match(html,/Desconto de cashback/);assert.doesNotMatch(html,/pixReceive:a|pixCode:a/);
 });
+
+test("relatório mensal separa caixa e margem estimada, filtra o mês e escapa nomes",()=>{
+ const {run}=sandbox();
+ const html=run(`tab='monthly';reportMonth='2026-12';
+ state.settings.studio='<Studio>';
+ state.clients=[{id:'c',name:'<Cliente particular>'}];state.services=[{id:'s',name:'<Serviço>'}];
+ state.appointments=[{id:'a',status:'Concluído',service:'s',client:'c',completedAt:'2026-12-01',price:100,cashbackDiscount:20,cost:30}];
+ state.ledger=[{id:'l',date:'2026-12-01',type:'Entrada',status:'Pago',amount:80,cat:'Serviço'}];finance()`);
+ assert.match(html,/Relatório mensal/);assert.match(html,/reportCSV/);assert.match(html,/reportPrint/);assert.match(html,/value="2026-12"/);
+ assert.match(html,/Receita líquida de serviços/);assert.match(html,/&lt;Studio&gt;/);assert.match(html,/&lt;Serviço&gt;/);
+ assert.doesNotMatch(html,/<Serviço>|Cliente particular|NaN/);
+ const margin=run("tab='margin';finance()");
+ assert.match(margin,/&lt;Cliente particular&gt;/);assert.match(margin,/62%|63%/);assert.doesNotMatch(margin,/NaN/);
+ assert.match(run("reportMonth='2026-11';finance()"),/Nenhum registro encontrado/);
+});

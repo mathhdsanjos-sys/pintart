@@ -50,12 +50,12 @@ Este documento organiza a implementação integral do briefing da plataforma.
 
 ### Fase 4 — Financeiro profissional
 
-- [ ] Regime de caixa e competência.
+- [ ] Regime de caixa e competência. (Prévia: caixa por data registrada e visão gerencial de serviços pela conclusão; competência contábil completa pendente.)
 - [ ] Centros de custo.
 - [ ] Taxas, reembolsos e descontos.
 - [ ] Custos reais de materiais.
-- [ ] Fechamento mensal.
-- [ ] PDF, CSV e XLSX.
+- [ ] Fechamento mensal. (Prévia: relatório mensal por mês com caixa, pendências e margem; bloqueio/auditoria de fechamento pendentes.)
+- [ ] PDF, CSV e XLSX. (Prévia: CSV agregado e impressão/salvar como PDF pelo navegador; XLSX pendente.)
 - [ ] Pacote de comprovantes.
 - [ ] Envio ao contador.
 
