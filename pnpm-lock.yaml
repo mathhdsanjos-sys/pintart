@@ -215,6 +215,9 @@ importers:
       '@builder.io/vite-plugin-jsx-loc':
         specifier: ^0.1.1
         version: 0.1.1(vite@7.3.8(@types/node@24.7.0)(jiti@2.6.1)(lightningcss@1.30.1)(tsx@4.20.6))
+      '@rollup/rollup-linux-x64-gnu':
+        specifier: 4.52.4
+        version: 4.52.4
       '@tailwindcss/typography':
         specifier: ^0.5.15
         version: 0.5.19(tailwindcss@4.1.14)
@@ -6310,8 +6313,7 @@ snapshots:
   '@rollup/rollup-linux-s390x-gnu@4.52.4':
     optional: true
 
-  '@rollup/rollup-linux-x64-gnu@4.52.4':
-    optional: true
+  '@rollup/rollup-linux-x64-gnu@4.52.4': {}
 
   '@rollup/rollup-linux-x64-musl@4.52.4':
     optional: true
