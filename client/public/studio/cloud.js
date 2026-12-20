@@ -5,7 +5,7 @@
  let session=null, version=null, revisionJSON=null, chain=Promise.resolve(), blocked=false, pending=0;
  const listeners=new Set();
  const emit=(status,detail="")=>listeners.forEach(fn=>fn(status,detail));
- const readJSON=async r=>{let result;try{result=await r.json()}catch{result=null}if(!r.ok)throw Error(result?.msg||result?.message||result?.error_description||"Falha de conexão ("+r.status+").");return result};
+ const readJSON=async r=>{let result;try{result=await r.json()}catch{result=null}if(!r.ok){const code=result?.error_code||result?.code;if(code==="over_email_send_rate_limit"||/email rate limit exceeded/i.test(result?.msg||result?.message||""))throw Error("Limite de e-mails atingido. Utilize o link mais recente; aguarde antes de solicitar outro.");if(code==="email_not_confirmed")throw Error("Confirme seu e-mail antes de entrar.");if(code==="invalid_credentials")throw Error("E-mail ou senha inválidos.");if(code==="signup_disabled")throw Error("Novos cadastros estão bloqueados. Use sua conta autorizada.");throw Error(result?.msg||result?.message||result?.error_description||"Falha de conexão ("+r.status+").");}return result};
  const http=async(path,options={},auth=false)=>{
    if(!configured)throw Error("Projeto Supabase ainda não configurado.");
    if(auth&&!session)throw Error("Sessão encerrada. Entre novamente.");

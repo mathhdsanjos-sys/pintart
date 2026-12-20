@@ -19,3 +19,14 @@ Novo painel isolado acessível em **/studio/index.html** na implantação de Pre
 - Portal público: apenas prévia interna sem acesso público a clientes. OTP WhatsApp, automações, Pix, anexos, emissão fiscal, recuperação de senha e cursos completos ainda precisam de implementação. Nenhum disparo real.
 - Cadastro de clientes e fechamento de atendimentos são fluxos administrativos de homologação. Não há migração automática de dados da antiga aplicação MySQL.
 - Testes do adaptador de persistência: node --test tests/studio/cloud.test.cjs. A prova de integração real depende do projeto Supabase e do deploy Vercel.
+
+## Etapa 2 — integridade operacional (20/12/2026)
+
+- Migração aplicada ao projeto exclusivo da Pintart: `20261220034051_pintart_operational_integrity.sql`. A conta administrativa confirmada foi vinculada ao UUID de Auth, além do e-mail.
+- Validação de coleções, IDs, clientes duplicados, estoque, agenda sem conflitos, recebimentos vinculados, movimentações e histórico imutável no PostgreSQL. A versão anterior fica em uma cópia privada, não acessível ao cliente. A migração preservou a versão 1 e o serviço de teste cadastrado. Essa cópia é somente a última versão anterior, não um backup histórico ou externo.
+- Para concluir um atendimento, informe a forma real de pagamento; o recebimento, consumo, cashback e custo estimado são gravados em uma única atualização versionada. Fichas técnicas agregam IDs repetidos. Configure o insumo adicional e a quantidade por reparo antes de concluir atendimentos com reparos.
+- Preços de agendamento respeitam a vigência programada; o preço registrado no agendamento é preservado. Registros vinculados não podem ser editados diretamente; estornos e ajustes financeiros formais ainda precisam ser implementados.
+- As compras têm lançamento de caixa e movimentação de estoque vinculados. O custo continua estimado pelo último preço de embalagem; não é controle contábil por lote.
+- Rode `node --test tests/studio/*.test.cjs` para as regras e o adaptador de persistência. Ainda é necessário testar a interface end-to-end de atendimento/compra em homologação.
+- A modelagem ainda usa um estado JSON validado por regras do servidor; não equivale ao modelo relacional definitivo. Portal público, WhatsApp/OTP, confirmação de pagamento Pix, recuperação de senha e emissão fiscal ainda não estão implementados; não use dados reais até concluir revisão e testes.
+- Para um projeto novo, crie/confirme primeiro o usuário antes de conceder administração: a tabela privada agora exige `user_id` da conta de Auth e e-mail confirmado.
