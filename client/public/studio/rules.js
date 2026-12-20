@@ -56,6 +56,39 @@
     if(start<minutes(state.settings.start)||start+duration>minutes(state.settings.end))throw Error("O procedimento não cabe no horário de atendimento.");
     if(state.appointments.some(a=>a.id!==ignoreId&&a.date===appointment.date&&activeStatuses.has(a.status)&&minutes(a.time)<start+duration&&minutes(a.time)+Number(a.duration)>start))throw Error("Conflito de horário. Escolha outra vaga.");
   }
+  function pixAdvance(state,aid){
+    const original=state.ledger.find(l=>l.pixAdvanceFor===aid);
+    const refund=original&&state.ledger.find(l=>l.pixRefundFor===original.id);
+    return {original:original||null,refund:refund||null,received:original&&!refund?roundMoney(Number(original.amount)):0};
+  }
+  function pixBankRef(state,value){
+    const ref=String(value??"").trim().toUpperCase();
+    if(!/^[A-Z0-9_-]{8,80}$/.test(ref))throw Error("Informe a referência única da movimentação no extrato bancário (8 a 80 caracteres alfanuméricos).");
+    if(state.ledger.some(l=>l.pixBankRef===ref))throw Error("Esta referência bancária já foi utilizada.");
+    return ref;
+  }
+  function recordPixAdvance(state,aid,input,{today,id}){
+    if(!input.confirmed)throw Error("Confirme o crédito no extrato do banco recebedor.");
+    const a=state.appointments.find(x=>x.id===aid);
+    if(!a||!["Pendente","Confirmado"].includes(a.status))throw Error("Selecione um atendimento ativo.");
+    if(pixAdvance(state,aid).original)throw Error("Este atendimento já possui histórico de sinal.");
+    if(!isDate(input.date)||input.date>today)throw Error("Informe uma data de crédito válida, não futura.");
+    const raw=number(input.amount,"Valor recebido",.01,a.price),amount=roundMoney(raw);
+    if(Math.abs(raw-amount)>1e-8)throw Error("Informe o valor com até dois decimais.");
+    const ref=pixBankRef(state,input.reference),draft=clone(state);
+    const c=draft.clients.find(x=>x.id===a.client),s=draft.services.find(x=>x.id===a.service);
+    draft.ledger.push({id:id(),date:input.date,type:"Entrada",desc:"Sinal Pix: "+(s?.name||"Atendimento")+" · "+(c?.name||""),cat:"Sinal de atendimento",amount,status:"Pago",method:"Pix",pixAdvanceFor:aid,pixBankRef:ref});
+    return draft;
+  }
+  function refundPixAdvance(state,aid,input,{today,id}){
+    if(!input.confirmed)throw Error("Confirme o estorno integral no extrato bancário.");
+    const a=state.appointments.find(x=>x.id===aid),adv=pixAdvance(state,aid);
+    if(!a||!["Pendente","Confirmado"].includes(a.status)||!adv.original||adv.refund)throw Error("Não há sinal ativo para estornar.");
+    if(!isDate(input.date)||input.date>today||input.date<adv.original.date)throw Error("Data de estorno inválida.");
+    const ref=pixBankRef(state,input.reference),draft=clone(state);
+    draft.ledger.push({id:id(),date:input.date,type:"Saída",desc:"Estorno de sinal Pix · "+(draft.clients.find(x=>x.id===a.client)?.name||""),cat:"Estorno de atendimento",amount:adv.received,status:"Pago",method:"Pix",pixRefundFor:adv.original.id,pixBankRef:ref});
+    return draft;
+  }
   function changeStatus(state,aid,target){
     const draft=clone(state),a=draft.appointments.find(x=>x.id===aid);
     if(!a)throw Error("Atendimento não encontrado.");
@@ -63,6 +96,7 @@
     if(terminalStatuses.has(a.status))throw Error("Atendimento encerrado. Não é permitido alterar seu status.");
     if(!["Confirmado","Cancelado","No show"].includes(target))throw Error("Status inválido.");
     if(target==="Confirmado")checkSlot(draft,a,aid);
+    if(["Cancelado","No show"].includes(target)&&pixAdvance(draft,aid).received>0)throw Error("Existe sinal recebido. Registre o estorno integral após conferência no banco antes de cancelar ou marcar falta.");
     if(target==="No show"){
       const c=draft.clients.find(x=>x.id===a.client);
       if(!c)throw Error("Cliente não encontrada.");
@@ -82,6 +116,9 @@
     if(!s||!c)throw Error("Serviço ou cliente não encontrado.");
     if(draft.ledger.some(x=>x.appointmentId===aid))throw Error("Já existe lançamento vinculado a este atendimento.");
     const price=roundMoney(number(a.price,"Valor do atendimento"));
+    const advance=pixAdvance(draft,aid).received,remaining=roundMoney(price-advance);
+    if(remaining<0)throw Error("Sinal superior ao valor do atendimento.");
+    if(remaining===0&&advance>0)method="Pix";
     const recipe=parseRecipe(s.recipe,draft.stock);
     const extras=number(a.extras??0,"Reparos",0,10,true);
     if(extras){
@@ -119,7 +156,7 @@
     a.cost=roundMoney(cost);a.status="Concluído";a.completedAt=today;a.paymentMethod=method;
     if(!s.secondary&&s.maintenance>0&&(!c.last||a.date>c.last))c.last=a.date;
     if(draft.settings.loyalty)c.cashback=roundMoney(number(c.cashback??0,"Cashback")+price*number(draft.settings.cashback,"Percentual",0,100)/100);
-    draft.ledger.push({id:id(),date:today,type:"Entrada",desc:s.name+" · "+c.name,cat:"Serviços",amount:price,status:"Pago",method,appointmentId:aid});
+    draft.ledger.push({id:id(),date:today,type:"Entrada",desc:(advance>0?"Saldo: ":"")+s.name+" · "+c.name,cat:"Serviços",amount:remaining,status:"Pago",method,appointmentId:aid});
     return draft;
   }
   function registerPurchase(state,input,{id,method}){
@@ -142,5 +179,5 @@
     if(/^[\s\uFEFF]*[=+@-]/.test(val)||/^[\t\r\n]/.test(val))val="'"+val;
     return '"'+val.replaceAll('"','""')+'"';
   }
-  return {methods,number,isDate,minutes,roundMoney,effectivePrice,parseRecipe,bookingQuote,checkSlot,changeStatus,completeAppointment,registerPurchase,safeCsvCell};
+  return {methods,number,isDate,minutes,roundMoney,effectivePrice,parseRecipe,bookingQuote,checkSlot,pixAdvance,recordPixAdvance,refundPixAdvance,changeStatus,completeAppointment,registerPurchase,safeCsvCell};
 });

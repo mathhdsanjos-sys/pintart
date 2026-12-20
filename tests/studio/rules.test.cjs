@@ -67,3 +67,35 @@ test("exportação neutraliza fórmulas precedidas de espaço ou tabulação",()
   for(const val of ["=1+1","  =1+1","\t=1+1","@SUM(1)","+123","-3"])assert.ok(R.safeCsvCell(val).startsWith('"\''));
   assert.equal(R.safeCsvCell("Nome"),'"Nome"');
 });
+const receive=(state,amount=25)=>R.recordPixAdvance(state,"a1",{amount,date:day,reference:"fixture-credit-001",confirmed:true},{today:day,id});
+test("sinal Pix exige confirmação e desconta apenas o valor recebido do atendimento",()=>{
+ const old=fixture();
+ assert.throws(()=>R.recordPixAdvance(old,"a1",{amount:25,date:day,reference:"fixture-credit-001",confirmed:false},{today:day,id}),/Confirme/);
+ assert.throws(()=>receive(old,51),/Valor recebido/);
+ const paid=receive(old);assert.equal(old.ledger.length,0);
+ assert.equal(R.pixAdvance(paid,"a1").received,25);
+ assert.equal(paid.ledger[0].pixBankRef,"FIXTURE-CREDIT-001");
+ assert.throws(()=>receive(paid),/histórico/);
+ assert.throws(()=>R.changeStatus(paid,"a1","Cancelado"),/estorno/);
+ assert.throws(()=>R.changeStatus(paid,"a1","No show"),/estorno/);
+ const done=R.completeAppointment(paid,"a1",{today:day,id,method:"Cartão"});
+ assert.equal(done.ledger.find(l=>l.appointmentId==="a1").amount,25);
+ assert.equal(done.ledger.reduce((n,l)=>n+l.amount,0),50);
+ assert.equal(done.appointments[0].price,50);
+});
+test("recebimento integral não duplica receita na conclusão",()=>{
+ const done=R.completeAppointment(receive(fixture(),50),"a1",{today:day,id,method:"Dinheiro"});
+ const final=done.ledger.find(l=>l.appointmentId==="a1");
+ assert.equal(final.amount,0);assert.equal(final.method,"Pix");
+});
+test("estorno integral é saída real, única, vinculada e permite cancelar",()=>{
+ const paid=receive(fixture());
+ const refund=(x,reference="fixture-refund-001")=>R.refundPixAdvance(x,"a1",{date:day,confirmed:true,reference},{today:day,id});
+ assert.throws(()=>refund(paid,"fixture-credit-001"),/referência bancária/);
+ const refunded=refund(paid);
+ assert.equal(refunded.ledger[1].pixRefundFor,paid.ledger[0].id);
+ assert.equal(refunded.ledger[1].amount,25);assert.equal(refunded.ledger[1].type,"Saída");
+ assert.equal(R.pixAdvance(refunded,"a1").received,0);
+ assert.throws(()=>refund(refunded),/Não há sinal/);
+ assert.equal(R.changeStatus(refunded,"a1","Cancelado").appointments[0].status,"Cancelado");
+});

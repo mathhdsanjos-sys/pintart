@@ -120,6 +120,13 @@
    chain=job.catch(err=>{blocked=true;emit("error",err.message)}).finally(()=>{pending=Math.max(0,pending-1);if(!blocked&&!pending)emit("online")});
    return job;
  }
+ async function automationTask(action,id){
+   if(!authorized()||blocked||pending||portalBusy)throw Error("Aguarde a sincronização ou entre novamente.");
+   if(!["list","refresh","done","dismiss"].includes(action))throw Error("Operação inválida.");
+   if(["done","dismiss"].includes(action)&&!uuid(id))throw Error("Alerta inválido.");
+   await validateSession();
+   return http("/rest/v1/rpc/pintart_automation",{method:"POST",body:JSON.stringify({action,args:id?{id}:{}})},true);
+ }
  async function portalAdminList(){
    if(!authorized()||blocked||portalBusy)throw Error("Entre novamente ou aguarde a sincronização.");
    await validateSession();
@@ -175,6 +182,6 @@
    if(session)try{await http("/auth/v1/logout?scope=local",{method:"POST"},true)}catch{}
    session=null;version=null;revisionJSON=null;blocked=false;pending=0;loginFactors=null;emit("offline");
  }
- window.StudioCloud=Object.freeze({configured,registrationOpen,login,verifyLogin,register,logout,load,save,snapshot,portalAdminList,portalAdminDecision,listFactors,enrollTotp,confirmEnrollment,removeFactor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn)},hasSession:authorized,awaitingMfa:()=>!!session&&!!loginFactors,hasPending:()=>pending>0||portalBusy,isBlocked:()=>blocked});
+ window.StudioCloud=Object.freeze({configured,registrationOpen,login,verifyLogin,register,logout,load,save,snapshot,automationTask,portalAdminList,portalAdminDecision,listFactors,enrollTotp,confirmEnrollment,removeFactor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn)},hasSession:authorized,awaitingMfa:()=>!!session&&!!loginFactors,hasPending:()=>pending>0||portalBusy,isBlocked:()=>blocked});
 })();
 

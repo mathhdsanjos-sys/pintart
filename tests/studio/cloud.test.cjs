@@ -24,6 +24,7 @@ function sandbox({denied=false,conflict=false,factors=[],failUser=false,failVeri
      return ok({access_token:token('aal2'),refresh_token:'fake-refresh-mfa',expires_in:3600});
    }
    if(url.includes('/auth/v1/factors/')&&opts.method==='DELETE'){factors=factors.filter(f=>!url.endsWith(f.id));return ok({id:factorId})}
+   if(url.endsWith('/rpc/pintart_automation'))return ok({alerts:[]});
    if(!url.includes('/rest/v1/pintart_state'))throw Error('unexpected request');
    if(denied||(!verified&&factors.some(f=>f.status==='verified')))return ok([]);
    if(opts.method==='PATCH'){
@@ -154,4 +155,19 @@ test('aprovação de pedido usa versão atual e recarrega o estado confirmado',a
  assert.equal(result.payload.appointments[0].id,'confirmed');
  assert.equal(seen[1].args.version,3);
  assert.equal(cloud.hasPending(),false);
+});
+
+test('automação exige sessão validada e envia apenas operações permitidas com token elevado',async()=>{
+ const {cloud,requests}=sandbox({factors:[totp()]});
+ await assert.rejects(cloud.automationTask('refresh'),/Entre novamente|entre novamente/);
+ await cloud.login('admin@example.invalid','secret');
+ await assert.rejects(cloud.automationTask('refresh'),/entre novamente/);
+ await cloud.verifyLogin(factorId,'123456');
+ await assert.rejects(cloud.automationTask('invalid'),/Operação inválida/);
+ await assert.rejects(cloud.automationTask('done','invalid'),/Alerta inválido/);
+ await cloud.automationTask('done',factorId);
+ const req=requests.at(-1);
+ assert.match(req.url,/rpc\/pintart_automation$/);
+ assert.equal(req.opts.headers.Authorization,'Bearer '+token('aal2'));
+ assert.deepEqual(JSON.parse(req.opts.body),{action:'done',args:{id:factorId}});
 });

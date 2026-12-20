@@ -63,3 +63,14 @@ test("fila de WhatsApp manual inclui apenas consentimento, número válido e reg
  assert.doesNotMatch(html,/5547999999998|Cliente B/);
  assert.match(html,/revise e envie/);
 });
+
+test("alertas exibem dados escapados e distinguem o tratamento de envio",()=>{
+ const {run}=sandbox(),html=run("automationRows=[{id:'a',kind:'stock',label:'<script>x</script>',details:{reason:'Saldo baixo',visits:2}}];automationPanel()");
+ assert.match(html,/&lt;script&gt;/);assert.match(html,/autoDone:a/);assert.match(html,/autoDismiss:a/);
+ assert.match(html,/não significa envio ou pagamento/);
+});
+test("painel Pix informa sinal confirmado e ação de estorno",()=>{
+ const {run}=sandbox(),html=run("state.ledger=[{id:'l',pixAdvanceFor:'a',amount:25}];pixAppointmentPanel({id:'a',price:50,status:'Confirmado'})");
+ assert.match(html,/Sinal recebido/);assert.match(html,/Saldo a receber/);assert.match(html,/pixRefund:a/);
+ assert.doesNotMatch(html,/pixReceive:a/);assert.match(html,/Confira o extrato/);
+});
