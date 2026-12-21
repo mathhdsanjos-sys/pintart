@@ -13,7 +13,7 @@ function sandbox(){
 }
 test("cada tela administrativa abre com estado inicial sem depender de dados fictícios",()=>{
   const {run}=sandbox();
-  for(const view of ["dashboard","agenda","clients","services","finance","inventory","suppliers","tax","gallery","store","courses","automations","notices","settings","profile"]) {
+  for(const view of ["dashboard","agenda","clients","services","finance","inventory","suppliers","tax","gallery","store","courses","automations","notices","settings","profile","portalEditor"]) {
     const html=run(view+"()");
     assert.equal(typeof html,"string");assert.ok(html.includes("<"),view);assert.ok(!html.includes("NaN"),view);
   }

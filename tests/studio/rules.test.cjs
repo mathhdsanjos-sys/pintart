@@ -132,3 +132,24 @@ test("quitação integral em cashback não registra recebimento nem gera novo cr
  assert.equal(done.ledger[0].amount,0);assert.equal(done.ledger[0].method,"Cashback");assert.equal(done.clients[0].cashback,0);
  assert.throws(()=>R.completeAppointment(fixture(),"a1",{today:day,id,method:"Cashback"}),/não é uma forma/);
 });
+
+test("observação privada acrescenta duração somente ao procedimento exato; alteração não retroage",()=>{
+ const x=fixture();x.clients[0].notes='Demoro cerca de 30 minutos a mais no procedimento "Teste"';
+ assert.equal(R.bookingQuote(x,"c1","s1",day,0).duration,90);
+ assert.equal(R.noteExtraMinutes(x.clients[0].notes,"Outro procedimento"),0);
+ assert.equal(x.appointments[0].duration,60);
+ x.clients[0].custom.s1=75;assert.equal(R.bookingQuote(x,"c1","s1",day,0).duration,75);
+});
+test("notas ambíguas, negadas e durações fora do limite não ajustam reserva",()=>{
+ assert.equal(R.noteExtraMinutes("não demoro 30 minutos a mais no procedimento Teste","Teste"),0);
+ assert.equal(R.noteExtraMinutes("30 minutos a mais no procedimento Teste; 45 minutos a mais no procedimento Teste","Teste"),0);
+ assert.equal(R.noteExtraMinutes("300 minutos a mais no procedimento Teste","Teste"),0);
+ assert.equal(R.noteExtraMinutes("30 minutos a mais no procedimento Teste Plus","Teste"),0);
+});
+test("atenção por pagamento não cria dívida e só lista recebimentos vinculados vencidos",()=>{
+ const x=fixture();assert.equal(R.paymentAttention("Nunca paga na data certa"),true);
+ assert.equal(R.paymentAttention("Não atrasa pagamentos"),false);
+ assert.equal(R.overdueClientEntries(x,"c1",day).length,0);
+ x.ledger=[{id:"pending",type:"Entrada",status:"Pendente",clientId:"c1",date:"2026-12-19",amount:15},{id:"paid",type:"Entrada",status:"Pago",clientId:"c1",date:"2026-12-19",amount:30},{id:"other",type:"Entrada",status:"Pendente",clientId:"c2",date:"2026-12-19",amount:25},{id:"later",type:"Entrada",status:"Pendente",clientId:"c1",date:"2026-12-21",amount:20}];
+ assert.deepEqual(R.overdueClientEntries(x,"c1",day).map(e=>e.id),["pending"]);
+});

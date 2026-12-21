@@ -41,3 +41,17 @@ h1{font-weight:700;line-height:1.2}h2{font-weight:700;line-height:1.3}h3{font-fa
 .brand-signature{font-family:"Ballet","Playfair Display",Georgia,serif;font-weight:400;letter-spacing:0;line-height:1.7;font-optical-sizing:auto}
 @media(max-width:540px){.pagehead h1{font-size:26px}}
 .package-id{font-size:10px;overflow-wrap:anywhere;max-width:145px;white-space:normal;line-height:1.4}.dialog .tablecard{margin-top:10px;max-width:100%}.dialog .tablewrap{overflow:auto}.dialog .tablecard .toolbar{display:none}
+
+/* Keep the rail fixed within the viewport; only its menu scrolls vertically. */
+.sidebar{height:100dvh;min-width:0;overflow:hidden}
+.sidebar .brand,.sidebar .sidebottom{flex:0 0 auto;min-width:0}
+.sidebar .brand>div{min-width:0;flex:1}
+.sidebar .brand img{flex:0 0 40px}
+.sidebar .brand .wordmark{font-size:clamp(18px,1.55vw,24px);line-height:1.07;letter-spacing:.75px;white-space:normal;overflow-wrap:anywhere}
+.sidebar .brand small{display:block;line-height:1.35;margin-top:5px;white-space:normal}
+.sidebar .navwrap{min-height:0;min-width:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#40556b transparent}
+.sidebar .nav{min-width:0;white-space:normal;line-height:1.3}
+.sidebar .nav>span:not(.num){min-width:0;overflow-wrap:anywhere}
+.sidebar .sidefoot{gap:5px;flex-wrap:wrap}
+@media(max-width:900px){.sidebar .brand .wordmark{font-size:22px}}
+.editorial-preview{display:block;max-width:100%;width:360px;max-height:220px;object-fit:cover;border-radius:12px;margin:12px 0}

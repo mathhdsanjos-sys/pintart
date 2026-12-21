@@ -5,9 +5,9 @@ const source=fs.readFileSync(path.join(__dirname,"../../client/public/studio/cli
 // Isolate the actual view helpers, neither publishing test globals nor needing a DOM/browser.
 const final='if(inviteTokens)invitePage(inviteTokens);else loginPage(fragment.has("error")?"Link inválido ou expirado. Solicite outro ao estúdio.":"");';
 assert.ok(source.includes(final));
-const ctx={document:{getElementById:()=>({})},window:{PintartPortal:{}},location:{hash:""},URLSearchParams,Intl,Number};
-vm.createContext(ctx);vm.runInContext(source.replace(final,'globalThis.views={record,changeRecord,waitRecord,cashbackRecord};'),ctx);
-const {record,changeRecord,waitRecord,cashbackRecord}=ctx.views;
+const ctx={document:{getElementById:()=>({})},window:{PintartPortal:{}},location:{hash:""},URLSearchParams,URL,Intl,Number};
+vm.createContext(ctx);vm.runInContext(source.replace(final,'globalThis.views={record,changeRecord,waitRecord,cashbackRecord,studioContent,portalEditorial};'),ctx);
+const {record,changeRecord,waitRecord,cashbackRecord,studioContent,portalEditorial}=ctx.views;
 const a={id:"a1",service:"<script>teste</script>",date:"2099-01-01",time:"10:00",price:100,status:"Pendente"};
 test("cliente vê Pix somente quando permitido pelo servidor; texto não afirma crédito",()=>{
  const html=record({...a,can_pix:true,can_change:true,signal_required:25,signal_received:0});
@@ -34,4 +34,11 @@ test("oferta temporária e resgate pendente têm controles próprios",()=>{
  const c={id:"r",service:"Unhas",date:"2099-01-01",amount:10,status:"Solicitado"};
  assert.match(cashbackRecord(c),/data-cashback-withdraw/);
  assert.doesNotMatch(cashbackRecord({...c,status:"Resgatado"}),/data-cashback-withdraw/);
+});
+
+test("conteúdo editorial é escapado e não publica campos internos ou URLs perigosos",()=>{
+ const c={about:"<script>x</script>",notes:"INFORMAÇÃO PRIVADA",media:[{type:"gallery",title:"<img onerror=foo>",image:"javascript:alert(1)",description:"Álbum"}],notices:[{name:"Férias",text:"Aviso <script>"}]};
+ const about=studioContent(c),notice=portalEditorial(c);
+ assert.match(about,/&lt;script&gt;/);assert.doesNotMatch(about,/INFORMAÇÃO PRIVADA|javascript:|<img onerror/);
+ assert.match(notice,/Férias/);assert.match(notice,/Aviso &lt;script&gt;/);assert.match(notice,/Regras do estúdio/);
 });

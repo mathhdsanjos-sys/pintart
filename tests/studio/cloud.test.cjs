@@ -267,3 +267,14 @@ test('backup operacional exige AAL2 e chama somente exportação de leitura',asy
  const result=await b.cloud.fullSnapshot();assert.equal(result.scope,'operational');assert.equal(result.version,0);
  const req=b.requests.at(-1);assert.match(req.url,/pintart_operational_backup$/);assert.equal(req.opts.body,'{}');assert.equal(req.opts.headers.Authorization,'Bearer '+token('aal2'));
 });
+
+test('instabilidade temporária não apaga o navegador lembrado e pode retomar sem novo TOTP',async()=>{
+ const storageMap=new Map(),first=sandbox({factors:[totp()],storageMap});
+ await first.cloud.login('admin@example.invalid','secret');await first.cloud.verifyLogin(factorId,'123456',true);
+ const unstable=sandbox({factors:[totp()],storageMap,failUser:true});
+ await assert.rejects(unstable.cloud.resume(),/Conexão temporariamente indisponível/);
+ assert.equal(unstable.cloud.hasSession(),false);assert.equal(storageMap.size,1);
+ const retry=sandbox({factors:[totp()],storageMap});
+ assert.equal(JSON.stringify(await retry.cloud.resume()),'{}');
+ assert.equal(retry.cloud.hasSession(),true);
+});

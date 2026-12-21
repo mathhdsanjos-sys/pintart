@@ -212,6 +212,18 @@
      return result.events;
    }finally{portalBusy=false}
  }
+ async function uploadPublicPhoto(file){
+   if(!authorized()||blocked||pending||portalBusy||aal()!=="aal2")throw Error("Aguarde a sincronização ou entre novamente com o segundo fator.");
+   const extensions={"image/jpeg":"jpg","image/png":"png","image/webp":"webp"};
+   if(!file||!extensions[file.type]||file.size<1||file.size>3145728)throw Error("Selecione uma foto JPG, PNG ou WebP de até 3 MB.");
+   const name=window.crypto.randomUUID()+"."+extensions[file.type];
+   portalBusy=true;
+   try{
+     await validateSession();
+     await http("/storage/v1/object/pintart-public-media/"+name,{method:"POST",headers:{"Content-Type":file.type,"cache-control":"3600","x-upsert":"false"},body:file},true);
+     return config.url+"/storage/v1/object/public/pintart-public-media/"+name;
+   }finally{portalBusy=false}
+ }
  async function emailStatus(){
    if(!authorized()||blocked||pending||portalBusy)throw Error("Aguarde a sincronização ou entre novamente.");
    if(aal()!=="aal2")throw Error("Segundo fator obrigatório.");
@@ -311,7 +323,13 @@
      const verified=(await readFactors()).some(f=>f.status==="verified"&&f.type==="totp");
      if(!verified)throw Error("Autenticador alterado.");
      return await load();
-   }catch(err){forget(initial.id);rememberedId=null;session=null;version=null;revisionJSON=null;loginFactors=null;emit("offline");throw Error("Sessão lembrada não pôde ser restaurada. Entre novamente com o autenticador.");}
+   }catch(err){
+     const transient=err instanceof TypeError||err?.status===429||err?.status>=500;
+     if(!transient)forget(initial.id);
+     rememberedId=null;session=null;version=null;revisionJSON=null;loginFactors=null;emit("offline");
+     if(transient)throw Error("Conexão temporariamente indisponível. Tente retomar a sessão lembrada, sem gerar novo código.");
+     throw Error("Sessão lembrada não pôde ser restaurada. Entre novamente com o autenticador.");
+   }
  }
  async function logout(){
    if(pending>0)await chain;
@@ -330,6 +348,6 @@
    });
    rememberedId=null;session=null;version=null;revisionJSON=null;blocked=false;pending=0;loginFactors=null;emit("offline");
  }
- window.StudioCloud=Object.freeze({configured,registrationOpen,login,verifyLogin,register,logout,load,save,resume,canRemember,hasRemembered:()=>!!readRemembered(),isExpired,rememberedUntil:()=>rememberedId?deadline():0,snapshot,fullSnapshot,launch,financeMonth,automationTask,emailStatus,portalWaitlist,portalAdminList,portalAdminDecision,listFactors,enrollTotp,confirmEnrollment,removeFactor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn)},hasSession:authorized,awaitingMfa:()=>!!session&&!!loginFactors,hasPending:()=>pending>0||portalBusy,isBlocked:()=>blocked});
+ window.StudioCloud=Object.freeze({configured,registrationOpen,login,verifyLogin,register,logout,load,save,resume,canRemember,hasRemembered:()=>!!readRemembered(),isExpired,rememberedUntil:()=>rememberedId?deadline():0,snapshot,fullSnapshot,launch,financeMonth,automationTask,emailStatus,uploadPublicPhoto,portalWaitlist,portalAdminList,portalAdminDecision,listFactors,enrollTotp,confirmEnrollment,removeFactor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn)},hasSession:authorized,awaitingMfa:()=>!!session&&!!loginFactors,hasPending:()=>pending>0||portalBusy,isBlocked:()=>blocked});
 })();
 

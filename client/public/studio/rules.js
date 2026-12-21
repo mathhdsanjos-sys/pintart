@@ -41,12 +41,34 @@
     }
     return [...quantities].map(([pid,q])=>({pid,q}));
   }
+  // Deterministic private note interpretation; only unambiguous, named procedures.
+  const noteText=v=>String(v??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
+  function noteExtraMinutes(notes, serviceName){
+    const target=noteText(serviceName),found=new Set();
+    if(!target)return 0;
+    for(const part of noteText(notes).split(/[\n;]+/)){
+      if(/\b(?:nao|sem)\b/.test(part))continue;
+      const match=part.match(/(?:^|\s)(\d{1,3})\s*(?:minutos?|mins?|min)\s+a mais\s+(?:no|na|para o|para a)\s+(?:procedimento\s+)?(.+)$/);
+      if(!match)continue;
+      const subject=match[2].trim().replace(/^[ "'“”‘’]+|[ "'“”‘’.!?]+$/g,"");
+      const n=Number(match[1]);if(subject===target&&n>=5&&n<=240)found.add(n);
+    }
+    return found.size===1?[...found][0]:0;
+  }
+  function paymentAttention(notes){
+    return noteText(notes).split(/[\n;.!?]+/).some(part=>
+      !/\b(?:nao atrasa|nao tem atraso|nunca atrasa|sem atrasos?)\b/.test(part)&&
+      /(?:nunca paga na data certa|paga (?:sempre )?atrasad[oa]|costuma atrasar (?:o )?pagamento|atrasa (?:o )?pagamento|pagamentos? (?:sempre )?atrasad[oa]s?)/.test(part));
+  }
+  function overdueClientEntries(state,cid,today){
+    return (state.ledger||[]).filter(x=>x.clientId===cid&&x.type==="Entrada"&&x.status==="Pendente"&&isDate(x.date)&&x.date<today&&Number(x.amount)>0);
+  }
   function bookingQuote(state,clientId,serviceId,date,extras){
     if(!isDate(date))throw Error("Data inválida.");
     const client=state.clients.find(c=>c.id===clientId),service=state.services.find(s=>s.id===serviceId&&s.active);
     if(!client||!service)throw Error("Selecione uma cliente e um serviço ativo.");
     extras=number(extras,"Reparos",0,10,true);
-    const duration=number(client.custom?.[service.id]??service.duration,"Duração",5,1440,true)+10*extras;
+    const duration=number(client.custom?.[service.id]??(Number(service.duration)+noteExtraMinutes(client.notes,service.name)),"Duração",5,1440,true)+10*extras;
     if(duration>1440)throw Error("Duração excede um dia.");
     return {duration, price:roundMoney(effectivePrice(state,service,date)+20*extras)};
   }
@@ -414,5 +436,5 @@
     const followUp=(state.clients||[]).filter(c=>recurring.has(c.id)&&!future.has(c.id));
     return {valid,capacity,occupied,recurrent,occupation:capacity?Math.round(100*occupied/capacity):0,recurringOccupation:capacity?Math.round(100*recurrent/capacity):0,scheduled:appointments.length,followUp};
   }
-  return {centers,costCenter,adjustableReceipt,adjustmentBalance,addFinanceAdjustment,recurringClients,agendaMetrics,methods,discount,netPrice,number,isDate,minutes,roundMoney,effectivePrice,parseRecipe,bookingQuote,checkSlot,pixAdvance,recordPixAdvance,refundPixAdvance,changeStatus,completeAppointment,registerPurchase,safeCsvCell,validMonth,monthlyFinance,monthlyFinanceCSV,packageRows,usablePackage,usableStock,stockValue,activateTracking,openTrackedPackage,discardPackage};
+  return {centers,costCenter,adjustableReceipt,adjustmentBalance,addFinanceAdjustment,recurringClients,agendaMetrics,methods,discount,netPrice,number,isDate,minutes,roundMoney,effectivePrice,parseRecipe,bookingQuote,noteExtraMinutes,paymentAttention,overdueClientEntries,checkSlot,pixAdvance,recordPixAdvance,refundPixAdvance,changeStatus,completeAppointment,registerPurchase,safeCsvCell,validMonth,monthlyFinance,monthlyFinanceCSV,packageRows,usablePackage,usableStock,stockValue,activateTracking,openTrackedPackage,discardPackage};
 });
