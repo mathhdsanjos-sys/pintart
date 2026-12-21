@@ -241,3 +241,36 @@ test("envio de recibo compartilha arquivo PDF sem iniciar download",async()=>{
  await run("receiptSharePdf()");
  assert.equal(shared,null);assert.match(nodes.get("modalError").textContent,/link protegido/);
 });
+
+test("perfil administrativo exibe a chave Pix cadastrada e os dias de funcionamento, sem expor a chave na prévia pública",()=>{
+ const {run}=sandbox();
+ const html=run("state.settings.pix='teste@example.invalid';state.settings.days='Segunda, Quinta';profile()");
+ assert.match(html,/teste@example\.invalid/);
+ assert.match(html,/Dias de atendimento/);assert.match(html,/Segunda, Quinta/);
+ assert.match(html,/data-act="businessHours"/);
+ assert.doesNotMatch(run("portal()"),/teste@example\.invalid/);
+ assert.match(run("state.settings.pix='';profile()"),/Não configurada/);
+ assert.match(run("state.settings.pix='<script>';profile()"),/&lt;script&gt;/);
+});
+test("perfil e edição rápida de horário compartilham campos de configuração da agenda",()=>{
+ const {run,nodes}=sandbox();
+ for(const type of ["profile","businessHours","agendaSettings"]){
+   run("settingsForm("+JSON.stringify(type)+")");
+   const html=nodes.get("modal").innerHTML;
+   assert.match(html,/Dias de atendimento/);assert.match(html,/name="start"/);assert.match(html,/name="end"/);
+ }
+ assert.doesNotMatch(nodes.get("modal").innerHTML,/name="pix"/);
+ run("settingsForm('businessHours')");
+ assert.doesNotMatch(nodes.get("modal").innerHTML,/name="pix"/);
+});
+test("horário inválido e ausência de dias são rejeitados; horário válido preserva chave Pix e agendamentos",()=>{
+ const {run}=sandbox();
+ run("save=()=>{};close=()=>{};render=()=>{};globalThis.setTimeout=()=>0;globalThis.clearTimeout=()=>{};state.settings.pix='teste@example.invalid';state.appointments=[{id:'preservar'}];settingsForm('businessHours')");
+ assert.throws(()=>run("handler({start:'18:00',end:'09:00',weekday0:'on'})"),/término/);
+ assert.throws(()=>run("handler({start:'09:00',end:'18:00'})"),/dia de atendimento/);
+ assert.throws(()=>run("handler({start:'99:00',end:'18:00',weekday0:'on'})"),/término/);
+ run("handler({start:'10:00',end:'19:00',weekday0:'on',weekday4:'on'})");
+ assert.equal(run("state.settings.start"),"10:00");assert.equal(run("state.settings.end"),"19:00");
+ assert.equal(run("state.settings.days"),"Segunda, Sexta");assert.equal(run("state.settings.pix"),"teste@example.invalid");assert.equal(run("state.appointments[0].id"),"preservar");
+ assert.equal(run("'weekday0' in state.settings"),false);
+});
