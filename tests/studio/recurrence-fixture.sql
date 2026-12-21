@@ -39,7 +39,7 @@ begin
      or not exists(select 1 from pintart_private.recurring_moves where plan_id='rec-test-plan' and applied_version=v)
      or not pintart_core.snapshot_integrity() then raise exception 'approved recurrence invalid';end if;
   q:=public.pintart_operational_backup();
-  if q->>'schemaVersion'<>'3' or not exists(select 1 from jsonb_array_elements(q#>'{records,recurring_moves}') x where x->>'plan_id'='rec-test-plan') then raise exception 'recurrence audit absent from backup';end if;
+  if q->>'schemaVersion'<>'4' or not exists(select 1 from jsonb_array_elements(q#>'{records,recurring_moves}') x where x->>'plan_id'='rec-test-plan') then raise exception 'recurrence audit absent from backup';end if;
   raise exception 'rollback fixtures' using errcode='P0004';
  exception when sqlstate 'P0004' then null;end;
  if (select version from pintart_private.state_head where id=1)<>initial_v or exists(select 1 from pintart_core.clients where id=c) then raise exception 'fixture rollback failed';end if;

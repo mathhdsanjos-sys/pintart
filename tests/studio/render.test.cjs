@@ -27,7 +27,7 @@ test("planejamento tributário sem limite não quebra o HTML",()=>{
 });
 test("capacidade de agenda acompanha horários configurados",()=>{
   const {run}=sandbox();
-  assert.match(run("state.settings.start='10:00';state.settings.end='15:00';dashboard()"),/ocupadas de 5h/);
+  assert.match(run("state.settings.start='10:00';state.settings.end='15:00';state.settings.days='Domingo, Segunda, Terça, Quarta, Quinta, Sexta, Sábado';dashboard()"),/ocupadas de 5h/);
 });
 test("homologação com cadastros fechados não exibe primeiro acesso",()=>{
   const {run,nodes}=sandbox();run("authPage()");
@@ -203,7 +203,7 @@ test("dias, horários e porcentagens são seleções que preservam configuraçõ
  assert.match(run("timeChoices('start','Início','09:07')"),/value="09:07" selected/);
  assert.match(run("numericChoices('priority','Meta',[0,50,100],73,'%')"),/value="73" selected/);
  run("settingsForm('agendaSettings')");const html=nodes.get("modal").innerHTML;
- assert.match(html,/<select name="start"/);assert.match(html,/<select name="priority"/);assert.match(html,/<select name="waitMinutes"/);
+ assert.match(html,/name="start1"/);assert.match(html,/name="end0"/);assert.match(html,/<select name="priority"/);assert.match(html,/<select name="waitMinutes"/);
 });
 test("Fiscal oferece aba de recibos",()=>{
  const {run}=sandbox();assert.match(run("tax()"),/data-tab="taxReceipts">Recibos/);
@@ -246,7 +246,7 @@ test("perfil administrativo exibe a chave Pix cadastrada e os dias de funcioname
  const {run}=sandbox();
  const html=run("state.settings.pix='teste@example.invalid';state.settings.days='Segunda, Quinta';profile()");
  assert.match(html,/teste@example\.invalid/);
- assert.match(html,/Dias de atendimento/);assert.match(html,/Segunda, Quinta/);
+ assert.match(html,/Horários por dia/);assert.match(html,/Segunda: 09:00 – 18:00/);assert.match(html,/Terça: Fechado/);
  assert.match(html,/data-act="businessHours"/);
  assert.doesNotMatch(run("portal()"),/teste@example\.invalid/);
  assert.match(run("state.settings.pix='';profile()"),/Não configurada/);
@@ -257,20 +257,27 @@ test("perfil e edição rápida de horário compartilham campos de configuraçã
  for(const type of ["profile","businessHours","agendaSettings"]){
    run("settingsForm("+JSON.stringify(type)+")");
    const html=nodes.get("modal").innerHTML;
-   assert.match(html,/Dias de atendimento/);assert.match(html,/name="start"/);assert.match(html,/name="end"/);
+   assert.match(html,/cada dia/);assert.match(html,/name="start1"/);assert.match(html,/name="end0"/);
  }
  assert.doesNotMatch(nodes.get("modal").innerHTML,/name="pix"/);
  run("settingsForm('businessHours')");
  assert.doesNotMatch(nodes.get("modal").innerHTML,/name="pix"/);
 });
-test("horário inválido e ausência de dias são rejeitados; horário válido preserva chave Pix e agendamentos",()=>{
+test("horários independentes validam intervalos, permitem fechar todos os dias e preservam registros",()=>{
  const {run}=sandbox();
- run("save=()=>{};close=()=>{};render=()=>{};globalThis.setTimeout=()=>0;globalThis.clearTimeout=()=>{};state.settings.pix='teste@example.invalid';state.appointments=[{id:'preservar'}];settingsForm('businessHours')");
- assert.throws(()=>run("handler({start:'18:00',end:'09:00',weekday0:'on'})"),/término/);
- assert.throws(()=>run("handler({start:'09:00',end:'18:00'})"),/dia de atendimento/);
- assert.throws(()=>run("handler({start:'99:00',end:'18:00',weekday0:'on'})"),/término/);
- run("handler({start:'10:00',end:'19:00',weekday0:'on',weekday4:'on'})");
+ run("save=()=>{};close=()=>{};render=()=>{};globalThis.setTimeout=()=>0;globalThis.clearTimeout=()=>{};state.settings.pix='teste@example.invalid';state.appointments=[{id:'preservar'}];settingsForm('businessHours');globalThis.formValues=Object.fromEntries(Array.from({length:7},(_,i)=>[['start'+i,'09:00'],['end'+i,'18:00']]).flat())");
+ assert.throws(()=>run("handler({...formValues,start1:'18:00',end1:'09:00',weekday1:'on'})"),/Horário inválido/);
+ assert.throws(()=>run("handler({...formValues,start1:'99:00',weekday1:'on'})"),/Horário inválido/);
+ run("handler({...formValues,start1:'10:00',end1:'19:00',weekday1:'on',start5:'13:00',end5:'17:00',weekday5:'on'})");
  assert.equal(run("state.settings.start"),"10:00");assert.equal(run("state.settings.end"),"19:00");
  assert.equal(run("state.settings.days"),"Segunda, Sexta");assert.equal(run("state.settings.pix"),"teste@example.invalid");assert.equal(run("state.appointments[0].id"),"preservar");
- assert.equal(run("'weekday0' in state.settings"),false);
+ assert.equal(run("state.settings.weeklyHours[5].start"),"13:00");assert.equal(run("state.settings.weeklyHours[5].end"),"17:00");assert.equal(run("'weekday1' in state.settings"),false);
+ run("handler({...formValues})");assert.equal(run("state.settings.days"),"");assert.equal(run("Object.values(state.settings.weeklyHours).some(x=>x.enabled)"),false);
+});
+test("financeiro oferece gastos de relacionamento e contas fixas; agenda exibe bloqueio privado",()=>{
+ const {run}=sandbox();
+ assert.match(run("finance()"),/Gasto com clientes/);assert.match(run("tab='fixed';finance()"),/Nova despesa fixa/);
+ const html=run("tab='';date='2026-12-21';state.settings.agendaBlocks=[{id:'b',date,start:'10:00',end:'11:00',title:'<Pessoal>',notes:'privado'}];agenda()");
+ assert.match(html,/Bloquear horário/);assert.match(html,/&lt;Pessoal&gt;/);assert.match(html,/Horário bloqueado/);assert.doesNotMatch(html,/data-act="booking:10:30"/);
+ assert.match(run("tab='blocks';agenda()"),/Remover/);
 });

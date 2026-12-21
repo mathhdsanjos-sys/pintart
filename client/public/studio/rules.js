@@ -72,10 +72,58 @@
     if(duration>1440)throw Error("Duração excede um dia.");
     return {duration, price:roundMoney(effectivePrice(state,service,date)+20*extras)};
   }
-  function checkSlot(state,appointment,ignoreId){
+  const dayNames=["Domingo","Segunda","Terça","Quarta","Quinta","Sexta","Sábado"];
+  const normalizedDay=v=>String(v||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/-feira/g,"").trim();
+  function legacyDays(cfg){
+    const names=String(cfg.days||"").replace(/\s+e\s+/gi,",").split(",").map(normalizedDay);
+    return names.length&&names.every(n=>dayNames.map(normalizedDay).includes(n))?names:null;
+  }
+  function weeklyHours(cfg){
+    const legacy=legacyDays(cfg)||[];
+    return dayNames.map((name,i)=>cfg.weeklyHours?.[i]||{enabled:legacy.includes(normalizedDay(name)),start:cfg.start||"09:00",end:cfg.end||"18:00"});
+  }
+  function workHours(cfg,date,legacyManual=false){
+    if(!isDate(date))throw Error("Data inválida.");
+    if(!cfg.weeklyHours&&legacyManual)return {start:cfg.start,end:cfg.end};
+    const x=weeklyHours(cfg)[new Date(date+"T12:00:00Z").getUTCDay()];
+    return x.enabled?{start:x.start,end:x.end}:null;
+  }
+  function normalizeWeeklyHours(rows,cfg){
+    if(!Array.isArray(rows)||rows.length!==7)throw Error("Configure os sete dias da semana.");
+    const result={};
+    rows.forEach((x,i)=>{
+      if(typeof x.enabled!=="boolean"||minutes(x.end)<=minutes(x.start))throw Error("Horário inválido em "+dayNames[i]+".");
+      result[i]={enabled:x.enabled,start:x.start,end:x.end};
+    });
+    const open=Object.values(result).filter(x=>x.enabled);
+    return {weeklyHours:result,days:dayNames.filter((_,i)=>result[i].enabled).join(", "),start:open.length?open.map(x=>x.start).sort()[0]:cfg.start,end:open.length?open.map(x=>x.end).sort().at(-1):cfg.end};
+  }
+  function blocksOn(state,date){return (state.settings.agendaBlocks||[]).filter(b=>b.date===date).sort((a,b)=>a.start.localeCompare(b.start));}
+  const overlap=(a,b,c,d)=>a<d&&b>c;
+  function blocked(state,date,start,end,ignoreId){
+    return blocksOn(state,date).some(b=>b.id!==ignoreId&&overlap(start,end,minutes(b.start),minutes(b.end)));
+  }
+  function validateBlock(state,b,ignoreId){
+    const name=String(b.title||"").trim();
+    if(!isDate(b.date)||!name||name.length>150||String(b.notes||"").length>500)throw Error("Informe data, título e observações válidos.");
+    const start=minutes(b.start),end=minutes(b.end);
+    if(end<=start)throw Error("O fim do bloqueio precisa ser depois do início.");
+    if(blocked(state,b.date,start,end,ignoreId))throw Error("Já existe um bloqueio nesse intervalo.");
+    if((state.appointments||[]).some(a=>a.date===b.date&&activeStatuses.has(a.status)&&overlap(start,end,minutes(a.time),minutes(a.time)+a.duration)))throw Error("Há atendimento reservado nesse horário. Resolva o agendamento antes de bloquear.");
+    return {...b,title:name,notes:String(b.notes||"").trim()};
+  }
+  function dayCapacity(state,d){
+    const h=workHours(state.settings,d);
+    if(!h)return 0;
+    const start=minutes(h.start),end=minutes(h.end);
+    return Math.max(0,end-start-blocksOn(state,d).reduce((n,b)=>n+Math.max(0,Math.min(end,minutes(b.end))-Math.max(start,minutes(b.start))),0));
+  }
+  function checkSlot(state,appointment,ignoreId,preserveExistingHours=false){
     const start=minutes(appointment.time),duration=number(appointment.duration,"Duração",5,1440,true);
     if(!isDate(appointment.date))throw Error("Data inválida.");
-    if(start<minutes(state.settings.start)||start+duration>minutes(state.settings.end))throw Error("O procedimento não cabe no horário de atendimento.");
+    const hours=workHours(state.settings,appointment.date,true);
+    if(!preserveExistingHours&&(!hours||start<minutes(hours.start)||start+duration>minutes(hours.end)))throw Error("O procedimento não cabe no horário de atendimento deste dia.");
+    if(blocked(state,appointment.date,start,start+duration))throw Error("Horário bloqueado por compromisso pessoal.");
     if(state.appointments.some(a=>a.id!==ignoreId&&a.date===appointment.date&&activeStatuses.has(a.status)&&minutes(a.time)<start+duration&&minutes(a.time)+Number(a.duration)>start))throw Error("Conflito de horário. Escolha outra vaga.");
   }
   const discount=a=>roundMoney(Number(a.cashbackDiscount||0));
@@ -121,7 +169,7 @@
     if(!["Confirmado","Cancelado","No show"].includes(target))throw Error("Status inválido.");
     if(target==="Confirmado"){
       if(Number(a.portalSignalRequired||0)>pixAdvance(draft,aid).received)throw Error("Confirme o recebimento do sinal exigido antes de confirmar.");
-      checkSlot(draft,a,aid);
+      checkSlot(draft,a,aid,!!draft.settings.weeklyHours);
     }
     if(["Cancelado","No show"].includes(target)&&pixAdvance(draft,aid).received>0)throw Error("Existe sinal recebido. Registre o estorno integral após conferência no banco antes de cancelar ou marcar falta.");
     if(["Cancelado","No show"].includes(target)&&discount(a)>0){
@@ -304,7 +352,7 @@
     if(/^[\s\uFEFF]*[=+@-]/.test(val)||/^[\t\r\n]/.test(val))val="'"+val;
     return '"'+val.replaceAll('"','""')+'"';
   }
-  const centers=["Serviços","Materiais e estoque","Despesas fixas","Marketing","Taxas financeiras","Reembolsos","Tributos","Outros","Não classificado"];
+  const centers=["Serviços","Materiais e estoque","Despesas fixas","Relacionamento com clientes","Marketing","Taxas financeiras","Reembolsos","Tributos","Outros","Não classificado"];
   function costCenter(l){
     if(l.financeAdjustment==="fee")return "Taxas financeiras";
     if(l.financeAdjustment==="refund"||l.pixRefundFor)return "Reembolsos";
@@ -312,6 +360,7 @@
     if(l.purchaseId)return "Materiais e estoque";
     if(centers.includes(l.costCenter))return l.costCenter;
     if(l.cat==="Serviços"||l.cat==="Sinal")return "Serviços";
+    if(["Lembrancinhas","Presentes de aniversário"].includes(l.cat))return "Relacionamento com clientes";
     if(["Material","Materiais","Estoque","Insumos"].includes(l.cat))return "Materiais e estoque";
     return "Não classificado";
   }
@@ -335,6 +384,56 @@
     next.ledger.push({id:ctx.id(),date:data.date,type:"Saída",desc,cat:kind==="fee"?"Taxa financeira":"Reembolso",amount,status:"Pago",method:data.method,costCenter:kind==="fee"?"Taxas financeiras":"Reembolsos",receiptRef,financeAdjustment:kind,relatedEntryId:entryId});
     return next;
   }
+  const expenseCategories=["Lembrancinhas","Presentes de aniversário","Aluguel","Energia","Água","Internet","Telefone","Assinaturas","Contabilidade","Limpeza","Impostos","Outras despesas fixas"];
+  function paymentDetails(method,amount,parts){
+    const rawAmount=number(amount,"Valor",.01,100000000),total=Math.round(rawAmount*100);
+    if(Math.abs(rawAmount-total/100)>1e-8)throw Error("Informe o total com até dois decimais.");
+    if(method!=="Misto"){
+      if(!methods.includes(method))throw Error("Forma de pagamento inválida.");
+      return {method,amount:total/100};
+    }
+    const rows=methods.flatMap(m=>{
+      const value=parts?.[m];if(value===""||value==null||Number(value)===0)return [];
+      const raw=number(value,"Valor em "+m,.01,100000000), cents=Math.round(raw*100);
+      if(Math.abs(raw-cents/100)>1e-8)throw Error("Informe centavos válidos em "+m+".");
+      return [{method:m,amount:cents/100}];
+    });
+    if(rows.length<2||rows.reduce((n,r)=>n+Math.round(r.amount*100),0)!==total)throw Error("O pagamento misto precisa de pelo menos duas formas e a soma deve ser igual ao valor total.");
+    return {method,amount:total/100,payments:rows};
+  }
+  const monthNumber=m=>Number(m.slice(0,4))*12+Number(m.slice(5,7))-1;
+  const monthAt=n=>String(Math.floor(n/12)).padStart(4,"0")+"-"+String(n%12+1).padStart(2,"0");
+  function fixedDue(month,dueDay){
+    if(!validMonth(month))throw Error("Mês inválido.");
+    const n=monthNumber(month),next=monthAt(n+1),last=new Date(next+"-01T00:00:00Z");last.setUTCDate(0);
+    return month+"-"+String(Math.min(number(dueDay,"Dia de vencimento",1,31,true),last.getUTCDate())).padStart(2,"0");
+  }
+  function fixedOccurrences(state,month){
+    if(!validMonth(month))return [];
+    const templates=state.settings.fixedExpenses||[],entries=(state.ledger||[]).filter(l=>l.fixedMonth===month&&l.fixedExpenseId);
+    const result=entries.map(l=>({id:l.fixedExpenseId,month,name:l.desc,due:l.dueDate,amount:l.amount,method:l.method,payments:l.payments,entry:l,reminderDays:templates.find(x=>x.id===l.fixedExpenseId)?.reminderDays??3}));
+    for(const f of templates){
+      if(!f.active||f.startMonth>month||entries.some(l=>l.fixedExpenseId===f.id))continue;
+      result.push({id:f.id,month,name:f.name,due:fixedDue(month,f.dueDay),amount:f.amount,method:f.method,payments:f.payments,reminderDays:f.reminderDays,template:f});
+    }
+    return result.sort((a,b)=>a.due.localeCompare(b.due)||a.name.localeCompare(b.name,"pt-BR"));
+  }
+  function fixedReminders(state,today){
+    const todayMs=Date.parse(today+"T00:00:00Z"),current=monthNumber(today.slice(0,7)),templates=state.settings.fixedExpenses||[];
+    if(!Number.isFinite(todayMs))return [];
+    let min=current;
+    for(const f of templates)if(f.active&&validMonth(f.startMonth))min=Math.min(min,monthNumber(f.startMonth));
+    for(const l of state.ledger||[])if(l.fixedExpenseId&&l.status!=="Pago"&&validMonth(l.fixedMonth))min=Math.min(min,monthNumber(l.fixedMonth));
+    // Templates are limited to 10 prior years; future reminders can cross into the next two months.
+    min=Math.max(min,current-120);
+    const out=[];
+    for(let n=min;n<=current+2;n++)for(const x of fixedOccurrences(state,monthAt(n))){
+      if(x.entry?.status==="Pago")continue;
+      const days=Math.round((Date.parse(x.due+"T00:00:00Z")-todayMs)/86400000);
+      if(days<=x.reminderDays)out.push({...x,days});
+    }
+    return out.sort((a,b)=>a.due.localeCompare(b.due));
+  }
   function validMonth(month){
     return typeof month==="string"&&/^\d{4}-(0[1-9]|1[0-2])$/.test(month)&&Number(month.slice(0,4))>0;
   }
@@ -346,7 +445,7 @@
     const within=date=>typeof date==="string"&&isDate(date)&&date.startsWith(month+"-");
     const cents=v=>Math.round((number(v,"Valor financeiro")+Number.EPSILON)*100);
     const cash={received:0,paid:0,receivable:0,payable:0,advances:0,refunds:0};
-    const categories=new Map(),byCenter=new Map(),byService=new Map(),byClient=new Map(),adjustments={fees:0,refunds:0};
+    const categories=new Map(),byCenter=new Map(),byMethod=new Map(),byService=new Map(),byClient=new Map(),adjustments={fees:0,refunds:0};
     const serviceNames=new Map((state.services||[]).map(x=>[x.id,x.name]));
     const clientNames=new Map((state.clients||[]).map(x=>[x.id,x.name]));
     const performance={count:0,gross:0,discount:0,net:0,cost:0,margin:0};
@@ -364,6 +463,11 @@
       const name=String(l.cat||"Sem categoria"),center=costCenter(l);
       const amounts={received:paid&&incoming?amount:0,paid:paid&&!incoming?amount:0,receivable:!paid&&incoming?amount:0,payable:!paid&&!incoming?amount:0};
       add(categories,name,name,amounts);add(byCenter,center,center,amounts);
+      const paymentRows=l.method==="Misto"&&Array.isArray(l.payments)?l.payments:[{method:l.method||"Não informado",amount:l.amount}];
+      for(const x of paymentRows){
+        const v=cents(x.amount),m=String(x.method||"Não informado");
+        add(byMethod,m,m,{received:paid&&incoming?v:0,paid:paid&&!incoming?v:0,receivable:!paid&&incoming?v:0,payable:!paid&&!incoming?v:0});
+      }
       if(l.financeAdjustment==="fee")adjustments.fees+=amount;
       if(l.financeAdjustment==="refund")adjustments.refunds+=amount;
     }
@@ -378,7 +482,7 @@
     }
     cash.balance=cash.received-cash.paid;
     const sorted=map=>[...map.values()].sort((a,b)=>a.name.localeCompare(b.name,"pt-BR")||String(a.id).localeCompare(String(b.id)));
-    return {month,cash,performance,adjustments,centers:sorted(byCenter),categories:sorted(categories),services:sorted(byService),clients:sorted(byClient)};
+    return {month,cash,performance,adjustments,centers:sorted(byCenter),paymentMethods:sorted(byMethod),categories:sorted(categories),services:sorted(byService),clients:sorted(byClient)};
   }
   function monthlyFinanceCSV(report){
     if(!report||!validMonth(report.month))throw Error("Relatório inválido.");
@@ -402,6 +506,10 @@
       row("Entradas por centro",x.name,x.received);row("Saídas por centro",x.name,x.paid);
       row("A receber por centro",x.name,x.receivable);row("A pagar por centro",x.name,x.payable);
     }
+    for(const x of report.paymentMethods||[]){
+      row("Entradas por forma",x.name,x.received);row("Saídas por forma",x.name,x.paid);
+      row("A receber por forma",x.name,x.receivable);row("A pagar por forma",x.name,x.payable);
+    }
     row("Ajustes vinculados","Taxas pagas",report.adjustments?.fees||0);
     row("Ajustes vinculados","Reembolsos pagos",report.adjustments?.refunds||0);
     for(const x of report.services){
@@ -416,10 +524,8 @@
   }
   function agendaMetrics(state,week,today){
     const cfg=state.settings||{}, names=["domingo","segunda","terca","quarta","quinta","sexta","sabado"];
-    const days=String(cfg.days||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/-feira/g,"").replace(/\s+e\s+/g,",").split(",").map(s=>s.trim());
-    const valid=days.length>0&&days.every(d=>names.includes(d));
-    const start=minutes(cfg.start),end=minutes(cfg.end),daily=Math.max(0,end-start);
-    const enabled=new Set(valid?week.filter(d=>days.includes(names[new Date(d+"T12:00:00Z").getUTCDay()])):[]);
+    const valid=!!cfg.weeklyHours||!!legacyDays(cfg);
+    const enabled=new Set(valid?week.filter(d=>workHours(cfg,d)):[]);
     const recurring=recurringClients(state,today),appointments=(state.appointments||[]).filter(a=>week.includes(a.date)&&activeStatuses.has(a.status));
     const historical=(state.appointments||[]).filter(a=>a.status==="Concluído"&&isDate(a.completedAt)&&a.completedAt<=today&&isDate(a.date)&&a.date<=today);
     const earliest=new Map();
@@ -427,14 +533,15 @@
     let occupied=0, recurrent=0;
     for(const a of appointments){
       if(!enabled.has(a.date))continue;
+      const h=workHours(cfg,a.date),start=minutes(h.start),end=minutes(h.end);
       const t=minutes(a.time),used=Math.max(0,Math.min(end,t+Number(a.duration||0))-Math.max(start,t));
       occupied+=used;
       if(earliest.has(a.client)&&earliest.get(a.client)<a.date)recurrent+=used;
     }
-    const capacity=enabled.size*daily;
+    const capacity=week.reduce((n,d)=>n+dayCapacity(state,d),0);
     const future=new Set((state.appointments||[]).filter(a=>a.date>=today&&["Pendente","Confirmado"].includes(a.status)).map(a=>a.client));
     const followUp=(state.clients||[]).filter(c=>recurring.has(c.id)&&!future.has(c.id));
     return {valid,capacity,occupied,recurrent,occupation:capacity?Math.round(100*occupied/capacity):0,recurringOccupation:capacity?Math.round(100*recurrent/capacity):0,scheduled:appointments.length,followUp};
   }
-  return {centers,costCenter,adjustableReceipt,adjustmentBalance,addFinanceAdjustment,recurringClients,agendaMetrics,methods,discount,netPrice,number,isDate,minutes,roundMoney,effectivePrice,parseRecipe,bookingQuote,noteExtraMinutes,paymentAttention,overdueClientEntries,checkSlot,pixAdvance,recordPixAdvance,refundPixAdvance,changeStatus,completeAppointment,registerPurchase,safeCsvCell,validMonth,monthlyFinance,monthlyFinanceCSV,packageRows,usablePackage,usableStock,stockValue,activateTracking,openTrackedPackage,discardPackage};
+  return {dayNames,weeklyHours,workHours,normalizeWeeklyHours,blocksOn,blocked,validateBlock,dayCapacity,expenseCategories,paymentDetails,fixedDue,fixedOccurrences,fixedReminders,centers,costCenter,adjustableReceipt,adjustmentBalance,addFinanceAdjustment,recurringClients,agendaMetrics,methods,discount,netPrice,number,isDate,minutes,roundMoney,effectivePrice,parseRecipe,bookingQuote,noteExtraMinutes,paymentAttention,overdueClientEntries,checkSlot,pixAdvance,recordPixAdvance,refundPixAdvance,changeStatus,completeAppointment,registerPurchase,safeCsvCell,validMonth,monthlyFinance,monthlyFinanceCSV,packageRows,usablePackage,usableStock,stockValue,activateTracking,openTrackedPackage,discardPackage};
 });

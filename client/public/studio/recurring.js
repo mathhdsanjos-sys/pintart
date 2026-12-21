@@ -34,7 +34,8 @@
        const old=row.existingId?appointments.get(row.existingId):null;
        if(row.existingId&&(!old||!active(old)||old.client!==config.client||old.service!==config.service||!blocked.has(old.id)))throw Error("Atendimento original alterado.");
        ({duration,price}=old?{duration:old.duration,price:old.price}:rules.bookingQuote(state,config.client,config.service,row.date,0));
-       const t=minutes(row.time);if(t<minutes(cfg.start)||t+duration>minutes(cfg.end))issues.push("Fora do horário de atendimento.");
+       const t=minutes(row.time),hours=rules.workHours(cfg,row.date,true);if(!hours||t<minutes(hours.start)||t+duration>minutes(hours.end))issues.push("Fora do horário de atendimento.");
+       if(rules.blocked(state,row.date,t,t+duration))issues.push("Conflito com compromisso pessoal.");
        if(valid(row.date)&&outside.some(a=>a.date===row.date&&minutes(a.time)<t+duration&&minutes(a.time)+a.duration>t))issues.push("Conflito com outro atendimento na agenda.");
      }catch(err){issues.push(err.message)}
      return {...row,duration,price,issues,warnings};
@@ -51,7 +52,7 @@
    const list=sorted(reviewed);
    let prior=c?.last||"";
    for(const row of list){if(valid(row.date)){
-     if(!open.includes(names[weekday(row.date)]))row.warnings.push("Dia fora da abertura online (reserva manual).");
+     if(!cfg.weeklyHours&&!open.includes(names[weekday(row.date)]))row.warnings.push("Dia fora da abertura online (reserva manual).");
      if(service?.max&&prior&&valid(prior)&&row.date>addDays(prior,service.max))row.warnings.push("Revise o prazo máximo de manutenção deste procedimento.");
      prior=row.date;
    }}
