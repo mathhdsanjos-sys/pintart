@@ -1,7 +1,7 @@
 "use strict";
 (() => {
  const cfg=window.PINTART_CONFIG||{};
- let session=null, factors=[], refresh=null, invitation=false;
+ let session=null, factors=[], refresh=null, invitation=false, phoneToken=null;
  const ready=()=>!!session&&!factors.length;
  async function http(path,body,auth=false,method){
    const headers={apikey:cfg.publishableKey,"Content-Type":"application/json"};
@@ -36,13 +36,30 @@
    }
  }
  async function logout(){
+   const old=phoneToken;phoneToken=null;
+   try{if(old)await http("/rest/v1/rpc/pintart_phone_portal",{token:old,action:"logout",args:{}})}catch{}
    try{if(session)await http("/auth/v1/logout?scope=local",{},true)}catch{}
    session=null;factors=[];refresh=null;invitation=false;
  }
  async function rpc(action,args={}){
+   if(phoneToken){
+     try{
+       const result=await http("/rest/v1/rpc/pintart_phone_portal",{token:phoneToken,action,args});
+       if(result?.session_expired){phoneToken=null;throw Error("Sessão encerrada. Entre novamente.");}
+       return result;
+     }catch(err){if(err.message.includes("não está autorizada"))phoneToken=null;throw err;}
+   }
    if(!ready()||invitation)throw Error("Conclua o login antes de continuar.");
    await ensure();
    return http("/rest/v1/rpc/pintart_portal",{action,args},true);
+ }
+ async function loginPhone(phone,birth){
+   await logout();
+   const generic="Não foi possível entrar. Confira o telefone e a data de nascimento cadastrados ou consulte o estúdio.";
+   const result=await http("/rest/v1/rpc/pintart_phone_login",{phone,birth});
+   if(!result?.ok||typeof result.token!=="string"||! /^[a-f0-9]{64}$/.test(result.token))throw Error(generic);
+   phoneToken=result.token;
+   try{return await rpc("catalog")}catch(err){await logout();throw err}
  }
  async function login(email,password){
    await logout();
@@ -89,5 +106,5 @@
    const redirect=location.origin+location.pathname;
    await http("/auth/v1/recover?redirect_to="+encodeURIComponent(redirect),{email});
  }
- window.PintartPortal=Object.freeze({login,verify,logout,rpc,beginInvitation,finishInvitation,recover,hasSession:()=>ready()&&!invitation});
+ window.PintartPortal=Object.freeze({loginPhone,login,verify,logout,rpc,beginInvitation,finishInvitation,recover,hasSession:()=>!!phoneToken||ready()&&!invitation});
 })();
