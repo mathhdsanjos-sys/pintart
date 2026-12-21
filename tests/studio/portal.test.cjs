@@ -122,3 +122,13 @@ test("link de recibo exige sessão telefônica e envia somente chave de comparti
  const receipt=await api.sharedReceipt(key);assert.equal(receipt.client_name,"Fixture");
  assert.equal(calls.at(-1).data.key,key);assert.equal(calls.at(-1).data.phone_session,"a".repeat(64));assert.equal(calls.at(-1).data.client_id,undefined);
 });
+test("abrir link de recibo renderiza login e remove a chave da barra de endereços",()=>{
+ const clientSource=fs.readFileSync(path.join(__dirname,"../../client/public/studio/cliente.js"),"utf8");
+ let cleared=null;
+ const form={elements:{phone:{addEventListener(){}},birth:{}},onsubmit:null};
+ const button={onclick:null},root={innerHTML:"",querySelector:q=>q==="form"?form:button};
+ const ctx={document:{getElementById:()=>root},window:{PintartPortal:{},history:{replaceState:(a,b,c)=>{cleared=c}}},location:{hash:"#recibo="+"0".repeat(64),pathname:"/studio/cliente.html",search:""},URLSearchParams,Date,JSON,Error,Promise};
+ vm.runInNewContext(clientSource,ctx);
+ assert.match(root.innerHTML,/Entre para acessar seu recibo de pagamento/);
+ assert.equal(cleared,"/studio/cliente.html");
+});
