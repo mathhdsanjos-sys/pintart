@@ -287,6 +287,17 @@
    portalBusy=true;
    try{await validateSession();return await http("/rest/v1/rpc/pintart_phone_admin",{method:"POST",body:JSON.stringify({action,cid})},true)}finally{portalBusy=false}
  }
+ async function customerWorkspace(action,args={}){
+   if(!authorized()||blocked||pending||portalBusy||aal()!=="aal2")throw Error("Aguarde a sincronização e confirme o segundo fator.");
+   if(!["admin_balances","admin_balance","admin_balance_add","admin_pending","admin_profile","admin_details_save","admin_approve_profile","admin_reject_profile","admin_inspirations","admin_image","admin_publish"].includes(action))throw Error("Ação inválida.");
+   portalBusy=true;
+   try{
+     await validateSession();
+     const result=await http("/rest/v1/rpc/pintart_customer_workspace",{method:"POST",body:JSON.stringify({token:"",action,args})},true);
+     if(action==="admin_approve_profile"){if(!Number.isInteger(result?.version)||!result.payload)throw Error("Resposta inválida. Recarregue o painel.");version=result.version;revisionJSON=JSON.stringify(result.payload);}
+     return result;
+   }finally{portalBusy=false}
+ }
  async function receipts(action,args={}){
    if(!authorized()||blocked||pending||portalBusy)throw Error("Aguarde a sincronização ou recarregue o painel.");
    if(aal()!=="aal2")throw Error("Segundo fator obrigatório para recibos.");
@@ -311,7 +322,7 @@
    try{
      await validateSession();
      const result=await http("/rest/v1/rpc/pintart_operational_backup",{method:"POST",body:"{}"},true);
-     if(result?.source!=="cloud"||result.scope!=="operational"||![1,2,3].includes(result.schemaVersion)||!Number.isSafeInteger(result.version)||!result.payload||!result.records||!result.counts)throw Error("Resposta de backup inválida.");
+     if(result?.source!=="cloud"||result.scope!=="operational"||![1,2,3,4].includes(result.schemaVersion)||!Number.isSafeInteger(result.version)||!result.payload||!result.records||!result.counts)throw Error("Resposta de backup inválida.");
      return result;
    }finally{portalBusy=false}
  }
@@ -428,6 +439,6 @@
    });
    rememberedId=null;session=null;version=null;revisionJSON=null;blocked=false;pending=0;loginFactors=null;emit("offline");
  }
- window.StudioCloud=Object.freeze({configured,registrationOpen,login,verifyLogin,register,logout,load,save,resume:()=>resume(),canRemember,hasRemembered:()=>!!readRemembered(),isExpired,rememberedUntil,lockPanel,dropLocalSession:clearSession,isRememberedLocked:()=>readRemembered()?.locked===true,snapshot,fullSnapshot,recurringApprove,phoneAdmin,receipts,receiptShare,launch,financeMonth,automationTask,emailStatus,uploadPublicPhoto,portalWaitlist,portalAdminList,portalAdminDecision,listFactors,enrollTotp,confirmEnrollment,removeFactor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn)},hasSession:authorized,awaitingMfa:()=>!!session&&!!loginFactors,hasPending:()=>pending>0||portalBusy,isBlocked:()=>blocked});
+ window.StudioCloud=Object.freeze({configured,registrationOpen,login,verifyLogin,register,logout,load,save,resume:()=>resume(),canRemember,hasRemembered:()=>!!readRemembered(),isExpired,rememberedUntil,lockPanel,dropLocalSession:clearSession,isRememberedLocked:()=>readRemembered()?.locked===true,snapshot,fullSnapshot,recurringApprove,phoneAdmin,customerWorkspace,receipts,receiptShare,launch,financeMonth,automationTask,emailStatus,uploadPublicPhoto,portalWaitlist,portalAdminList,portalAdminDecision,listFactors,enrollTotp,confirmEnrollment,removeFactor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn)},hasSession:authorized,awaitingMfa:()=>!!session&&!!loginFactors,hasPending:()=>pending>0||portalBusy,isBlocked:()=>blocked});
 })();
 

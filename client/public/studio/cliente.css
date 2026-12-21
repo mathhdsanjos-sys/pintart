@@ -59,3 +59,20 @@
 .auth-register .btn{width:100%;margin-top:8px}
 .customer-consent{display:flex;align-items:flex-start;gap:10px;font-size:13px;line-height:1.5;color:var(--muted)}
 .customer-consent input{width:17px;height:17px;flex:none;accent-color:var(--navy);margin:2px 0}
+
+/* Customer workspace */
+#customer-app .overview-head{justify-content:space-between;align-items:center;margin-bottom:14px}
+#customer-app .overview-head h2{margin:0}
+.customer-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.customer-kpi{padding:18px 16px;border:1px solid var(--line);border-radius:12px;background:#f8f5f1;min-width:0}
+.customer-kpi p{font-size:13px;margin:0 0 9px;color:var(--muted)}
+.customer-kpi strong{font:600 clamp(20px,3vw,28px)/1.25 var(--font-display);overflow-wrap:anywhere;color:var(--navy)}
+.customer-kpi.debt strong{color:#9b4242}.customer-kpi.credit strong{color:#28634e}
+#customer-app .section-title{margin-top:26px;margin-bottom:12px}
+.profile-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px}
+.profile-grid .field{min-width:0}
+.reference-photo{height:165px;border-radius:8px;background:#f6f2ee;display:grid;place-items:center;color:var(--muted);font-size:12px;margin-bottom:10px}
+.reference-form{margin-top:22px;border-top:1px solid var(--line);padding-top:18px}
+.reference-form .field input,.reference-form .field textarea{width:100%}
+.reference-form button{margin-top:14px}
+@media(max-width:520px){.customer-kpis{grid-template-columns:1fr}.profile-grid{grid-template-columns:1fr}}

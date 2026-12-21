@@ -99,3 +99,10 @@ test("backup operacional v3 inclui vínculos telefônicos e histórico de recorr
  data.records.phone_identities[0].enabled=false;
  assert.equal(backup.compare(record,data).groups.find(x=>x.name==="Acessos por telefone").changed,true);
 });
+
+test("backup operacional v4 inclui perfil, saldo, fotos e favoritos privados",async()=>{
+ const data=complete();data.schemaVersion=4;
+ Object.assign(data.records,{receipts:[],phone_identities:[],recurring_moves:[],customer_details:[{client_id:"c",cpf:"masked fixture"}],customer_balance_events:[{id:"b",client_id:"c",amount:12}],customer_inspiration_uploads:[{id:"u",client_id:"c",photo_base64:"/9j/2Q=="}],customer_inspiration_favorites:[{id:'["c","studio","g"]',client_id:"c",source_id:"g"}]});
+ Object.assign(data.counts,{receipts:0,phone_identities:0,recurring_moves:0,customer_details:1,customer_balance_events:1,customer_inspiration_uploads:1,customer_inspiration_favorites:1});
+ assert.equal(backup.inspect({...data,createdAt:data.capturedAt}).groups.length,16);
+});

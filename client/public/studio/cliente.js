@@ -15,15 +15,15 @@
  const msg=s=>{if(catalog&&!api.hasSession()){loginPage(s);return}const m=document.getElementById("customer-message");if(m)m.textContent=s};
  function lock(form,fn){
    if(busy)return;
-   busy=true;form.querySelectorAll("button, input, select").forEach(x=>x.disabled=true);
+   busy=true;form.querySelectorAll("button, input, select, textarea").forEach(x=>x.disabled=true);
    Promise.resolve().then(fn).catch(err=>msg(err.message)).finally(()=>{
-     busy=false;form.querySelectorAll("button, input, select").forEach(x=>x.disabled=false);
+     busy=false;form.querySelectorAll("button, input, select, textarea").forEach(x=>x.disabled=false);
    });
  }
  function phoneField(){return '<div class="field"><label for="phone">WhatsApp com código do país e DDD</label><input type="tel" id="phone" name="phone" autocomplete="tel" inputmode="tel" value="+55" placeholder="+55 (47) 99999-9999" maxlength="30" required><small class="muted">Brasil: +55 · informe o DDD da sua região e o número.</small></div>'}
  function phoneInput(form){form.elements.phone?.addEventListener("blur",()=>{try{form.elements.phone.value=window.PintartPhone.normalize(form.elements.phone.value,true)}catch{}})}
  function loginPage(message=""){
-   catalog=null;quote=null;factors=[];
+   imageObserver?.disconnect();catalog=null;quote=null;factors=[];
    root.innerHTML='<div class="auth-wrap"><section class="auth-card"><img class="official-login-logo" src="./logo-pintart.webp" alt="Pintart Esmalteria"><h1>Área da cliente</h1><p class="muted">'+(receiptKey?'<strong>Entre para acessar seu recibo de pagamento.</strong>':'Entre com o telefone e a data de nascimento cadastrados no estúdio.')+'</p><form id="customer-login">'+phoneField()+'<div class="field"><label for="birth">Data de nascimento</label><input type="date" id="birth" name="birth" autocomplete="bday" min="1900-01-01" required></div><div id="customer-message" role="status" class="auth-message">'+e(message)+'</div><button class="btn primary" type="submit">Entrar</button></form><div class="auth-register"><p class="small muted">Ainda não tem cadastro? Crie seu perfil sem precisar agendar.</p><button class="btn" id="create-profile" type="button">Criar meu perfil</button></div></section></div>';
    const form=root.querySelector("form");phoneInput(form);root.querySelector("#create-profile").onclick=()=>registrationPage();
    form.elements.birth.max=new Date().toLocaleDateString("sv-SE",{timeZone:"America/Sao_Paulo"});
@@ -61,7 +61,7 @@
  function waitRecord(r){
    const active=["Aguardando","Ofertada"].includes(r.status);
    const offered=r.status==="Ofertada";
-   return '<article class="customer-record"><div><strong>'+e(r.service)+'</strong><p class="muted">'+e(date(r.date))+' · '+e(waitPeriod(r.period))+'</p><span class="status">'+e(r.status)+'</span>'+(offered?'<p><strong>Vaga às '+e(r.offer_time)+' · '+e(money(r.offer_price))+'</strong></p><p class="small muted">Responda até '+e(new Date(r.expires_at).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo"}))+' (Brasília). O estúdio ainda precisa aprovar.</p>':'')+'</div><div class="actions">'+(offered?'<button class="btn primary smallbtn" data-wait-accept="'+e(r.id)+'">Aceitar oferta</button>':'')+(active?'<button class="btn smallbtn" data-wait-withdraw="'+e(r.id)+'">Retirar inscrição</button>':'')+'</div></article>';
+   return '<article class="customer-record"><div><strong>'+e(r.service)+'</strong><p class="muted">'+e(date(r.date))+' · '+e(r.desired_time?'Horário específico: '+r.desired_time:waitPeriod(r.period))+'</p><span class="status">'+e(r.status)+'</span>'+(offered?'<p><strong>Vaga às '+e(r.offer_time)+' · '+e(money(r.offer_price))+'</strong></p><p class="small muted">Responda até '+e(new Date(r.expires_at).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo"}))+' (Brasília). O estúdio ainda precisa aprovar.</p>':'')+'</div><div class="actions">'+(offered?'<button class="btn primary smallbtn" data-wait-accept="'+e(r.id)+'">Aceitar oferta</button>':'')+(active?'<button class="btn smallbtn" data-wait-withdraw="'+e(r.id)+'">Retirar inscrição</button>':'')+'</div></article>';
  }
  function cashbackRecord(r){
    return '<article class="customer-record"><div><strong>'+e(r.service)+'</strong><p class="muted">'+e(date(r.date))+' · '+e(money(r.amount))+'</p><span class="status">'+e(r.status)+'</span></div>'+(r.status==="Solicitado"?'<button class="btn smallbtn" data-cashback-withdraw="'+e(r.id)+'">Retirar pedido</button>':'')+'</article>';
@@ -120,7 +120,7 @@
  const safeHttps=value=>{try{const u=new URL(String(value||""));return u.protocol==="https:"&&!u.username&&!u.password?u.href:""}catch{return ""}};
  const publicImage=(value,alt,cls="")=>safeHttps(value)?'<img class="'+e(cls)+'" src="'+e(safeHttps(value))+'" alt="'+e(alt)+'" loading="lazy" referrerpolicy="no-referrer">':"";
  function studioContent(c){
-   const groups={gallery:"Inspirações",products:"Produtos recomendados",courses:"Cursos e workshops"};
+   const groups={products:"Produtos recomendados",courses:"Cursos e workshops"};
    const links=(Array.isArray(c.media)?c.media:[]).filter(x=>x&&groups[x.type]);
    return '<section class="card panel" id="customer-about" hidden><h2>Sobre o estúdio</h2>'+
    (c.about?'<p class="editorial-copy">'+e(c.about)+'</p>':'')+
@@ -131,11 +131,89 @@
  }
  function portalEditorial(c){
    return (Array.isArray(c.notices)?c.notices:[]).map(n=>'<div class="portal-notice" role="status"><strong>'+e(n.name)+'</strong><p class="editorial-copy">'+e(n.text)+'</p></div>').join('')+
-   '<nav class="customer-tabs" aria-label="Área da cliente"><button class="btn primary" type="button" data-customer-tab="booking" aria-current="page">Agendamentos</button><button class="btn" type="button" data-customer-tab="rules">Regras do estúdio</button><button class="btn" type="button" data-customer-tab="about">Sobre e inspirações</button></nav>';
+   '<nav class="customer-tabs" aria-label="Área da cliente">'+[["overview","Visão geral"],["booking","Agenda"],["inspirations","Inspirações"],["profile","Meu perfil"],["rules","Regras do estúdio"],["about","Sobre o estúdio"]].map(([key,label])=>'<button class="btn'+(key==='overview'?' primary':'')+'" type="button" data-customer-tab="'+key+'"'+(key==='overview'?' aria-current="page"':'')+'>'+label+'</button>').join('')+'</nav>';
  }
+ const workspaceSections={overview:"#customer-overview",booking:".customer-grid",inspirations:"#customer-inspirations",profile:"#customer-profile",rules:"#customer-rules",about:"#customer-about"};
  function bindEditorialTabs(){
-   const booking=root.querySelector(".customer-grid"),rules=root.querySelector("#customer-rules"),about=root.querySelector("#customer-about"),tabs=root.querySelectorAll("[data-customer-tab]");
-   tabs.forEach(btn=>btn.onclick=()=>{const tab=btn.dataset.customerTab;booking.hidden=tab!=="booking";rules.hidden=tab!=="rules";about.hidden=tab!=="about";tabs.forEach(b=>{const active=b===btn;b.classList.toggle("primary",active);if(active)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")})});
+   const tabs=root.querySelectorAll("[data-customer-tab]");
+   tabs.forEach(btn=>btn.onclick=()=>{if(busy)return;const tab=btn.dataset.customerTab;
+     Object.entries(workspaceSections).forEach(([k,sel])=>{const section=root.querySelector(sel);if(section)section.hidden=k!==tab});
+     tabs.forEach(b=>{const active=b===btn;b.classList.toggle("primary",active);if(active)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")});
+     msg("");
+     const fn={overview:loadOverview,profile:loadProfile,inspirations:loadInspirations,booking:refreshCustomerHistory}[tab];
+     if(fn)fn().catch(err=>msg(err.message));
+   });
+ }
+ function overviewMarkup(data){
+   return '<div class="actions overview-head"><h2>Visão geral</h2><button class="btn smallbtn" data-overview-refresh>Atualizar</button></div><div class="customer-kpis">'+
+    [["Valores em atraso",data.overdue,"debt"],["Crédito disponível",data.credit,"credit"],["Cashback",data.cashback,""]].map(([label,value,cls])=>'<div class="customer-kpi '+cls+'"><p>'+e(label)+'</p><strong>'+e(money(value||0))+'</strong></div>').join("")+'</div>'+
+    '<p class="small muted">Crédito e cashback são controles separados. Valores em atraso incluem saldos devedores e recebimentos vencidos; confirme com o estúdio antes de pagar.</p><h2 class="section-title">Próximos atendimentos</h2><div class="customer-list">'+((data.appointments||[]).length?data.appointments.map(a=>'<article class="customer-record"><div><strong>'+e(a.service)+'</strong><p>'+e(date(a.date))+' · '+e(a.time)+'</p><p class="muted">'+e(money(a.price))+'</p></div><span class="status '+(a.status==='Confirmado'?'green':'amber')+'">'+e(a.status)+'</span></article>').join(""):'<p class="muted">Nenhum atendimento futuro confirmado ou reservado.</p>')+'</div>';
+ }
+ async function loadOverview(){
+   const target=root.querySelector("#customer-overview");if(!target)return;
+   const data=await api.workspace("overview");if(!target.isConnected)return;
+   target.innerHTML=overviewMarkup(data);
+   target.querySelector("[data-overview-refresh]").onclick=()=>loadOverview().catch(err=>msg(err.message));
+ }
+ function profileMarkup(data){
+   const p=data.pending||data;
+   const field=(name,label,val,type="text",attr="")=>'<div class="field"><label for="profile-'+name+'">'+label+'</label><input id="profile-'+name+'" name="'+name+'" type="'+type+'" value="'+e(val||"")+'" '+attr+'></div>';
+   return '<h2>Meu perfil</h2>'+(data.pending?'<div class="callout info">Alterações de cadastro aguardando aprovação da Raquel. Continue usando os dados atuais para entrar.</div>':'')+
+   '<form id="personal-profile"><div class="profile-grid">'+field("name","Nome completo",p.name,"text",'required maxlength="120" autocomplete="name"')+
+   field("cpf","CPF"+(data.cpf?' (cadastrado: '+e(data.cpf)+')':''),"","text",'inputmode="numeric" maxlength="14" placeholder="000.000.000-00"')+
+   field("birth","Data de nascimento",p.birth,"date",'required min="1900-01-01" max="'+e(catalog.today)+'" autocomplete="bday"')+
+   field("email","E-mail",p.email,"email",'maxlength="254" autocomplete="email"')+
+   field("phone","Telefone / WhatsApp (+55 e DDD)",p.phone,"tel",'required maxlength="30" autocomplete="tel"')+'</div>'+
+   '<p class="small muted">O CPF fica mascarado no portal. Deixe em branco para manter o CPF cadastrado. Alterações no nome, telefone, nascimento e e-mail precisam de confirmação pelo estúdio.</p>'+
+   '<h3 class="section-title">Contato de emergência</h3><div class="profile-grid">'+field("emergency_name","Nome do contato",data.emergency_name,"text",'maxlength="120"')+field("emergency_phone","Telefone do contato (+55 e DDD)",data.emergency_phone,"tel",'maxlength="30" placeholder="+55 (47) 99999-9999"')+'</div><p class="small muted">Informe apenas alguém que concorda em ser seu contato de emergência.</p><button type="submit" class="btn primary">Salvar meu perfil</button></form>';
+ }
+ async function loadProfile(){
+   const target=root.querySelector("#customer-profile");if(!target)return;
+   const data=await api.workspace("profile");if(!target.isConnected)return;
+   target.innerHTML=profileMarkup(data);const f=target.querySelector("form");phoneInput(f);
+   f.elements.emergency_phone.addEventListener("blur",()=>{try{if(f.elements.emergency_phone.value)f.elements.emergency_phone.value=window.PintartPhone.normalize(f.elements.emergency_phone.value,true)}catch{}});
+   f.onsubmit=ev=>{ev.preventDefault();const payload=Object.fromEntries(new FormData(f));lock(f,async()=>{payload.phone=window.PintartPhone.normalize(payload.phone,true);if(payload.emergency_phone)payload.emergency_phone=window.PintartPhone.normalize(payload.emergency_phone,true);const result=await api.workspace("profile_save",payload);await loadProfile();msg(result.pending?"Perfil salvo. As alterações de identificação aguardam aprovação.":"Perfil atualizado.")})};
+ }
+ const favoriteKey=x=>x.kind+":"+x.id;
+ function inspirationMarkup(data){
+   const all=[...(data.studio||[]),...(data.shared||[])],saved=new Set((data.favorites||[]).map(favoriteKey));
+   const photo=x=>x.kind==='studio'?publicImage(x.image,x.title,"editorial-image"):'<div class="reference-photo" data-private-image="'+e(x.id)+'" role="img" aria-label="'+e(x.title)+'">Carregando foto…</div>';
+   const card=(x,mine=false)=>'<article class="editorial-item">'+photo(x)+(x.category?'<small class="muted">'+e(x.category)+'</small>':'')+'<h3>'+e(x.title)+'</h3><p class="editorial-copy">'+e(x.caption)+'</p>'+
+   (x.kind==='upload'?'<p class="small muted">'+(x.published?'Publicada pelo estúdio':x.allow_publish?'Privada · autorização para publicação concedida':'Privada · somente você e Raquel')+'</p><button type="button" class="btn smallbtn" data-delete-upload="'+e(x.id)+'">Excluir foto</button>':
+   '<button type="button" class="btn smallbtn '+(saved.has(favoriteKey(x))?'':'primary')+'" data-favorite-id="'+e(x.id)+'" data-kind="'+e(x.kind)+'" data-save="'+(!saved.has(favoriteKey(x)))+'">'+(saved.has(favoriteKey(x))?'Remover dos salvos':'Salvar no meu perfil')+'</button>')+'</article>';
+   const available=all.filter(x=>saved.has(favoriteKey(x)));
+   return '<div class="actions overview-head"><h2>Inspirações</h2><button type="button" class="btn smallbtn" data-inspiration-refresh>Atualizar</button></div><div class="editorial-grid">'+(all.length?all.map(x=>card(x)).join(""):'<p class="muted">Nenhuma inspiração publicada.</p>')+'</div>'+
+   '<h2 class="section-title">Minhas referências salvas</h2><div class="editorial-grid">'+(available.length?available.map(x=>card(x,true)).join(""):'<p class="muted">Salve as inspirações de que gostar para consultar aqui.</p>')+'</div>'+
+   '<h2 class="section-title">Minhas fotos</h2><p class="small muted">As fotos que você anexar ficam privadas para você e Raquel; elas só aparecem no álbum geral se você autorizar e Raquel publicar.</p><div class="editorial-grid">'+((data.uploads||[]).length?data.uploads.map(x=>card(x,true)).join(""):'<p class="muted">Nenhuma foto anexada.</p>')+'</div>'+
+   '<form id="inspiration-upload" class="reference-form"><h3>Anexar referência</h3><div class="field"><label>Título<input name="title" maxlength="120" required placeholder="Ex.: francesinha delicada"></label></div><div class="field"><label>Observação (opcional)<textarea name="caption" maxlength="500" rows="3"></textarea></label></div><div class="field"><label>Foto (JPG, PNG ou WebP, até 15 MB antes da compactação)<input name="photo" type="file" accept="image/jpeg,image/png,image/webp" required></label></div><label class="customer-consent"><input type="checkbox" name="allow_publish"><span>Autorizo Raquel a publicar esta foto como inspiração para outras clientes, se desejar.</span></label><p class="small muted">Não envie documentos, imagens íntimas ou fotos de outras pessoas sem permissão. Até 12 fotos por perfil. A foto será compactada.</p><button type="submit" class="btn primary">Salvar referência privada</button></form>';
+ }
+ async function compactReference(file){
+   if(!file||!["image/jpeg","image/png","image/webp"].includes(file.type)||file.size>15*1024*1024)throw Error("Selecione uma imagem JPG, PNG ou WebP de até 15 MB.");
+   const bmp=await createImageBitmap(file);
+   try{
+     const canvas=document.createElement("canvas"),ctx=canvas.getContext("2d");
+     for(const side of [1100,900,700,500]){
+       const ratio=Math.min(1,side/Math.max(bmp.width,bmp.height));canvas.width=Math.max(1,Math.round(bmp.width*ratio));canvas.height=Math.max(1,Math.round(bmp.height*ratio));
+       ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(bmp,0,0,canvas.width,canvas.height);
+       for(const quality of [.82,.7,.58,.45]){const str=canvas.toDataURL("image/jpeg",quality).split(",")[1];if(str&&str.length<=200000)return str;}
+     }
+     throw Error("Não foi possível compactar a foto.");
+   }finally{bmp.close()}
+ }
+ let imageObserver=null;
+ async function loadInspirations(){
+   const target=root.querySelector("#customer-inspirations");if(!target)return;
+   const data=await api.workspace("inspirations");if(!target.isConnected)return;imageObserver?.disconnect();
+   target.innerHTML=inspirationMarkup(data);
+   const pictures=new Map();
+   const loadPhoto=async node=>{try{let key=node.dataset.privateImage;if(!pictures.has(key))pictures.set(key,api.workspace("image",{id:key}));const img=await pictures.get(key);if(node.isConnected&&/^[A-Za-z0-9+/=]+$/.test(img.photo)){const image=document.createElement("img");image.className="editorial-image";image.alt=node.getAttribute("aria-label")||"Referência";image.src="data:image/jpeg;base64,"+img.photo;node.replaceWith(image)}}catch{if(node.isConnected)node.textContent="Foto indisponível."}};
+   if("IntersectionObserver" in window){imageObserver=new IntersectionObserver(entries=>{entries.forEach(x=>{if(x.isIntersecting){imageObserver.unobserve(x.target);loadPhoto(x.target)}})},{rootMargin:"100px"});target.querySelectorAll("[data-private-image]").forEach(n=>imageObserver.observe(n))}
+   else target.querySelectorAll("[data-private-image]").forEach(loadPhoto);
+   const action=(b,fn)=>async()=>{if(busy)return;busy=true;b.disabled=true;try{await fn()}catch(err){msg(err.message)}finally{busy=false;b.disabled=false}};
+   const refresh=target.querySelector("[data-inspiration-refresh]");refresh.onclick=action(refresh,loadInspirations);
+   target.querySelectorAll("[data-favorite-id]").forEach(b=>b.onclick=action(b,async()=>{await api.workspace("favorite",{id:b.dataset.favoriteId,kind:b.dataset.kind,save:b.dataset.save==="true"});await loadInspirations();msg(b.dataset.save==="true"?"Inspiração salva no seu perfil.":"Inspiração removida dos salvos.")}));
+   target.querySelectorAll("[data-delete-upload]").forEach(b=>b.onclick=action(b,async()=>{if(!confirm("Excluir esta foto do seu perfil e do álbum, se estiver publicada?"))return;await api.workspace("delete_upload",{id:b.dataset.deleteUpload});await loadInspirations();msg("Foto excluída.")}));
+   const f=target.querySelector("#inspiration-upload");f.onsubmit=ev=>{ev.preventDefault();const v=new FormData(f);lock(f,async()=>{const photo=await compactReference(v.get("photo"));await api.workspace("upload",{title:v.get("title"),caption:v.get("caption"),allow_publish:v.get("allow_publish")==="on",photo});await loadInspirations();msg("Foto armazenada no seu perfil.")})};
  }
  async function sharedReceiptPage(){
    const key=receiptKey;
@@ -157,14 +235,16 @@
  async function showPage(){
    if(receiptKey)return sharedReceiptPage();
    quote=null;const content=catalog.content||{};
-   root.innerHTML='<div class="portal"><header class="portalheader"><div class="portal-brand">'+(publicImage(content.logo,content.studio||'Pintart','portal-logo')||'<img class="portal-logo official-portal-logo" src="./logo-pintart.webp" alt="Pintart Esmalteria">')+'<span class="portal-brand-name">'+e(content.studio||'Pintart')+'</span></div><button class="btn" id="customer-logout">Sair</button></header><section class="customer-hero">'+publicImage(content.cover,'Capa do estúdio','portal-cover')+'<div><p class="portal-greeting">Olá, '+e(catalog.name)+'!</p><h1>'+e(content.title||'Seu tempo, seu cuidado.')+'</h1><p>'+e(content.subtitle||'Escolha seu cuidado e acompanhe suas visitas ao estúdio.')+'</p></div></section>'+portalEditorial(content)+'<div id="customer-message" role="status"></div><div class="customer-grid"><section class="card panel"><h2>Solicitar um horário</h2>'+(catalog.priority_enabled?'<p class="muted small">'+(catalog.recurring?'Você tem acesso preferencial aos novos horários.':'As vagas são abertas quando a meta de recorrentes é atingida ou até '+e(catalog.release_days)+' dias antes da data.'+(catalog.wait_open?' Você pode entrar na lista de espera.':''))+'</p>':'')+''+(catalog.open&&catalog.services.length?'<form id="customer-booking"><div class="field"><label for="service">Procedimento</label><select id="service" name="service" required><option value="">Selecione</option>'+catalog.services.map(s=>'<option value="'+e(s.id)+'">'+e(s.name)+' · a partir de '+e(money(s.price))+'</option>').join("")+'</select></div><div class="field"><label for="date">Data desejada</label><input type="date" name="date" id="date" min="'+e(catalog.today)+'" required></div><button class="btn" type="submit">Consultar horários</button>'+(catalog.wait_open?'<div class="field" style="margin-top:18px"><label for="wait-period">Período da lista de espera</label><select id="wait-period" name="period"><option value="any">Qualquer horário</option><option value="morning">Manhã</option><option value="afternoon">Tarde</option></select></div><button class="btn smallbtn" type="button" id="wait-join">Entrar na lista de espera</button><p class="small muted">As ofertas aparecem nos seus registros. Acompanhe pelo botão Atualizar.</p>':'')+'</form><div id="customer-slots"></div><p class="small muted" style="margin-top:14px">O pedido não reserva horário. Após a aprovação, acompanhe o atendimento; se houver sinal exigido, a confirmação depende da conferência do crédito.</p>':'<div class="callout">'+(catalog.open?'O catálogo ainda não possui serviços ativos.':'A agenda online está fechada no momento.')+'</div>')+'</section><section class="card panel" id="customer-history"><p class="muted">Carregando seus registros…</p></section></div><section class="card panel" id="customer-rules" hidden><h2>Regras do estúdio</h2>'+(content.rules?'<p class="editorial-copy">'+e(content.rules)+'</p>':'<p class="muted">Nenhuma regra publicada no momento. Consulte o estúdio.</p>')+'</section>'+studioContent(content)+'</div>';
+   root.innerHTML='<div class="portal"><header class="portalheader"><div class="portal-brand">'+(publicImage(content.logo,content.studio||'Pintart','portal-logo')||'<img class="portal-logo official-portal-logo" src="./logo-pintart.webp" alt="Pintart Esmalteria">')+'<span class="portal-brand-name">'+e(content.studio||'Pintart')+'</span></div><button class="btn" id="customer-logout">Sair</button></header><section class="customer-hero">'+publicImage(content.cover,'Capa do estúdio','portal-cover')+'<div><p class="portal-greeting">Olá, '+e(catalog.name)+'!</p><h1>'+e(content.title||'Seu tempo, seu cuidado.')+'</h1><p>'+e(content.subtitle||'Escolha seu cuidado e acompanhe suas visitas ao estúdio.')+'</p></div></section>'+portalEditorial(content)+'<div id="customer-message" role="status"></div><section class="card panel" id="customer-overview"><p>Carregando visão geral…</p></section><section class="card panel" id="customer-profile" hidden></section><section class="card panel" id="customer-inspirations" hidden></section><div class="customer-grid" hidden><section class="card panel"><h2>Solicitar um horário</h2>'+(catalog.priority_enabled?'<p class="muted small">'+(catalog.recurring?'Você tem acesso preferencial aos novos horários.':'As vagas são abertas quando a meta de recorrentes é atingida ou até '+e(catalog.release_days)+' dias antes da data.'+(catalog.wait_open?' Você pode entrar na lista de espera.':''))+'</p>':'')+''+(catalog.open&&catalog.services.length?'<form id="customer-booking"><div class="field"><label for="service">Procedimento</label><select id="service" name="service" required><option value="">Selecione</option>'+catalog.services.map(s=>'<option value="'+e(s.id)+'">'+e(s.name)+' · a partir de '+e(money(s.price))+'</option>').join("")+'</select></div><div class="field"><label for="date">Data desejada</label><input type="date" name="date" id="date" min="'+e(catalog.today)+'" required></div><button class="btn" type="submit">Consultar horários</button>'+(catalog.wait_open?'<div class="field" style="margin-top:18px"><label for="wait-period">Período da lista de espera</label><select id="wait-period" name="period"><option value="any">Qualquer horário</option><option value="morning">Manhã</option><option value="afternoon">Tarde</option><option value="exact">Horário específico</option></select></div><div class="field" id="wait-exact" hidden><label for="wait-time">Horário desejado (intervalos de 30 minutos)</label><input type="time" name="desired_time" id="wait-time" step="60"></div><button class="btn smallbtn" type="button" id="wait-join">Entrar na lista de espera</button><p class="small muted">Se uma vaga compatível surgir, você poderá aceitar a oferta nos seus registros. A profissional ainda precisa confirmar.</p>':'')+'</form><div id="customer-slots"></div><p class="small muted" style="margin-top:14px">O pedido não reserva horário. Após a aprovação, acompanhe o atendimento; se houver sinal exigido, a confirmação depende da conferência do crédito.</p>':'<div class="callout">'+(catalog.open?'O catálogo ainda não possui serviços ativos.':'A agenda online está fechada no momento.')+'</div>')+'</section><section class="card panel" id="customer-history"><p class="muted">Carregando seus registros…</p></section></div><section class="card panel" id="customer-rules" hidden><h2>Regras do estúdio</h2>'+(content.rules?'<p class="editorial-copy">'+e(content.rules)+'</p>':'<p class="muted">Nenhuma regra publicada no momento. Consulte o estúdio.</p>')+'</section>'+studioContent(content)+'</div>';
    bindEditorialTabs();
    const logout=root.querySelector("#customer-logout");
    logout.onclick=async()=>{if(busy)return;busy=true;try{await api.logout();loginPage()}finally{busy=false}};
    const f=root.querySelector("#customer-booking");
    if(f){
      const join=root.querySelector("#wait-join");
-     if(join)join.onclick=()=>{if(!f.reportValidity())return;const data=new FormData(f);lock(f,async()=>{const res=await api.rpc("wait_join",{service_id:data.get("service"),date:data.get("date"),period:data.get("period")});await refreshCustomerHistory();msg(res.status==="Ofertada"?"Há uma oferta disponível na sua lista de espera.":"Inscrição registrada. Acompanhe as ofertas nos seus registros.")})};
+     const period=f.elements.period, exact=root.querySelector("#wait-exact");
+     if(period)period.onchange=()=>{exact.hidden=period.value!=="exact";if(exact.hidden)f.elements.desired_time.value=""};
+     if(join)join.onclick=()=>{if(!f.reportValidity())return;const data=new FormData(f);if(data.get("period")==="exact"&&!data.get("desired_time"))return msg("Selecione o horário desejado.");lock(f,async()=>{const res=await api.rpc("wait_join",{service_id:data.get("service"),date:data.get("date"),period:data.get("period")==="exact"?"any":data.get("period"),desired_time:data.get("period")==="exact"?data.get("desired_time"):null});await refreshCustomerHistory();msg(res.status==="Ofertada"?"Há uma oferta disponível na sua lista de espera.":"Inscrição registrada. Acompanhe as ofertas nos seus registros.")})};
      f.onchange=()=>{quote=null;root.querySelector("#customer-slots").innerHTML=""};
      f.onsubmit=ev=>{ev.preventDefault();const v=new FormData(f);lock(f,async()=>{
        quote=null;root.querySelector("#customer-slots").innerHTML="";
@@ -179,7 +259,7 @@
        msg("");
      })};
    }
-   try{await refreshCustomerHistory()}catch(err){msg(err.message)}
+   try{await loadOverview()}catch(err){msg(err.message)}
  }
  async function invitePage(tokens){
    root.innerHTML='<div class="auth-wrap"><section class="auth-card"><p>Validando o link de confirmação…</p></section></div>';

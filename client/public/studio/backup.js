@@ -6,7 +6,7 @@
   const encoder = new TextEncoder(), decoder = new TextDecoder("utf-8", {fatal:true});
   const aad = version => encoder.encode(FORMAT + ":" + version);
   const operationalKeys = Object.freeze({audit:"version",automation_alerts:"id",cashback_requests:"id",customer_access:"client_id",customer_access_events:"id",financial_month_events:"id",portal_changes:"id",portal_requests:"id",portal_waitlist:"id"});
-  const labels = Object.freeze({audit:"Auditoria de versões",automation_alerts:"Alertas",cashback_requests:"Resgates de cashback",customer_access:"Vínculos de acesso",customer_access_events:"Auditoria de acessos",financial_month_events:"Fechamentos financeiros",portal_changes:"Alterações de agendamento",portal_requests:"Solicitações de agendamento",portal_waitlist:"Lista de espera",receipts:"Recibos",phone_identities:"Acessos por telefone",recurring_moves:"Histórico de alterações de recorrência"});
+  const labels = Object.freeze({audit:"Auditoria de versões",automation_alerts:"Alertas",cashback_requests:"Resgates de cashback",customer_access:"Vínculos de acesso",customer_access_events:"Auditoria de acessos",financial_month_events:"Fechamentos financeiros",portal_changes:"Alterações de agendamento",portal_requests:"Solicitações de agendamento",portal_waitlist:"Lista de espera",receipts:"Recibos",phone_identities:"Acessos por telefone",recurring_moves:"Histórico de alterações de recorrência",customer_details:"Dados pessoais e alterações solicitadas",customer_balance_events:"Ajustes de saldo individual",customer_inspiration_uploads:"Fotos privadas das clientes",customer_inspiration_favorites:"Referências salvas"});
   const b64 = bytes => {
     let binary = "";
     for (let i = 0; i < bytes.length; i += 16384) binary += String.fromCharCode(...bytes.subarray(i, i + 16384));
@@ -37,10 +37,11 @@
     }
     return record;
   }
-  const keysFor=record=>record.schemaVersion===3?{...operationalKeys,receipts:"id",phone_identities:"client_id",recurring_moves:"id"}:record.schemaVersion===2?{...operationalKeys,receipts:"id"}:operationalKeys;
+  const advancedKeys={...operationalKeys,receipts:"id",phone_identities:"client_id",recurring_moves:"id"};
+  const keysFor=record=>record.schemaVersion===4?{...advancedKeys,customer_details:"client_id",customer_balance_events:"id",customer_inspiration_uploads:"id",customer_inspiration_favorites:"id"}:record.schemaVersion===3?advancedKeys:record.schemaVersion===2?{...operationalKeys,receipts:"id"}:operationalKeys;
   function operational(record) {
     const keys=keysFor(record);
-    if(record.scope!=="operational"||record.source!=="cloud"||![1,2,3].includes(record.schemaVersion)||
+    if(record.scope!=="operational"||record.source!=="cloud"||![1,2,3,4].includes(record.schemaVersion)||
        typeof record.capturedAt!=="string"||!Number.isFinite(Date.parse(record.capturedAt))||
        !record.records||!record.counts||Array.isArray(record.records)||Array.isArray(record.counts)||
        Object.keys(record.records).length!==Object.keys(keys).length||Object.keys(record.counts).length!==Object.keys(keys).length)
