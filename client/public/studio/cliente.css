@@ -54,3 +54,8 @@
 .portal-brand-name{font-weight:600;color:var(--navy);font-size:14px;max-width:130px;overflow-wrap:anywhere}
 .portalheader .official-portal-logo{flex:none}
 @media(max-width:500px){.portal-brand-name{display:none}.official-portal-logo{width:120px;height:76px}}
+
+.auth-register{margin:18px 0 0;border-top:1px solid var(--line);padding-top:15px}
+.auth-register .btn{width:100%;margin-top:8px}
+.customer-consent{display:flex;align-items:flex-start;gap:10px;font-size:13px;line-height:1.5;color:var(--muted)}
+.customer-consent input{width:17px;height:17px;flex:none;accent-color:var(--navy);margin:2px 0}

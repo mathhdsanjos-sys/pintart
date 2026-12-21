@@ -266,6 +266,21 @@
    const row=await stateRpc("load");
    return {source:"cloud",version:row.version,payload:row.payload};
  }
+ async function recurringApprove(planId){
+   if(!authorized()||blocked||pending||portalBusy||aal()!=="aal2")throw Error("Aguarde a sincronização e confirme o segundo fator.");
+   portalBusy=true;
+   try{
+     await validateSession();const result=await http("/rest/v1/rpc/pintart_recurring_approve",{method:"POST",body:JSON.stringify({plan_id:planId,expected_version:version})},true);
+     if(result?.version!==version+1||!result.payload)throw Error("Resposta inválida. Recarregue o painel.");
+     version=result.version;revisionJSON=JSON.stringify(result.payload);return result.payload;
+   }catch(err){if(err.code==="40001")throw Error("Outro acesso alterou os dados. Recarregue o painel antes de aprovar.");throw err}finally{portalBusy=false}
+ }
+ async function phoneAdmin(action,cid){
+   if(!authorized()||blocked||pending||portalBusy||aal()!=="aal2")throw Error("Aguarde a sincronização e confirme o segundo fator.");
+   if(!["status","enable","disable"].includes(action))throw Error("Ação inválida.");
+   portalBusy=true;
+   try{await validateSession();return await http("/rest/v1/rpc/pintart_phone_admin",{method:"POST",body:JSON.stringify({action,cid})},true)}finally{portalBusy=false}
+ }
  async function receipts(action,args={}){
    if(!authorized()||blocked||pending||portalBusy)throw Error("Aguarde a sincronização ou recarregue o painel.");
    if(aal()!=="aal2")throw Error("Segundo fator obrigatório para recibos.");
@@ -280,7 +295,7 @@
    try{
      await validateSession();
      const result=await http("/rest/v1/rpc/pintart_operational_backup",{method:"POST",body:"{}"},true);
-     if(result?.source!=="cloud"||result.scope!=="operational"||![1,2].includes(result.schemaVersion)||!Number.isSafeInteger(result.version)||!result.payload||!result.records||!result.counts)throw Error("Resposta de backup inválida.");
+     if(result?.source!=="cloud"||result.scope!=="operational"||![1,2,3].includes(result.schemaVersion)||!Number.isSafeInteger(result.version)||!result.payload||!result.records||!result.counts)throw Error("Resposta de backup inválida.");
      return result;
    }finally{portalBusy=false}
  }
@@ -355,6 +370,6 @@
    });
    rememberedId=null;session=null;version=null;revisionJSON=null;blocked=false;pending=0;loginFactors=null;emit("offline");
  }
- window.StudioCloud=Object.freeze({configured,registrationOpen,login,verifyLogin,register,logout,load,save,resume,canRemember,hasRemembered:()=>!!readRemembered(),isExpired,rememberedUntil:()=>rememberedId?deadline():0,snapshot,fullSnapshot,receipts,launch,financeMonth,automationTask,emailStatus,uploadPublicPhoto,portalWaitlist,portalAdminList,portalAdminDecision,listFactors,enrollTotp,confirmEnrollment,removeFactor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn)},hasSession:authorized,awaitingMfa:()=>!!session&&!!loginFactors,hasPending:()=>pending>0||portalBusy,isBlocked:()=>blocked});
+ window.StudioCloud=Object.freeze({configured,registrationOpen,login,verifyLogin,register,logout,load,save,resume,canRemember,hasRemembered:()=>!!readRemembered(),isExpired,rememberedUntil:()=>rememberedId?deadline():0,snapshot,fullSnapshot,recurringApprove,phoneAdmin,receipts,launch,financeMonth,automationTask,emailStatus,uploadPublicPhoto,portalWaitlist,portalAdminList,portalAdminDecision,listFactors,enrollTotp,confirmEnrollment,removeFactor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn)},hasSession:authorized,awaitingMfa:()=>!!session&&!!loginFactors,hasPending:()=>pending>0||portalBusy,isBlocked:()=>blocked});
 })();
 

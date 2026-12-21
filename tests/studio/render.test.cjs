@@ -7,7 +7,7 @@ function sandbox(){
   const nodes=new Map(),node=()=>({innerHTML:"",textContent:"",classList:{add(){},remove(){}},querySelector(){return null},querySelectorAll(){return []}});
   const ctx={document:{getElementById(k){if(!nodes.has(k))nodes.set(k,node());return nodes.get(k)},addEventListener(){},querySelector(){return null}},location:{hash:"",pathname:"/studio/index.html",search:""},history:{replaceState(){}},StudioCloud:{configured:true,subscribe(){},isBlocked:()=>false,hasSession:()=>true,hasPending:()=>false},Date,Intl,Math,JSON,Set,Map,URL,console};
   ctx.window=ctx;ctx.addEventListener=()=>{};vm.createContext(ctx);
-  vm.runInContext(load("rules.js"),ctx);vm.runInContext(load("fiscal.js"),ctx);vm.runInContext(load("directory.js"),ctx);vm.runInContext(load("app.js"),ctx);
+  vm.runInContext(load("rules.js"),ctx);vm.runInContext(load("fiscal.js"),ctx);vm.runInContext(load("directory.js"),ctx);vm.runInContext(load("phone.js"),ctx);vm.runInContext(load("recurring.js"),ctx);vm.runInContext(load("app.js"),ctx);
   vm.runInContext("state=hydrate({});",ctx);
   return {ctx,nodes,run:code=>vm.runInContext(code,ctx)};
 }
@@ -208,4 +208,8 @@ test("dias, horários e porcentagens são seleções que preservam configuraçõ
 test("Fiscal oferece aba de recibos",()=>{
  const {run}=sandbox();assert.match(run("tax()"),/data-tab="taxReceipts">Recibos/);
  assert.match(run("tab='taxReceipts';tax()"),/Novo recibo/);
+});
+test("agenda administrativa tem ferramenta de recorrência e estado vazio consistente",()=>{
+ const {run}=sandbox(),html=run("tab='recurring';agenda()");
+ assert.match(html,/Agendamento recorrente/);assert.match(html,/Nova recorrência/);assert.match(html,/exclusivo da profissional/);
 });

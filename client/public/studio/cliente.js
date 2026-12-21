@@ -19,16 +19,26 @@
      busy=false;form.querySelectorAll("button, input, select").forEach(x=>x.disabled=false);
    });
  }
+ function phoneField(){return '<div class="field"><label for="phone">WhatsApp com código do país e DDD</label><input type="tel" id="phone" name="phone" autocomplete="tel" inputmode="tel" value="+55" placeholder="+55 (47) 99999-9999" maxlength="30" required><small class="muted">Brasil: +55 · informe o DDD da sua região e o número.</small></div>'}
+ function phoneInput(form){form.elements.phone?.addEventListener("blur",()=>{try{form.elements.phone.value=window.PintartPhone.normalize(form.elements.phone.value,true)}catch{}})}
  function loginPage(message=""){
    catalog=null;quote=null;factors=[];
-   root.innerHTML='<div class="auth-wrap"><section class="auth-card"><img class="official-login-logo" src="./logo-pintart.webp" alt="Pintart Esmalteria"><h1>Área da cliente</h1><p class="muted">Entre com o telefone e a data de nascimento cadastrados no estúdio.</p><form id="customer-login"><div class="field"><label for="phone">Telefone com DDD</label><input type="tel" id="phone" name="phone" autocomplete="tel" inputmode="tel" placeholder="(47) 99999-9999" maxlength="22" required></div><div class="field"><label for="birth">Data de nascimento</label><input type="date" id="birth" name="birth" autocomplete="bday" min="1900-01-01" required></div><div id="customer-message" role="status" class="auth-message">'+e(message)+'</div><button class="btn primary" type="submit">Entrar</button></form><p class="small muted">Primeiro acesso? Solicite ao estúdio a liberação do seu cadastro. Não é necessário criar senha.</p></section></div>';
-   const form=root.querySelector("form");
+   root.innerHTML='<div class="auth-wrap"><section class="auth-card"><img class="official-login-logo" src="./logo-pintart.webp" alt="Pintart Esmalteria"><h1>Área da cliente</h1><p class="muted">Entre com o telefone e a data de nascimento cadastrados no estúdio.</p><form id="customer-login">'+phoneField()+'<div class="field"><label for="birth">Data de nascimento</label><input type="date" id="birth" name="birth" autocomplete="bday" min="1900-01-01" required></div><div id="customer-message" role="status" class="auth-message">'+e(message)+'</div><button class="btn primary" type="submit">Entrar</button></form><div class="auth-register"><p class="small muted">Ainda não tem cadastro? Crie seu perfil sem precisar agendar.</p><button class="btn" id="create-profile" type="button">Criar meu perfil</button></div></section></div>';
+   const form=root.querySelector("form");phoneInput(form);root.querySelector("#create-profile").onclick=()=>registrationPage();
    form.elements.birth.max=new Date().toLocaleDateString("sv-SE",{timeZone:"America/Sao_Paulo"});
    form.onsubmit=ev=>{ev.preventDefault();const f=new FormData(form);lock(form,async()=>{
      catalog=await api.loginPhone(f.get("phone"),f.get("birth"));await showPage()
    })};
  }
 
+ function registrationPage(){
+  catalog=null;quote=null;factors=[];
+  root.innerHTML='<div class="auth-wrap"><section class="auth-card"><img class="official-login-logo" src="./logo-pintart.webp" alt="Pintart Esmalteria"><h1>Crie seu perfil</h1><p class="muted">Cadastre-se mesmo sem agendar um atendimento. Você entrará com o telefone e a data de nascimento.</p><form id="customer-registration"><div class="field"><label for="signup-name">Nome completo</label><input id="signup-name" name="name" type="text" autocomplete="name" maxlength="120" minlength="3" required></div>'+phoneField()+'<div class="field"><label for="signup-birth">Data de nascimento</label><input type="date" id="signup-birth" name="birth" autocomplete="bday" min="1900-01-01" required></div><div class="field"><label for="signup-email">E-mail (opcional)</label><input id="signup-email" name="email" type="email" autocomplete="email" maxlength="254"></div><label class="customer-consent"><input type="checkbox" name="accept" required><span>Confirmo que os dados são meus e autorizo seu uso pelo estúdio para manter meu cadastro e os atendimentos.</span></label><div id="customer-message" role="status" class="auth-message"></div><button type="submit" class="btn primary">Criar perfil</button><button id="back-login" type="button" class="btn">Já tenho cadastro</button></form></section></div>';
+  const form=root.querySelector("form");phoneInput(form);
+  form.elements.birth.max=new Date().toLocaleDateString("sv-SE",{timeZone:"America/Sao_Paulo"});
+  root.querySelector("#back-login").onclick=()=>loginPage();
+  form.onsubmit=ev=>{ev.preventDefault();const v=new FormData(form);lock(form,async()=>{catalog=await api.registerPhone({name:v.get("name"),phone:v.get("phone"),birth:v.get("birth"),email:v.get("email"),accept:v.get("accept")==="on"});await showPage()})};
+ }
  function mfaPage(){
    root.innerHTML='<div class="auth-wrap"><section class="auth-card"><img class="official-login-logo" src="./logo-pintart.webp" alt="Pintart Esmalteria"><h1>Confirme seu acesso</h1><form><div class="field"><label for="factor">Autenticador</label><select id="factor" name="factor">'+factors.map(f=>'<option value="'+e(f.id)+'">'+e(f.name)+'</option>').join("")+'</select></div><div class="field"><label for="code">Código de seis dígitos</label><input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></div><div id="customer-message" role="status"></div><button class="btn primary" type="submit">Verificar</button><button class="btn" type="button" id="back">Voltar</button></form></section></div>';
    const form=root.querySelector("form");

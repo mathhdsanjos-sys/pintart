@@ -89,3 +89,13 @@ test("inventário schema 2 inclui recibos e comparação com schema 1 identifica
  const r=compared.groups.find(x=>x.name==="Recibos");
  assert.ok(r.changed);assert.equal(r.archived,null);assert.equal(r.current,1);
 });
+test("backup operacional v3 inclui vínculos telefônicos e histórico de recorrência",async()=>{
+ const data=complete();data.schemaVersion=3;
+ Object.assign(data.records,{receipts:[],phone_identities:[{client_id:"c",enabled:true}],recurring_moves:[{id:"move",appointment_id:"a"}]});
+ Object.assign(data.counts,{receipts:0,phone_identities:1,recurring_moves:1});
+ const record=await backup.decrypt(await backup.encrypt(data,pass),pass);
+ assert.equal(backup.inspect(record).groups.length,12);
+ assert.equal(backup.compare(record,data).identical,true);
+ data.records.phone_identities[0].enabled=false;
+ assert.equal(backup.compare(record,data).groups.find(x=>x.name==="Acessos por telefone").changed,true);
+});

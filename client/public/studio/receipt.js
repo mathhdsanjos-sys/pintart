@@ -22,7 +22,7 @@
  function contact(c){
    const email=String(c?.email||'').trim(),p=String(c?.phone||'').replace(/\D/g,'');
    const phone=/^55\d{10,11}$/.test(p)?p:/^\d{10,11}$/.test(p)?'55'+p:'';
-   return {email:/^[^\s@,;?&#%]+@[^\s@,;?&#%]+\.[^\s@,;?&#%]+$/.test(email)?email:'',phone,consent:c?.consent===true};
+   return {email:!email.toLowerCase().endsWith('.invalid')&&/^[^\s@,;?&#%]+@[^\s@,;?&#%]+\.[^\s@,;?&#%]+$/.test(email)?email:'',phone,consent:c?.consent===true};
  }
  function draft(r,c,channel){
    if(r.voided_at)throw Error('Recibo cancelado não pode ser enviado.');

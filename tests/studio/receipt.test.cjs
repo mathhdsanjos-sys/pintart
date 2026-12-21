@@ -10,8 +10,8 @@ test("receipt renders its issuance snapshot and official JPEG in valid PDF struc
  assert.equal(R.number(sample),"PT-000012");assert.match(R.summary(sample),/R\$ 125,50/);assert.match(R.summary(sample),/Manutenção/);
 });
 test("receipt message destinations are precise, consent-gated, escape text, and refuse canceled receipts",()=>{
- const c={email:"cliente@example.invalid",phone:"+5547999999999",consent:true};
- assert.match(R.draft(sample,c,"email"),/^mailto:cliente%40example.invalid\?/);
+ const c={email:"cliente@example.com",phone:"+5547999999999",consent:true};
+ assert.match(R.draft(sample,c,"email"),/^mailto:cliente%40example.com\?/);
  assert.match(R.draft(sample,c,"whatsapp"),/^https:\/\/wa.me\/5547999999999\?text=/);
  assert.throws(()=>R.draft(sample,{...c,consent:false},"whatsapp"),/autorização/);
  assert.throws(()=>R.draft(sample,{...c,email:"a@example.invalid?bcc=x"},"email"),/Canal/);

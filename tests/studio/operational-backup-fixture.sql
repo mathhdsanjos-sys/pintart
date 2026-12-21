@@ -19,7 +19,7 @@ begin
   set constraints all immediate;
   execute 'set local role authenticated';
   q:=public.pintart_operational_backup();
-  if q->>'scope'<>'operational' or q->>'version'<>v::text or not exists(select 1 from jsonb_array_elements(q#>'{payload,clients}') x where x->>'id'='stage17_c1') or (select count(*) from jsonb_object_keys(q->'records'))<>10 or q#>'{records,audit}' is null or q ? 'auth' or q->'records' ? 'admins' then raise exception 'export inventory invalid';end if;
+  if q->>'scope'<>'operational' or q->>'version'<>v::text or not exists(select 1 from jsonb_array_elements(q#>'{payload,clients}') x where x->>'id'='stage17_c1') or (select count(*) from jsonb_object_keys(q->'records'))<>12 or q#>'{records,audit}' is null or q ? 'auth' or q->'records' ? 'admins' then raise exception 'export inventory invalid';end if;
   q:=public.pintart_launch('status','{}');
   if q->>'integrity'<>'true' or q->>'version'<>v::text or not exists(select 1 from jsonb_array_elements(q->'clients') x where x->>'id'='stage17_c1' and x->>'status'='Conta confirmada' and x->>'can_bind'='true') then raise exception 'status check failed';end if;
   if q::text like '%'||u1::text||'%' or q::text like '%'||u2::text||'%' then raise exception 'Auth UUID exposed';end if;
