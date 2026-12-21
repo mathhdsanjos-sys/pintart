@@ -122,9 +122,12 @@
  function studioContent(c){
    const groups={products:"Produtos recomendados",courses:"Cursos e workshops"};
    const links=(Array.isArray(c.media)?c.media:[]).filter(x=>x&&groups[x.type]);
+   const contactRows=[['Profissional',c.professional],['WhatsApp',c.phone],['E-mail',c.email],['Endereço',c.address],['Dias de atendimento',c.days],['Horário',c.start&&c.end?c.start+' – '+c.end:'']].filter(([,value])=>value);
+   const pix=c.pix?'<div class="studio-pix"><h3>Pagamento via Pix</h3><label for="studio-pix">Chave Pix</label><div class="studio-pix-row"><input id="studio-pix" type="text" readonly value="'+e(c.pix)+'"><button class="btn smallbtn" type="button" data-copy-studio-pix>Copiar chave</button></div>'+(c.pix_name?'<p class="small muted">Titular: '+e(c.pix_name)+'</p>':'')+'<p class="small muted">Confira o recebedor no aplicativo do banco e o valor com o estúdio antes de pagar.</p></div>':'';
    return '<section class="card panel" id="customer-about" hidden><h2>Sobre o estúdio</h2>'+
    (c.about?'<p class="editorial-copy">'+e(c.about)+'</p>':'')+
-   '<div class="studio-contact">'+e(c.professional||'')+(c.phone?'<p>Telefone: '+e(c.phone)+'</p>':'')+(c.email?'<p>E-mail: '+e(c.email)+'</p>':'')+'</div>'+
+   (contactRows.length?'<dl class="studio-contact">'+contactRows.map(([label,value])=>'<div><dt>'+e(label)+'</dt><dd>'+e(value)+'</dd></div>').join('')+'</dl>':'')+
+   pix+(c.additional?'<h3>Informações adicionais</h3><p class="editorial-copy">'+e(c.additional)+'</p>':'')+
    Object.entries(groups).map(([type,label])=>{const entries=links.filter(x=>x.type===type);
      return entries.length?'<h2 style="margin-top:24px">'+e(label)+'</h2><div class="editorial-grid">'+entries.map(x=>'<article class="editorial-item">'+publicImage(x.image,x.title,"editorial-image")+(x.category?'<p class="small muted">'+e(x.category)+'</p>':'')+'<h3>'+e(x.title)+'</h3><p class="editorial-copy">'+e(x.description)+'</p>'+(safeHttps(x.url)?'<a class="btn smallbtn" rel="noopener noreferrer" target="_blank" href="'+e(safeHttps(x.url))+'">Saiba mais</a>':'')+'</article>').join('')+'</div>':'';
    }).join('')+'</section>';
@@ -149,9 +152,16 @@
     [["Valores em atraso",data.overdue,"debt"],["Crédito disponível",data.credit,"credit"],["Cashback",data.cashback,""]].map(([label,value,cls])=>'<div class="customer-kpi '+cls+'"><p>'+e(label)+'</p><strong>'+e(money(value||0))+'</strong></div>').join("")+'</div>'+
     '<p class="small muted">Crédito e cashback são controles separados. Valores em atraso incluem saldos devedores e recebimentos vencidos; confirme com o estúdio antes de pagar.</p><h2 class="section-title">Próximos atendimentos</h2><div class="customer-list">'+((data.appointments||[]).length?data.appointments.map(a=>'<article class="customer-record"><div><strong>'+e(a.service)+'</strong><p>'+e(date(a.date))+' · '+e(a.time)+'</p><p class="muted">'+e(money(a.price))+'</p></div><span class="status '+(a.status==='Confirmado'?'green':'amber')+'">'+e(a.status)+'</span></article>').join(""):'<p class="muted">Nenhum atendimento futuro confirmado ou reservado.</p>')+'</div>';
  }
+ async function loadWorkspaceSection(target,action,label,retry){
+   target.innerHTML='<p class="muted">Carregando '+e(label)+'…</p>';
+   try{return await api.workspace(action)}catch(err){
+     if(target.isConnected){target.innerHTML='<p>Não foi possível carregar '+e(label)+'.</p><button type="button" class="btn smallbtn" data-workspace-retry>Tentar novamente</button>';target.querySelector('[data-workspace-retry]').onclick=()=>retry().catch(error=>msg(error.message))}
+     throw err;
+   }
+ }
  async function loadOverview(){
    const target=root.querySelector("#customer-overview");if(!target)return;
-   const data=await api.workspace("overview");if(!target.isConnected)return;
+   const data=await loadWorkspaceSection(target,"overview","sua visão geral",loadOverview);if(!target.isConnected)return;
    target.innerHTML=overviewMarkup(data);
    target.querySelector("[data-overview-refresh]").onclick=()=>loadOverview().catch(err=>msg(err.message));
  }
@@ -169,7 +179,7 @@
  }
  async function loadProfile(){
    const target=root.querySelector("#customer-profile");if(!target)return;
-   const data=await api.workspace("profile");if(!target.isConnected)return;
+   const data=await loadWorkspaceSection(target,"profile","seu perfil",loadProfile);if(!target.isConnected)return;
    target.innerHTML=profileMarkup(data);const f=target.querySelector("form");phoneInput(f);
    f.elements.emergency_phone.addEventListener("blur",()=>{try{if(f.elements.emergency_phone.value)f.elements.emergency_phone.value=window.PintartPhone.normalize(f.elements.emergency_phone.value,true)}catch{}});
    f.onsubmit=ev=>{ev.preventDefault();const payload=Object.fromEntries(new FormData(f));lock(f,async()=>{payload.phone=window.PintartPhone.normalize(payload.phone,true);if(payload.emergency_phone)payload.emergency_phone=window.PintartPhone.normalize(payload.emergency_phone,true);const result=await api.workspace("profile_save",payload);await loadProfile();msg(result.pending?"Perfil salvo. As alterações de identificação aguardam aprovação.":"Perfil atualizado.")})};
@@ -203,7 +213,7 @@
  let imageObserver=null;
  async function loadInspirations(){
    const target=root.querySelector("#customer-inspirations");if(!target)return;
-   const data=await api.workspace("inspirations");if(!target.isConnected)return;imageObserver?.disconnect();
+   const data=await loadWorkspaceSection(target,"inspirations","suas inspirações",loadInspirations);if(!target.isConnected)return;imageObserver?.disconnect();
    target.innerHTML=inspirationMarkup(data);
    const pictures=new Map();
    const loadPhoto=async node=>{try{let key=node.dataset.privateImage;if(!pictures.has(key))pictures.set(key,api.workspace("image",{id:key}));const img=await pictures.get(key);if(node.isConnected&&/^[A-Za-z0-9+/=]+$/.test(img.photo)){const image=document.createElement("img");image.className="editorial-image";image.alt=node.getAttribute("aria-label")||"Referência";image.src="data:image/jpeg;base64,"+img.photo;node.replaceWith(image)}}catch{if(node.isConnected)node.textContent="Foto indisponível."}};
@@ -237,6 +247,8 @@
    quote=null;const content=catalog.content||{};
    root.innerHTML='<div class="portal"><header class="portalheader"><div class="portal-brand">'+(publicImage(content.logo,content.studio||'Pintart','portal-logo')||'<img class="portal-logo official-portal-logo" src="./logo-pintart.webp" alt="Pintart Esmalteria">')+'<span class="portal-brand-name">'+e(content.studio||'Pintart')+'</span></div><button class="btn" id="customer-logout">Sair</button></header><section class="customer-hero">'+publicImage(content.cover,'Capa do estúdio','portal-cover')+'<div><p class="portal-greeting">Olá, '+e(catalog.name)+'!</p><h1>'+e(content.title||'Seu tempo, seu cuidado.')+'</h1><p>'+e(content.subtitle||'Escolha seu cuidado e acompanhe suas visitas ao estúdio.')+'</p></div></section>'+portalEditorial(content)+'<div id="customer-message" role="status"></div><section class="card panel" id="customer-overview"><p>Carregando visão geral…</p></section><section class="card panel" id="customer-profile" hidden></section><section class="card panel" id="customer-inspirations" hidden></section><div class="customer-grid" hidden><section class="card panel"><h2>Solicitar um horário</h2>'+(catalog.priority_enabled?'<p class="muted small">'+(catalog.recurring?'Você tem acesso preferencial aos novos horários.':'As vagas são abertas quando a meta de recorrentes é atingida ou até '+e(catalog.release_days)+' dias antes da data.'+(catalog.wait_open?' Você pode entrar na lista de espera.':''))+'</p>':'')+''+(catalog.open&&catalog.services.length?'<form id="customer-booking"><div class="field"><label for="service">Procedimento</label><select id="service" name="service" required><option value="">Selecione</option>'+catalog.services.map(s=>'<option value="'+e(s.id)+'">'+e(s.name)+' · a partir de '+e(money(s.price))+'</option>').join("")+'</select></div><div class="field"><label for="date">Data desejada</label><input type="date" name="date" id="date" min="'+e(catalog.today)+'" required></div><button class="btn" type="submit">Consultar horários</button>'+(catalog.wait_open?'<div class="field" style="margin-top:18px"><label for="wait-period">Período da lista de espera</label><select id="wait-period" name="period"><option value="any">Qualquer horário</option><option value="morning">Manhã</option><option value="afternoon">Tarde</option><option value="exact">Horário específico</option></select></div><div class="field" id="wait-exact" hidden><label for="wait-time">Horário desejado (intervalos de 30 minutos)</label><input type="time" name="desired_time" id="wait-time" step="60"></div><button class="btn smallbtn" type="button" id="wait-join">Entrar na lista de espera</button><p class="small muted">Se uma vaga compatível surgir, você poderá aceitar a oferta nos seus registros. A profissional ainda precisa confirmar.</p>':'')+'</form><div id="customer-slots"></div><p class="small muted" style="margin-top:14px">O pedido não reserva horário. Após a aprovação, acompanhe o atendimento; se houver sinal exigido, a confirmação depende da conferência do crédito.</p>':'<div class="callout">'+(catalog.open?'O catálogo ainda não possui serviços ativos.':'A agenda online está fechada no momento.')+'</div>')+'</section><section class="card panel" id="customer-history"><p class="muted">Carregando seus registros…</p></section></div><section class="card panel" id="customer-rules" hidden><h2>Regras do estúdio</h2>'+(content.rules?'<p class="editorial-copy">'+e(content.rules)+'</p>':'<p class="muted">Nenhuma regra publicada no momento. Consulte o estúdio.</p>')+'</section>'+studioContent(content)+'</div>';
    bindEditorialTabs();
+   const copyPix=root.querySelector('[data-copy-studio-pix]');
+   if(copyPix)copyPix.onclick=async()=>{const field=root.querySelector('#studio-pix');try{await navigator.clipboard.writeText(field.value);msg("Chave Pix copiada.")}catch{field.focus();field.select();msg("Selecione e copie a chave Pix.")}};
    const logout=root.querySelector("#customer-logout");
    logout.onclick=async()=>{if(busy)return;busy=true;try{await api.logout();loginPage()}finally{busy=false}};
    const f=root.querySelector("#customer-booking");

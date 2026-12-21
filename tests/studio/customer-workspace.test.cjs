@@ -34,3 +34,10 @@ test("API de área da cliente usa sessão existente; regras administrativas e im
  assert.match(app,/\['billing','Cobrança'\]/);assert.match(app,/expected_balance:data.balance,event_id:eventId/);
  assert.match(app,/Foto.*?publicada/);assert.match(app,/workspaceProfileApprove/);
 });
+test("sobre o estúdio mostra os dados configurados, chave Pix copiável e texto seguro",()=>{
+ const html=studioContent({professional:"Raquel",address:"Rua <Teste>, 123",additional:"Entrada\nEstacionamento",pix:"fixture@example.invalid",pix_name:"Studio Fixture",days:"segunda",start:"09:00",end:"18:00"});
+ for(const content of ["Rua &lt;Teste&gt;, 123","Entrada\nEstacionamento","fixture@example.invalid","Titular: Studio Fixture","09:00 – 18:00","data-copy-studio-pix"])assert.ok(html.includes(content),content);
+ assert.doesNotMatch(studioContent({pix:"",pix_name:"privado"}),/data-copy-studio-pix|privado/);
+ const admin=fs.readFileSync(path.join(dir,"app.js"),"utf8");
+ assert.match(admin,/portalDetailsForm/);assert.match(admin,/portalShowPix=v.portalShowPix==='true'/);
+});

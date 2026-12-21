@@ -10,6 +10,7 @@ begin
  select '+5547'||x::text into p1 from generate_series(900001000,900001100) x where not exists(select 1 from pintart_core.clients c where c.phone='+5547'||x::text) limit 1;
  select '+5548'||x::text into p2 from generate_series(900001000,900001100) x where not exists(select 1 from pintart_core.clients c where c.phone='+5548'||x::text) limit 1;
  begin
+  execute 'reset role';
   perform set_config('request.jwt.claims',admin_claim,true);
   p:=p||jsonb_build_object('clients',(p->'clients')||jsonb_build_array(
     jsonb_build_object('id',c1,'name','Share Fixture One','birth','1990-01-02','phone',p1,'email','share-fixture-one@example.invalid','cashback',0,'noshow',0,'consent',true),
@@ -27,6 +28,7 @@ begin
   perform set_config('request.jwt.claims',jsonb_build_object('sub',aid,'role','authenticated','aal','aal1','session_id',sid)::text,true);
   begin perform public.pintart_receipt_share_create(r);raise exception 'AAL1 can share';exception when insufficient_privilege then null;end;
   perform set_config('request.jwt.claims','{"role":"anon"}',true);
+  execute 'set local role anon';
   t1:=public.pintart_phone_login(p1,'1990-01-02')->>'token';
   t2:=public.pintart_phone_login(p2,'1990-01-02')->>'token';
   if t1 is null or t2 is null then raise exception 'Fixture login failed';end if;
@@ -38,6 +40,7 @@ begin
   if q->>'session_expired'<>'true' then raise exception 'Anonymous access allowed';end if;
   q:=public.pintart_receipt_shared(k,t1);
   if q#>>'{receipt,client_name}'<>'Share Fixture One' or q#>'{receipt,issued_by}' is not null or q#>'{receipt,client_id}' is not null then raise exception 'Receipt projection invalid';end if;
+  execute 'reset role';
   perform set_config('request.jwt.claims',admin_claim,true);
   k2:=public.pintart_receipt_share_create(r)->>'key';
   if k2=k or public.pintart_receipt_shared(k,t1)->>'unavailable'<>'true' then raise exception 'Old link remains active';end if;
@@ -50,4 +53,4 @@ begin
  exception when sqlstate 'P0004' then null;end;
  if (select version from pintart_private.state_head where id=1)<>v or exists(select 1 from pintart_private.receipts where id=r) then raise exception 'Fixture not rolled back';end if;
 end $test$;
-select 'receipt_share_and_categories_pass' as result;
+select 'receipt_share_actual_anon_and_categories_pass' as result;

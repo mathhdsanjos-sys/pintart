@@ -8,13 +8,17 @@ begin
  if p is null then raise exception 'Missing fixture number';end if;
  begin
   perform set_config('request.jwt.claims','{"role":"anon"}',true);
+  execute 'set local role anon';
   args:=jsonb_build_object('name',nm,'phone',p,'birth','1990-01-02','accept',true);
   q:=public.pintart_phone_signup(args);
   if q->>'ok'<>'true' then raise exception 'Signup failed';end if;
+  execute 'reset role';
   select id into strict cid from pintart_core.clients where phone=p;
   if (select count(*) from pintart_core.appointments)<>n or not exists(select 1 from pintart_private.phone_identities where client_id=cid) then raise exception 'Invalid independent signup';end if;
+  execute 'set local role anon';
   q:=public.pintart_phone_signup(args||jsonb_build_object('phone','(47) '||substring(p from 6)));
   if q->>'ok'<>'false' then raise exception 'Duplicate phone accepted';end if;
+  execute 'set local role anon';
   q:=public.pintart_phone_signup(args||jsonb_build_object('phone','+5548900000000'));
   if q->>'ok'<>'false' then raise exception 'Duplicate name and birth accepted';end if;
   q:=public.pintart_phone_login(p,'1990-01-03');
@@ -30,9 +34,10 @@ begin
   perform public.pintart_phone_portal(tok,'logout','{}');
   q:=public.pintart_phone_portal(tok,'mine','{}');
   if q->>'session_expired'<>'true' then raise exception 'Logout failed';end if;
+  execute 'reset role';
   if not pintart_core.snapshot_integrity() then raise exception 'Snapshot invalid';end if;
   raise exception 'rollback fixture' using errcode='P0004';
  exception when sqlstate 'P0004' then null;end;
  if (select version from pintart_private.state_head where id=1)<>v or exists(select 1 from pintart_core.clients where phone=p) then raise exception 'Fixture not rolled back';end if;
 end $test$;
-select 'phone_signup_fixture_pass' as result;
+select 'phone_signup_actual_anon_pass' as result;
