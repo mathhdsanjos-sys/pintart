@@ -307,3 +307,19 @@ test("área de membros mantém vitrine independente e dados escapados",()=>{
  const detail=run(`academyCurrent={id:'c',title:'Curso',description:'<restrito>',active:true,hours:5,threshold:100,modules:[{id:'m',position:1,title:'Módulo',active:true,lessons:[{id:'l',position:1,title:'<Aula>',required:true,active:true}]}],enrollments:[{id:'e',name:'<Aluna>',client_id:'x',progress:{percent:50},active:true,certificate:false}]};courses()`);
  assert.match(detail,/&lt;Aula&gt;/);assert.match(detail,/&lt;Aluna&gt;/);assert.match(detail,/academyEnrollToggle:e/);assert.match(detail,/academyLessonOpen:l/);
 });
+
+test("financeiro de cursos mostra recebimento, saldo, recibo e bloqueia edição genérica",()=>{
+ const {run}=sandbox();
+ const html=run(`tab='courseSales';salesRows=[{id:'s',course_id:'c',course_name:'<Curso>',client_name:'<Aluna>',sale_date:today,total:90,paid:40,remaining:50,fees:2,status:'Parcial'}];finance()`);
+ assert.match(html,/Vendas de cursos/);assert.match(html,/&lt;Curso&gt;/);assert.match(html,/&lt;Aluna&gt;/);assert.match(html,/courseSaleOpen:s/);
+ const detail=run(`salesCurrent={id:'s',course_name:'Curso',client_name:'Aluna',sale_date:today,total:90,gross:100,discount:10,paid:40,remaining:50,fees:2,status:'Parcial',release_on_paid:true,installments:[{id:'i',installment_no:1,due_date:today,paid:40,remaining:50,amount:90,payments:[{id:'p',payment_date:today,amount:40,method:'Pix',fee:2}]}]};courseSalesPage()`);
+ assert.match(detail,/courseSalePay:i/);assert.match(detail,/courseSaleReceipt:p/);
+ assert.match(run("financeLedgerActions({id:'p',courseSaleId:'s',type:'Entrada',amount:40,status:'Pago'})"),/courseSaleFromLedger:s/);
+ assert.doesNotMatch(run("financeLedgerActions({id:'p',courseSaleId:'s',type:'Entrada',amount:40,status:'Pago'})"),/financeFee|financeRefund|ledger:p/);
+});
+test("filtro de origem e forma inclui recebimento misto da venda e exclui serviço",()=>{
+ const {run}=sandbox();
+ const result=run(`state.ledger=[{id:'course',date:today,courseSaleId:'s',type:'Entrada',method:'Misto',payments:[{method:'Pix',amount:20},{method:'Dinheiro',amount:10}]},{id:'service',date:today,appointmentId:'a',type:'Entrada',method:'Pix'}];period='all';ledgerOrigin='courses';ledgerMethod='Pix';visibleLedger().map(x=>x.id).join(',')`);
+ assert.equal(result,"course");
+ assert.match(run("tab='';finance()"),/id="ledgerOrigin"/);
+});

@@ -54,5 +54,18 @@
     const bytes=new Uint8Array(await file.arrayBuffer());if(String.fromCharCode(...bytes.subarray(0,5))!=="%PDF-")throw Error("O arquivo precisa ser um PDF.");
     let binary="";for(let i=0;i<bytes.length;i+=16384)binary+=String.fromCharCode(...bytes.subarray(i,i+16384));return btoa(binary);
   }
-  const api=Object.freeze({video,group,percent,certificate,download,pdfBytes,upload});if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.StudioAcademy=api;
+  function salePlan(gross,discount,count,firstDue){
+    const cents=v=>{if(!/^[0-9]{1,7}(?:[.][0-9]{1,2})?$/.test(String(v)))throw Error("Informe um valor válido com até dois decimais.");const n=Math.round(Number(v)*100);if(n>100000000)throw Error("Valor acima do limite.");return n};
+    const g=cents(gross),d=cents(discount),n=Number(count),total=g-d;
+    if(g<=0||d>g||!Number.isInteger(n)||n<1||n>12||total>0&&total<n)throw Error("Confira valor, desconto e número de parcelas.");
+    const dt=new Date(firstDue+"T00:00:00Z");
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(firstDue)||!Number.isFinite(dt.valueOf())||dt.toISOString().slice(0,10)!==firstDue)throw Error("Informe um vencimento válido.");
+    const installments=total===0?[]:Array.from({length:n},(_,i)=>{
+      const month=new Date(Date.UTC(dt.getUTCFullYear(),dt.getUTCMonth()+i,1)),last=new Date(Date.UTC(month.getUTCFullYear(),month.getUTCMonth()+1,0)).getUTCDate();
+      month.setUTCDate(Math.min(dt.getUTCDate(),last));
+      return {date:month.toISOString().slice(0,10),amount:(Math.floor(total/n)+(i<total%n?1:0))/100};
+    });
+    return {total:total/100,installments};
+  }
+  const api=Object.freeze({video,group,percent,certificate,download,pdfBytes,upload,salePlan});if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.StudioAcademy=api;
 })(typeof window!=="undefined"?window:globalThis);

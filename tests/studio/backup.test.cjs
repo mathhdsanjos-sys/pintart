@@ -124,3 +124,12 @@ test("backup operacional v6 inclui toda a área de membros, inclusive materiais"
  assert.equal(decoded.records.academy_materials[0].pdf_base64,"JVBERi0xLjQ=");
  assert.ok(backup.inspect(decoded).groups.some(g=>g.name==="Apostilas privadas"&&g.count===1));
 });
+
+test("backup v7 inclui vendas, parcelas e recebimentos sem perder grupos anteriores",async()=>{
+ const x=complete();x.schemaVersion=7;
+ for(const name of ["receipts","phone_identities","recurring_moves","customer_details","customer_balance_events","customer_inspiration_uploads","customer_inspiration_favorites","portal_acknowledgments","portal_product_events","academy_courses","academy_modules","academy_lessons","academy_enrollments","academy_progress","academy_comments","academy_materials","academy_certificates","academy_sales","academy_installments","academy_payments"]){x.records[name]=[];x.counts[name]=0}
+ x.records.academy_sales=[{id:"s"}];x.counts.academy_sales=1;
+ const decoded=await backup.decrypt(await backup.encrypt(x,pass),pass);
+ assert.equal(backup.inspect(decoded).groups.length,29);
+ assert.ok(backup.compare(decoded,x).identical);
+});

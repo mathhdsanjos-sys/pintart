@@ -37,3 +37,11 @@ test("portal prevê navegação, progresso, comentários, CSP de vídeo e valida
  assert.match(portal,/action!=="verify"&&!phoneToken/);
  assert.match(portal,/\["verify","list","detail","lesson","complete","comment","download"\]/);
 });
+
+test("prévia das parcelas distribui centavos, ajusta dia 31 e permite cortesia",()=>{
+ const p=academy.salePlan("100.01","0",3,"2026-12-31");
+ assert.equal(p.total,100.01);
+ assert.deepEqual(JSON.parse(JSON.stringify(p.installments)),[{date:"2026-12-31",amount:33.34},{date:"2027-01-31",amount:33.34},{date:"2027-02-28",amount:33.33}]);
+ assert.equal(academy.salePlan("100","100",1,"2026-12-21").installments.length,0);
+ for(const args of [["10","11",1,"2026-12-21"],["0.01","0",2,"2026-12-21"],["1.001","0",1,"2026-12-21"],["100","0",13,"2026-12-21"],["100","0",1,"2026-02-30"]])assert.throws(()=>academy.salePlan(...args));
+});

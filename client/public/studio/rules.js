@@ -354,7 +354,7 @@
     if(/^[\s\uFEFF]*[=+@-]/.test(val)||/^[\t\r\n]/.test(val))val="'"+val;
     return '"'+val.replaceAll('"','""')+'"';
   }
-  const centers=["Serviços","Materiais e estoque","Despesas fixas","Relacionamento com clientes","Marketing","Taxas financeiras","Reembolsos","Tributos","Outros","Não classificado"];
+  const centers=["Serviços","Cursos","Materiais e estoque","Despesas fixas","Relacionamento com clientes","Marketing","Taxas financeiras","Reembolsos","Tributos","Outros","Não classificado"];
   function costCenter(l){
     if(l.financeAdjustment==="fee")return "Taxas financeiras";
     if(l.financeAdjustment==="refund"||l.pixRefundFor)return "Reembolsos";
@@ -366,7 +366,7 @@
     if(["Material","Materiais","Estoque","Insumos"].includes(l.cat))return "Materiais e estoque";
     return "Não classificado";
   }
-  function adjustableReceipt(l){return !!l&&l.type==="Entrada"&&l.status==="Pago"&&!l.pixAdvanceFor&&!l.financeAdjustment&&Number(l.amount)>0}
+  function adjustableReceipt(l){return !!l&&l.type==="Entrada"&&l.status==="Pago"&&!l.pixAdvanceFor&&!l.financeAdjustment&&!l.courseSaleId&&Number(l.amount)>0}
   function adjustmentBalance(state,entryId,kind){
     const l=(state.ledger||[]).find(x=>x.id===entryId);
     if(!adjustableReceipt(l)||!["fee","refund"].includes(kind))return 0;
@@ -470,7 +470,7 @@
         const v=cents(x.amount),m=String(x.method||"Não informado");
         add(byMethod,m,m,{received:paid&&incoming?v:0,paid:paid&&!incoming?v:0,receivable:!paid&&incoming?v:0,payable:!paid&&!incoming?v:0});
       }
-      if(l.financeAdjustment==="fee")adjustments.fees+=amount;
+      if(l.financeAdjustment==="fee"||l.courseEntryKind==="fee")adjustments.fees+=amount;
       if(l.financeAdjustment==="refund")adjustments.refunds+=amount;
     }
     for(const a of state.appointments||[]){

@@ -50,3 +50,16 @@ test("relatório permite mês vazio e rejeita entradas inválidas",()=>{
  const state=make();state.appointments[0].cashbackDiscount=101;
  assert.throws(()=>R.monthlyFinance(state,"2026-12"),/Desconto superior/);
 });
+
+test("venda de curso entra uma só vez no caixa, saldo pendente e taxa separados",()=>{
+ const state={clients:[],services:[],appointments:[],ledger:[
+  {id:"p",date:"2026-12-21",type:"Entrada",status:"Pago",amount:40,method:"Misto",payments:[{method:"Pix",amount:25},{method:"Cartão",amount:15}],cat:"Cursos",costCenter:"Cursos",courseSaleId:"sale",courseEntryKind:"paid"},
+  {id:"d",date:"2026-12-22",type:"Entrada",status:"Pendente",amount:50,method:"Pix",cat:"Cursos",costCenter:"Cursos",courseSaleId:"sale",courseEntryKind:"due"},
+  {id:"f",date:"2026-12-21",type:"Saída",status:"Pago",amount:2,method:"Cartão",cat:"Taxa financeira",costCenter:"Taxas financeiras",courseSaleId:"sale",courseEntryKind:"fee"}
+ ]};
+ const r=R.monthlyFinance(state,"2026-12");
+ assert.equal(r.cash.received,4000);assert.equal(r.cash.receivable,5000);assert.equal(r.cash.paid,200);assert.equal(r.cash.balance,3800);
+ assert.equal(r.adjustments.fees,200);assert.equal(r.performance.count,0);assert.equal(r.paymentMethods.find(x=>x.name==="Pix").received,2500);
+ assert.equal(r.centers.find(x=>x.name==="Cursos").received,4000);
+ assert.equal(R.adjustableReceipt(state.ledger[0]),false);
+});
