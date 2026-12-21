@@ -471,7 +471,8 @@
         add(byMethod,m,m,{received:paid&&incoming?v:0,paid:paid&&!incoming?v:0,receivable:!paid&&incoming?v:0,payable:!paid&&!incoming?v:0});
       }
       if(l.financeAdjustment==="fee"||l.courseEntryKind==="fee")adjustments.fees+=amount;
-      if(l.financeAdjustment==="refund")adjustments.refunds+=amount;
+      if(l.courseEntryKind==="fee_return")adjustments.fees-=amount;
+      if(l.financeAdjustment==="refund"||["refund","reverse"].includes(l.courseEntryKind))adjustments.refunds+=amount;
     }
     for(const a of state.appointments||[]){
       if(a.status!=="Concluído"||!within(a.completedAt))continue;

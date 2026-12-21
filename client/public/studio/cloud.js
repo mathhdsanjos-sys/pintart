@@ -323,11 +323,11 @@
  }
  async function courseSales(action,args={}){
    if(!authorized()||blocked||pending||portalBusy||aal()!=="aal2")throw Error("Aguarde a sincronização e confirme o segundo fator.");
-   if(!["list","detail","create","payment","cancel","receipt"].includes(action))throw Error("Ação inválida.");
+   if(!["list","detail","create","payment","cancel","receipt","refund","reverse","correct"].includes(action))throw Error("Ação inválida.");
    portalBusy=true;
    try{
      await validateSession();
-     const writes=["create","payment","cancel"].includes(action);
+     const writes=["create","payment","cancel","refund","reverse","correct"].includes(action);
      const result=await http("/rest/v1/rpc/pintart_course_sales",{method:"POST",body:JSON.stringify({action,args:writes?{...args,version}:args})},true);
      if(writes){
        if(![version,version+1].includes(result?.version)||!result.payload||!result.sale)throw Error("Resposta de venda inválida. Recarregue o painel.");
@@ -376,7 +376,7 @@
    try{
      await validateSession();
      const result=await http("/rest/v1/rpc/pintart_operational_backup",{method:"POST",body:"{}"},true);
-     if(result?.source!=="cloud"||result.scope!=="operational"||![1,2,3,4,5,6,7].includes(result.schemaVersion)||!Number.isSafeInteger(result.version)||!result.payload||!result.records||!result.counts)throw Error("Resposta de backup inválida.");
+     if(result?.source!=="cloud"||result.scope!=="operational"||![1,2,3,4,5,6,7,8].includes(result.schemaVersion)||!Number.isSafeInteger(result.version)||!result.payload||!result.records||!result.counts)throw Error("Resposta de backup inválida.");
      return result;
    }finally{portalBusy=false}
  }

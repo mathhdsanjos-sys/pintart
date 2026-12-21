@@ -63,3 +63,10 @@ test("venda de curso entra uma só vez no caixa, saldo pendente e taxa separados
  assert.equal(r.centers.find(x=>x.name==="Cursos").received,4000);
  assert.equal(R.adjustableReceipt(state.ledger[0]),false);
 });
+
+test("reembolso e estorno de curso preservam o recebido original e recuperam taxa sem duplicar caixa",()=>{
+ const item=(kind,type,amount,method="Pix")=>({date:"2026-12-21",courseSaleId:"s",courseEntryKind:kind,type,amount,method,status:"Pago"});
+ const ledger=[item("paid","Entrada",100),item("fee","Saída",4),item("refund","Saída",30),item("reverse","Saída",10),item("fee_return","Entrada",1),{...item("due","Entrada",40),status:"Pendente"}];
+ const r=R.monthlyFinance({ledger},"2026-12");
+ assert.equal(r.cash.received,10100);assert.equal(r.cash.paid,4400);assert.equal(r.cash.balance,5700);assert.equal(r.cash.receivable,4000);assert.equal(r.adjustments.fees,300);assert.equal(r.adjustments.refunds,4000);
+});

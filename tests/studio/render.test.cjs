@@ -323,3 +323,16 @@ test("filtro de origem e forma inclui recebimento misto da venda e exclui servi�
  assert.equal(result,"course");
  assert.match(run("tab='';finance()"),/id="ledgerOrigin"/);
 });
+
+test("histórico de pagamentos de cursos mantém recibo cancelado e respeita saldo ajustável",()=>{
+ const {run}=sandbox();
+ const html=run(`courseSalePaymentMarkup({status:'Parcial'},{id:'p',payment_date:today,amount:100,method:'Pix',fee:4,net:70,adjusted:true,receipt_history_id:'r',adjustments:[{kind:'refund',adjustment_date:today,amount:30,fee_recovered:1,reason:'<interno>'}]})`);
+ assert.match(html,/Recibo cancelado/);assert.match(html,/courseSaleAdjust:p:refund/);assert.match(html,/&lt;interno&gt;/);assert.doesNotMatch(html,/courseSaleReceipt|:correct|:annul/);
+ const corrected=run(`courseSalePaymentMarkup({status:'Pendente'},{id:'p',payment_date:today,amount:100,method:'Pix',fee:0,net:0,adjusted:true,corrected:true,adjustments:[]})`);
+ assert.doesNotMatch(corrected,/courseSaleAdjust|courseSaleReceipt/);
+});
+test("filtro personalizado inclui apenas o intervalo selecionado",()=>{
+ const {run}=sandbox();
+ const result=run(`period='custom';ledgerFrom='2026-12-02';ledgerTo='2026-12-04';state.ledger=[{id:'a',date:'2026-12-01'},{id:'b',date:'2026-12-02'},{id:'c',date:'2026-12-04'},{id:'d',date:'2026-12-05'}];visibleLedger().map(x=>x.id).join(',')`);
+ assert.equal(result,'b,c');
+});

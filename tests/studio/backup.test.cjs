@@ -133,3 +133,11 @@ test("backup v7 inclui vendas, parcelas e recebimentos sem perder grupos anterio
  assert.equal(backup.inspect(decoded).groups.length,29);
  assert.ok(backup.compare(decoded,x).identical);
 });
+
+test("backup v8 mantém os ajustes e verifica integridade",async()=>{
+ const x=complete();x.schemaVersion=8;
+ for(const name of ["receipts","phone_identities","recurring_moves","customer_details","customer_balance_events","customer_inspiration_uploads","customer_inspiration_favorites","portal_acknowledgments","portal_product_events","academy_courses","academy_modules","academy_lessons","academy_enrollments","academy_progress","academy_comments","academy_materials","academy_certificates","academy_sales","academy_installments","academy_payments","academy_payment_adjustments"]){x.records[name]=[];x.counts[name]=0}
+ x.records.academy_payment_adjustments=[{id:"a",payment_id:"p",kind:"refund",amount:30}];x.counts.academy_payment_adjustments=1;
+ const decoded=await backup.decrypt(await backup.encrypt(x,pass),pass);
+ assert.equal(backup.inspect(decoded).groups.length,30);assert.ok(backup.compare(decoded,x).identical);
+});
