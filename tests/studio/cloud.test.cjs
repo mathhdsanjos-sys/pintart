@@ -5,16 +5,18 @@ const source=fs.readFileSync(path.join(__dirname,'../../client/public/studio/clo
 const factorId='aaaaaaaa-1111-4444-8888-aaaaaaaaaaaa',challengeId='bbbbbbbb-1111-4444-8888-bbbbbbbbbbbb';
 const totp=(status='verified')=>({id:factorId,friendly_name:'Autenticador fictício',factor_type:'totp',status});
 const sid='cccccccc-1111-4444-8888-cccccccccccc';
+const uid='dddddddd-1111-4444-8888-dddddddddddd',otherUid='eeeeeeee-1111-4444-8888-eeeeeeeeeeee';
+const passwordSid='ffffffff-1111-4444-8888-ffffffffffff';
 const stamp=Math.floor(Date.now()/1000);
-const token=(aal,ts=stamp)=>'eyJ0eXAiOiJKV1QifQ.'+Buffer.from(JSON.stringify({aal,session_id:sid,amr:aal==='aal2'?[{method:'password',timestamp:ts},{method:'totp',timestamp:ts}]:[{method:'password',timestamp:ts}]})).toString('base64url')+'.fake-signature';
-function sandbox({denied=false,conflict=false,factors=[],failUser=false,failVerification=false,storageMap=null,refreshToken=token('aal2')}={}){
+const token=(aal,ts=stamp,subject=uid,sessionId=sid)=>'eyJ0eXAiOiJKV1QifQ.'+Buffer.from(JSON.stringify({aal,sub:subject,session_id:sessionId,amr:aal==='aal2'?[{method:'password',timestamp:ts},{method:'totp',timestamp:ts}]:[{method:'password',timestamp:ts}]})).toString('base64url')+'.fake-signature';
+function sandbox({denied=false,conflict=false,factors=[],failUser=false,failVerification=false,storageMap=null,refreshToken=token('aal2'),passwordToken=token('aal1'),rejectPassword=false}={}){
  let version=0,payload={},requests=[],verified=false;
  factors=factors.map(f=>({...f}));
  const ok=data=>({ok:true,json:async()=>data}),bad=(code,status=400)=>({ok:false,status,json:async()=>({error_code:code,message:'MOCK: '+code})});
  const ctx={window:{PINTART_CONFIG:{url:'https://pintarttest.supabase.co',publishableKey:'sb_publishable_example'},...(storageMap?{localStorage:{getItem:k=>storageMap.get(k)||null,setItem:(k,v)=>storageMap.set(k,v),removeItem:k=>storageMap.delete(k)},navigator:{locks:{request:async(k,fn)=>fn()}}}:{})},fetch:async(url,opts)=>{
    requests.push({url,opts});
-   if(url.includes('grant_type=refresh_token')){verified=refreshToken===token('aal2');return ok({access_token:refreshToken,refresh_token:'rotated-refresh',expires_in:3600})}
-   if(url.includes('/auth/v1/token')){verified=false;return ok({access_token:token('aal1'),refresh_token:'fake-refresh',expires_in:3600})}
+   if(url.includes('grant_type=refresh_token')){verified=JSON.parse(Buffer.from(refreshToken.split(".")[1],"base64url").toString()).aal==="aal2";return ok({access_token:refreshToken,refresh_token:'rotated-refresh',expires_in:3600})}
+   if(url.includes('/auth/v1/token')){verified=false;if(rejectPassword)return bad('invalid_credentials');return ok({access_token:passwordToken,refresh_token:'fake-refresh',expires_in:3600})}
    if(url.includes('/auth/v1/user'))return failUser?bad('unexpected_failure',503):ok({id:'mock-user',factors});
    if(url.includes('/auth/v1/logout'))return ok({});
    if(url.endsWith('/auth/v1/factors')&&opts.method==='POST'){factors.push(totp('unverified'));return ok({id:factorId,type:'totp',totp:{secret:'JBSWY3DPEHPK3PXP',qr_code:'<svg xmlns="http://www.w3.org/2000/svg"></svg>'}})}
@@ -277,4 +279,47 @@ test('instabilidade temporária não apaga o navegador lembrado e pode retomar s
  const retry=sandbox({factors:[totp()],storageMap});
  assert.equal(JSON.stringify(await retry.cloud.resume()),'{}');
  assert.equal(retry.cloud.hasSession(),true);
+});
+
+test('bloquear preserva sessão AAL2 e exige senha ao voltar sem novo TOTP',async()=>{
+ const storageMap=new Map(),first=sandbox({factors:[totp()],storageMap});
+ await first.cloud.login('admin@example.invalid','secret');await first.cloud.verifyLogin(factorId,'123456',true);
+ const previously=JSON.parse([...storageMap.values()][0]);
+ await first.cloud.lockPanel();assert.equal(first.cloud.hasSession(),false);assert.equal(first.cloud.isRememberedLocked(),true);
+ assert.equal(JSON.parse([...storageMap.values()][0]).refresh,previously.refresh);
+ assert.equal(first.requests.some(r=>r.url.includes('/logout')),false);
+ const restored=sandbox({factors:[totp()],storageMap,passwordToken:token('aal1',stamp,uid,passwordSid)});
+ assert.equal(await restored.cloud.resume(),null);assert.equal(restored.requests.length,0);
+ const result=await restored.cloud.login('admin@example.invalid','secret');
+ assert.equal(result.requiresMfa,false);assert.equal(restored.cloud.hasSession(),true);assert.equal(restored.cloud.isRememberedLocked(),false);
+ assert.equal(restored.cloud.rememberedUntil(),previously.until);
+ assert.equal(restored.requests.some(r=>r.url.endsWith('/challenge')),false);
+ const logout=restored.requests.find(r=>r.url.includes('/logout'));
+ assert.equal(logout.opts.headers.Authorization,'Bearer '+token('aal1',stamp,uid,passwordSid));
+ await restored.cloud.lockPanel();await restored.cloud.logout();assert.equal(storageMap.size,0);
+});
+test('senha incorreta ou conta diferente não desbloqueiam nem apagam navegador lembrado',async()=>{
+ const storageMap=new Map(),first=sandbox({factors:[totp()],storageMap});
+ await first.cloud.login('admin@example.invalid','secret');await first.cloud.verifyLogin(factorId,'123456',true);await first.cloud.lockPanel();
+ const wrong=sandbox({storageMap,factors:[totp()],rejectPassword:true});
+ await assert.rejects(wrong.cloud.login('admin@example.invalid','wrong'),/inválidos/);assert.equal(storageMap.size,1);assert.equal(wrong.cloud.isRememberedLocked(),true);
+ const other=sandbox({storageMap,factors:[totp()],passwordToken:token('aal1',stamp,otherUid,passwordSid)});
+ await assert.rejects(other.cloud.login('other@example.invalid','secret'),/outra conta/);assert.equal(other.cloud.hasSession(),false);assert.equal(other.cloud.isRememberedLocked(),true);
+ assert.equal(other.requests.some(r=>r.url.includes('/rest/v1/')),false);
+});
+test('navegador novo ou MFA lembrado vencido exige novo TOTP',async()=>{
+ const storageMap=new Map(),fresh=sandbox({factors:[totp()],storageMap});
+ assert.equal((await fresh.cloud.login('admin@example.invalid','secret')).requiresMfa,true);
+ const key='pintart.admin.session.v1:https://pintarttest.supabase.co';
+ storageMap.set(key,JSON.stringify({id:sid,refresh:'expired',until:stamp-1,locked:true}));
+ const expired=sandbox({factors:[totp()],storageMap});
+ assert.equal(await expired.cloud.resume(),null);
+ assert.equal((await expired.cloud.login('admin@example.invalid','secret')).requiresMfa,true);
+});
+test('renovação não estende a data máxima de 30 dias da sessão original',async()=>{
+ const key='pintart.admin.session.v1:https://pintarttest.supabase.co',until=stamp+3600;
+ const storageMap=new Map([[key,JSON.stringify({id:sid,refresh:'stored',until})]]);
+ const a=sandbox({storageMap,factors:[totp()]});await a.cloud.resume();
+ assert.equal(a.cloud.rememberedUntil(),until);
+ assert.equal(JSON.parse(storageMap.get(key)).until,until);
 });

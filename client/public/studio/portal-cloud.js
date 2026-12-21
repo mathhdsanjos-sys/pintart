@@ -53,6 +53,14 @@
    await ensure();
    return http("/rest/v1/rpc/pintart_portal",{action,args},true);
  }
+ async function sharedReceipt(key){
+   if(!phoneToken)throw Error("Entre com seu telefone e data de nascimento.");
+   if(!/^[a-f0-9]{64}$/.test(key||""))throw Error("Link inválido.");
+   const result=await http("/rest/v1/rpc/pintart_receipt_shared",{key,phone_session:phoneToken});
+   if(result?.session_expired){phoneToken=null;throw Error("Sessão encerrada. Entre novamente.")}
+   if(result?.unavailable||!result?.receipt)throw Error("Recibo indisponível, expirado ou cancelado. Solicite outro link ao estúdio.");
+   return result.receipt;
+ }
  async function loginPhone(phone,birth){
    await logout();
    const generic="Não foi possível entrar. Confira o telefone e a data de nascimento cadastrados ou consulte o estúdio.";
@@ -112,5 +120,5 @@
    const redirect=location.origin+location.pathname;
    await http("/auth/v1/recover?redirect_to="+encodeURIComponent(redirect),{email});
  }
- window.PintartPortal=Object.freeze({loginPhone,registerPhone,login,verify,logout,rpc,beginInvitation,finishInvitation,recover,hasSession:()=>!!phoneToken||ready()&&!invitation});
+ window.PintartPortal=Object.freeze({loginPhone,registerPhone,sharedReceipt,login,verify,logout,rpc,beginInvitation,finishInvitation,recover,hasSession:()=>!!phoneToken||ready()&&!invitation});
 })();

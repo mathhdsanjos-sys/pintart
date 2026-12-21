@@ -15,6 +15,7 @@ function sandbox({denied=false,mfa=false}={}){
   if(url.endsWith("/verify"))return ok({access_token:"mock-mfa",refresh_token:"mock-refresh2",expires_in:3600});
   if(url.includes("/logout")||url.includes("/recover?"))return ok({});
   if(url.endsWith("/rpc/pintart_customer_activation"))return ok(!denied);
+  if(url.endsWith("/rpc/pintart_receipt_shared"))return ok({receipt:{receipt_no:"1",client_name:"Fixture"}});
   if(url.endsWith("/rpc/pintart_phone_login"))return ok(denied?{ok:false}:{ok:true,token:"a".repeat(64)});
   if(url.endsWith("/rpc/pintart_phone_portal"))return ok(data.action==="catalog"?{name:"Cliente",services:[],open:false}:data.action==="logout"?{ok:true}:data.action==="expired"?{session_expired:true}:{status:"Solicitado"});
   if(url.includes("/rpc/"))return denied?{ok:false,status:403,json:async()=>({code:"42501"})}:ok(data.action==="catalog"?{name:"Cliente",services:[],open:false}:{status:"Solicitado"});
@@ -111,4 +112,13 @@ test("falha de telefone/nascimento não lê dados",async()=>{
 test("token expirado encerra sessão de telefone",async()=>{
  const {api}=sandbox();await api.loginPhone("47999990000","1997-02-03");
  await assert.rejects(api.rpc("expired"),/Sessão encerrada/);assert.equal(api.hasSession(),false);
+});
+
+test("link de recibo exige sessão telefônica e envia somente chave de compartilhamento e credencial",async()=>{
+ const {api,calls}=sandbox(),key="b".repeat(64);
+ await assert.rejects(api.sharedReceipt(key),/telefone/);
+ await api.loginPhone("+5547999990000","1990-01-01");
+ await assert.rejects(api.sharedReceipt("bad"),/inválido/);
+ const receipt=await api.sharedReceipt(key);assert.equal(receipt.client_name,"Fixture");
+ assert.equal(calls.at(-1).data.key,key);assert.equal(calls.at(-1).data.phone_session,"a".repeat(64));assert.equal(calls.at(-1).data.client_id,undefined);
 });

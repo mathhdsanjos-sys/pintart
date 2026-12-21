@@ -213,3 +213,31 @@ test("agenda administrativa tem ferramenta de recorrência e estado vazio consis
  const {run}=sandbox(),html=run("tab='recurring';agenda()");
  assert.match(html,/Agendamento recorrente/);assert.match(html,/Nova recorrência/);assert.match(html,/exclusivo da profissional/);
 });
+
+test("vitrine e inspirações permitem categorias persistentes sem duplicar por acentos",()=>{
+ const {run}=sandbox();
+ assert.match(run("store()"),/mediaCats:products/);assert.match(run("gallery()"),/mediaCats:gallery/);
+ assert.equal(run("addMediaCategory(state,'products','   Nail  Art  ');mediaCategories('products').at(-1)"),"Nail Art");
+ assert.throws(()=>run("addMediaCategory(state,'products','náil art')"),/já existe/);
+ assert.equal(run("mediaCategories('gallery').includes('Nail Art')"),false);
+ assert.equal(run("addMediaCategory(state,'gallery','Casamentos');mediaCategories('gallery').at(-1)"),"Casamentos");
+ assert.ok(run("JSON.stringify(state.mediaCategories)").includes("Casamentos"));
+});
+test("menu mantém scrollTop quando o painel é renderizado novamente",()=>{
+ const {run,ctx}=sandbox();let count=0;
+ const oldNode={scrollTop:345},newNode={scrollTop:0};
+ ctx.document.querySelector=(selector)=>selector===".navwrap"?count++===0?oldNode:newNode:null;
+ run("page='store';render()");assert.equal(newNode.scrollTop,345);
+});
+test("envio de recibo compartilha arquivo PDF sem iniciar download",async()=>{
+ const {run,ctx,nodes}=sandbox();ctx.TextEncoder=TextEncoder;vm.runInContext(load("receipt.js"),ctx);
+ const file={name:"recibo-PT-000001.pdf",type:"application/pdf"};let shared=null;
+ ctx.navigator={canShare:x=>x.files[0]===file,share:async x=>{shared=x}};
+ ctx.testFile=file;
+ run("receiptCurrent={receipt:{receipt_no:1},contact:{phone:'+5547999990000',consent:true}};receiptPrepared=testFile;");
+ await run("receiptSharePdf()");
+ assert.equal(shared.files[0],file);assert.match(shared.title,/Recibo PT-000001/);
+ ctx.navigator.canShare=()=>false;shared=null;
+ await run("receiptSharePdf()");
+ assert.equal(shared,null);assert.match(nodes.get("modalError").textContent,/link protegido/);
+});

@@ -92,3 +92,7 @@ h1{font-weight:700;line-height:1.2}h2{font-weight:700;line-height:1.3}h3{font-fa
 .notification-row{gap:12px;align-items:flex-start}
 .notification-row .actions{flex-wrap:wrap;justify-content:flex-end}
 @media(max-width:580px){.rec-preview-row{grid-template-columns:20px minmax(0,1fr)}.rec-preview-row>.btn{grid-column:2;grid-row:auto;justify-self:end}.rec-slots{grid-template-columns:1fr 1fr}.notification-row{align-items:flex-start;flex-direction:column}}
+/* Keep manual category values visible and selectable without disturbing the form. */
+.category-list{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.category-chip{display:inline-block;border:1px solid var(--line);border-radius:20px;padding:5px 10px;font-size:12px;background:var(--bg);color:var(--ink);overflow-wrap:anywhere}
+#newMediaCategory[hidden]{display:none!important}
