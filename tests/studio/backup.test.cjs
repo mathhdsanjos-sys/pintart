@@ -106,3 +106,12 @@ test("backup operacional v4 inclui perfil, saldo, fotos e favoritos privados",as
  Object.assign(data.counts,{receipts:0,phone_identities:0,recurring_moves:0,customer_details:1,customer_balance_events:1,customer_inspiration_uploads:1,customer_inspiration_favorites:1});
  assert.equal(backup.inspect({...data,createdAt:data.capturedAt}).groups.length,16);
 });
+
+test("backup v5 preserva aceites versionados e métricas de produtos",async()=>{
+ const data=complete();data.schemaVersion=5;
+ Object.assign(data.records,{receipts:[],phone_identities:[],recurring_moves:[],customer_details:[],customer_balance_events:[],customer_inspiration_uploads:[],customer_inspiration_favorites:[],portal_acknowledgments:[{id:"a1",kind:"term",client_id:"c"}],portal_product_events:[{id:"e1",event:"view",client_id:"c"}]});
+ for(const [k,v] of Object.entries(data.records))data.counts[k]=v.length;
+ const decoded=await backup.decrypt(await backup.encrypt(data,pass),pass);
+ assert.equal(backup.inspect(decoded).groups.length,18);
+ assert.equal(backup.compare(decoded,data).identical,true);
+});

@@ -53,3 +53,13 @@ test("vencimento 31 é ajustado ao último dia do mês, com lembrete e baixa sem
  s.settings.fixedExpenses[0].amount=200;assert.equal(R.fixedOccurrences(s,"2027-01")[0].amount,100);assert.equal(R.fixedOccurrences(s,"2027-02")[0].amount,200);
  s.settings.fixedExpenses[0].active=false;assert.equal(R.fixedOccurrences(s,"2027-02").length,0);assert.equal(R.fixedOccurrences(s,"2027-01").length,1);
 });
+test("horário excepcional abre um dia fechado, fecha um dia habitual e respeita bloqueios",()=>{
+ const s=state();s.settings.agendaExceptions=[{date:wed,enabled:true,start:"12:00",end:"15:00"},{date:tue,enabled:false,start:"09:00",end:"18:00"},{date:d,enabled:true,start:"10:00",end:"13:00"}];
+ assert.deepEqual(R.workHours(s.settings,wed),{start:"12:00",end:"15:00"});assert.equal(R.dayCapacity(s,wed),180);
+ R.checkSlot(s,{date:wed,time:"12:00",duration:60});
+ assert.throws(()=>R.checkSlot(s,{date:wed,time:"14:30",duration:60}),/horário de atendimento/);
+ assert.equal(R.workHours(s.settings,tue),null);assert.equal(R.dayCapacity(s,tue),0);
+ assert.throws(()=>R.checkSlot(s,{date:d,time:"10:00",duration:60}),/bloqueado/);
+ assert.equal(R.dayCapacity(s,d),120);
+ s.settings.agendaExceptions=[];assert.equal(R.workHours(s.settings,wed),null);
+});

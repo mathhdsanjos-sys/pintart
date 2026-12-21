@@ -78,3 +78,12 @@
 @media(max-width:520px){.customer-kpis{grid-template-columns:1fr}.profile-grid{grid-template-columns:1fr}}
 
 .studio-contact{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px 24px;padding:16px 0;border-bottom:1px solid var(--line)}.studio-contact dt{font-size:.82rem;color:var(--muted);margin-bottom:5px}.studio-contact dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}.studio-pix{background:var(--surface,#f8f6f2);border:1px solid var(--line);border-radius:12px;padding:16px;margin:18px 0}.studio-pix label{display:block;font-size:.85rem;margin:8px 0}.studio-pix-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.studio-pix-row input{flex:1;min-width:0;padding:10px;border:1px solid var(--line);border-radius:8px;background:white;color:var(--navy)}.studio-pix p{margin:8px 0 0}
+
+/* Versioned notices, separate shop and booking recommendations. */
+.portal-requirements{border:1px solid var(--line,#ded8d0);border-radius:10px;padding:14px;margin:16px 0;display:grid;gap:10px}
+.portal-requirements legend{font-weight:600;padding:0 6px}
+.portal-requirements .customer-consent{align-items:flex-start;white-space:normal;overflow-wrap:anywhere}
+.portal-requirements .customer-consent span{white-space:pre-wrap}
+.slot-recommended{display:block;font-size:10px;color:#356c58;font-weight:700}
+[data-product-card][hidden],#customer-products[hidden]{display:none!important}
+#product-category{max-width:200px}

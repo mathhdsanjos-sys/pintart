@@ -84,6 +84,8 @@
   }
   function workHours(cfg,date,legacyManual=false){
     if(!isDate(date))throw Error("Data inválida.");
+    const exception=(cfg.agendaExceptions||[]).find(x=>x.date===date);
+    if(exception)return exception.enabled?{start:exception.start,end:exception.end}:null;
     if(!cfg.weeklyHours&&legacyManual)return {start:cfg.start,end:cfg.end};
     const x=weeklyHours(cfg)[new Date(date+"T12:00:00Z").getUTCDay()];
     return x.enabled?{start:x.start,end:x.end}:null;

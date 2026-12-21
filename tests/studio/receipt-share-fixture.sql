@@ -16,6 +16,7 @@ begin
     jsonb_build_object('id',c1,'name','Share Fixture One','birth','1990-01-02','phone',p1,'email','share-fixture-one@example.invalid','cashback',0,'noshow',0,'consent',true),
     jsonb_build_object('id',c2,'name','Share Fixture Two','birth','1990-01-02','phone',p2,'email','share-fixture-two@example.invalid','cashback',0,'noshow',0,'consent',true)),
    'services',(p->'services')||jsonb_build_array(jsonb_build_object('id',svc,'name','Share Fixture Service','price',100,'duration',60,'active',true)),
+   'settings',(p->'settings')||'{"shop":true}'::jsonb,
    'mediaCategories',jsonb_build_object('gallery',jsonb_build_array('Referência Fixture'),'products',jsonb_build_array('Novidade Fixture')),
    'products',(p->'products')||jsonb_build_array(jsonb_build_object('id','share-fixture-product','name','Produto Fixture','cat','Novidade Fixture','desc','Teste','active',true,'image','','url','')));
   q:=public.pintart_admin_state('save',jsonb_build_object('version',v,'patch',p,'remove','[]'::jsonb));

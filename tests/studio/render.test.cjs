@@ -281,3 +281,10 @@ test("financeiro oferece gastos de relacionamento e contas fixas; agenda exibe b
  assert.match(html,/Bloquear horário/);assert.match(html,/&lt;Pessoal&gt;/);assert.match(html,/Horário bloqueado/);assert.doesNotMatch(html,/data-act="booking:10:30"/);
  assert.match(run("tab='blocks';agenda()"),/Remover/);
 });
+test("admin mostra exceções, termos versionados e métricas sem fabricar resultados",()=>{
+ const {run}=sandbox();
+ const hours=run("state.settings.agendaExceptions=[{date:'2027-01-04',enabled:false,start:'09:00',end:'18:00'}];agendaExceptionsPage()");
+ assert.match(hours,/04\/01\/2027/);
+ assert.match(run("state.settings.portalTermTopics=['<script>'];portalEditor()"),/&lt;script&gt;/);
+ assert.match(run("productMetricsMarkup()"),/Consulte um período/);
+});

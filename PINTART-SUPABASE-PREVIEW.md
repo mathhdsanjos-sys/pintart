@@ -5,7 +5,7 @@ Novo painel isolado acessível em **/studio/index.html** na implantação de Pre
 ## Configuração
 
 1. Use um projeto Supabase exclusivo para Pintart (não utilize o projeto da Mahda Motos).
-2. Aplique a migração SQL em supabase/migrations/20261219235900_pintart_admin_preview.sql apenas nesse projeto.
+2. Aplique a migração SQL em supabase/migrations/20261220031852_pintart_admin_preview.sql apenas nesse projeto.
 3. Autorize uma conta em pintart_private.admins por e-mail normalizado e confirmado. A inserção deve ser feita por administrador do banco, fora do cliente.
 4. Preencha somente a URL e a chave **publishable** em client/public/studio/config.js. A chave é pública por projeto; jamais inclua chave secreta/service role ou senha.
 5. Confirme que a autenticação Supabase exige confirmação do e-mail. Configure URL do site e destinos de redirecionamento para a URL de homologação na Vercel. Crie a conta pelo primeiro acesso, confirme o e-mail e faça login.
@@ -233,3 +233,17 @@ Validação: 103 testes JavaScript aprovados, fixture transacional do Supabase c
 ### Convites e recuperação de senha por e-mail
 
 O provedor SMTP padrão do Supabase não entrega convites/recuperação a clientes externos à equipe do projeto. SMTP personalizado está incluído no Free, mas precisa de um remetente e credenciais de um provedor de envio. Não registre chaves, senhas de SMTP ou de e-mail no GitHub ou JavaScript; configurar no Dashboard Supabase, Authentication > Emails > SMTP Settings. Verifique a autorização do remetente e as URLs de redirecionamento para o portal específico em Auth > URL Configuration. Confirmar uma conta piloto com entrega e redefinição reais antes da abertura da agenda. Não foi ativado provedor nem feito envio nesta etapa. Referência: https://supabase.com/docs/guides/auth/auth-smtp.
+
+## Etapa 19 — exceções de agenda, aceites e métricas reais
+
+- Agenda > Abertura e regras: cadastrar/editar/remover uma exceção por data; abrir um dia normalmente fechado, fechar um dia específico ou ajustar o intervalo. Não cancela atendimentos anteriores; novos horários, recorrências e bloqueios continuam sujeitos à validação de disponibilidade.
+- Aparência e regras: editar os tópicos do termo (um por linha), cada qual com aceite individual e versão derivada do conteúdo. A cliente aceita no cadastro e, quando houver pendências, antes de novas solicitações. Comunicados marcados como obrigatórios exigem aceite separado e não reaparecem depois de aceitos na mesma versão. A profissional consulta o histórico por cliente. Nenhum texto jurídico ou horário foi configurado automaticamente.
+- Agenda da cliente: recomendações de horários adjacentes a visitas, quando habilitado o agrupamento; alternativa de procedimento após exceder o prazo de manutenção, se configurada. Um reajuste futuro aplicável a uma nova solicitação normal exige confirmação expressa do valor; esse aceite fica auditado. Não se aplica ainda às propostas de reagendamento e fila de espera.
+- Vitrine: aba própria quando habilitada, seleção de categoria, eventos de visualização e clique autenticados, deduplicados por cliente/produto/dia. Métricas administrativas por período, produto, categoria e origem declarada; exportação CSV. Cliques não provam vendas.
+- Funções privilegiadas do login por telefone e gateway do portal movidas para o esquema privado; as rotas públicas são wrappers invocadores com permissões restritas. Mantida a limitação de tentativas e o isolamento entre clientes. Telefone e nascimento, embora solicitados como único acesso, não equivalem a comprovar a posse do telefone.
+- Backup operacional v5 inclui aceites e eventos da vitrine; formatos anteriores continuam verificáveis.
+- Histórico local de migrações reconciliado com o banco, sem reescrever a tabela de controle remota.
+
+Validação: 152 testes JavaScript e fixtures transacionais, sem manter clientes de teste nem modificar a agenda real. A abertura do portal, publicação de novos termos e ativação de comunicações continuam sob controle da profissional. Não foram contratados serviços pagos; envio efetivo de e-mails depende de credencial Brevo válida no cofre e de teste de entrega; WhatsApp automatizado/PDF anexado diretamente exige fluxo compatível com o dispositivo ou integração oficial. A publicação na branch principal, a autenticação real no dispositivo da profissional e a verificação de entrega externa não estão certificadas por estes testes.
+
+Compatibilidade: enquanto as novas tabelas de aceite e métricas estiverem vazias, o backup ainda entrega v4 para a interface anterior; a partir do primeiro registro entrega v5, sem omitir registros. Os testes de backup passaram nos dois formatos.

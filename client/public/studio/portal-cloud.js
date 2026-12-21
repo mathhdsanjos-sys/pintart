@@ -75,9 +75,10 @@
    phoneToken=result.token;
    try{return await rpc("catalog")}catch(err){await logout();throw err}
  }
+ async function publicTerms(){return http("/rest/v1/rpc/pintart_public_terms",{})}
  async function registerPhone(data){
    await logout();
-   const result=await http("/rest/v1/rpc/pintart_phone_signup",{args:{name:data.name,phone:window.PintartPhone.normalize(data.phone,true),birth:data.birth,email:data.email||"",accept:data.accept===true}});
+   const result=await http("/rest/v1/rpc/pintart_phone_signup",{args:{name:data.name,phone:window.PintartPhone.normalize(data.phone,true),birth:data.birth,email:data.email||"",accept:data.accept===true,...(data.terms?{terms:data.terms}:{})}});
    if(!result?.ok)throw Error("Não foi possível criar o cadastro. Se já possui cadastro, use Entrar; caso contrário, confira os dados ou fale com o estúdio.");
    return loginPhone(data.phone,data.birth);
  }
@@ -126,5 +127,5 @@
    const redirect=location.origin+location.pathname;
    await http("/auth/v1/recover?redirect_to="+encodeURIComponent(redirect),{email});
  }
- window.PintartPortal=Object.freeze({loginPhone,registerPhone,workspace,sharedReceipt,login,verify,logout,rpc,beginInvitation,finishInvitation,recover,hasSession:()=>!!phoneToken||ready()&&!invitation});
+ window.PintartPortal=Object.freeze({loginPhone,registerPhone,publicTerms,workspace,sharedReceipt,login,verify,logout,rpc,beginInvitation,finishInvitation,recover,hasSession:()=>!!phoneToken||ready()&&!invitation});
 })();
