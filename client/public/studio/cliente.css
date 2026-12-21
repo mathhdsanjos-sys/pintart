@@ -87,3 +87,20 @@
 .slot-recommended{display:block;font-size:10px;color:#356c58;font-weight:700}
 [data-product-card][hidden],#customer-products[hidden]{display:none!important}
 #product-category{max-width:200px}
+
+/* Authenticated educational area */
+.academy-courses{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:14px}
+.academy-course-tile,.academy-module{padding:16px;border:1px solid #e3ded7;border-radius:12px;background:#fdfbf8}
+.academy-progress{display:flex;align-items:center;gap:12px;margin-top:12px}
+.academy-progress progress,.academy-module progress{height:10px;accent-color:#9d7956;flex:1;width:100%}
+.academy-study{display:grid;grid-template-columns:minmax(180px,240px) minmax(0,1fr);gap:18px;margin-top:18px}
+.academy-curriculum{display:flex;flex-direction:column;gap:8px}
+.academy-lesson-btn,.academy-material-btn{display:block;text-align:left;max-width:100%;overflow-wrap:anywhere;margin:8px 0}
+.academy-lesson-btn{width:100%}
+.academy-video{aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:#14283d;margin:12px 0}
+.academy-video iframe{display:block;border:0;width:100%;height:100%}
+.academy-comment{padding:14px 0;border-bottom:1px solid #e3ded7;overflow-wrap:anywhere;white-space:pre-wrap}
+.academy-reply{padding:10px 14px;border-left:3px solid #ac8963;background:#f7f3ec}
+#customer-academy h3,#academy-lesson h2{margin-top:18px}
+#customer-academy a.btn{text-decoration:none}
+@media(max-width:680px){.academy-study{grid-template-columns:1fr}.academy-curriculum{max-height:320px;overflow:auto}}

@@ -1,0 +1,39 @@
+"use strict";
+const {test}=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path"),vm=require("node:vm");
+const load=name=>fs.readFileSync(path.join(__dirname,"../../client/public/studio",name),"utf8");
+const context={window:{},URL,TextEncoder,Uint8Array,btoa,atob};
+vm.runInNewContext(load("academy.js"),context);
+const academy=context.window.StudioAcademy;
+test("links de vídeo são normalizados para domínios autorizados, inclusive Vimeo privado",()=>{
+ assert.equal(academy.video("https://youtu.be/abcdefghijk?t=23"),"https://www.youtube-nocookie.com/embed/abcdefghijk");
+ assert.equal(academy.video("https://www.youtube.com/watch?v=abcdefghijk"),"https://www.youtube-nocookie.com/embed/abcdefghijk");
+ assert.equal(academy.video("https://vimeo.com/1234567/abc123"),"https://player.vimeo.com/video/1234567?h=abc123");
+ for(const url of ["javascript:alert(1)","https://youtube.com.evil.example/watch?v=abcdefghijk","https://evil.example/abcdefghijk","https://user:pass@youtube.com/watch?v=abcdefghijk","http://youtu.be/abcdefghijk"])assert.throws(()=>academy.video(url));
+ assert.throws(()=>academy.group("https://chat.whatsapp.com.evil.example/abc"));assert.equal(academy.group("https://chat.whatsapp.com/abc123"),"https://chat.whatsapp.com/abc123");
+});
+test("progresso conta somente aulas obrigatórias e não certifica curso vazio",()=>{
+ assert.equal(academy.percent([]),0);
+ assert.equal(academy.percent([{required:false,completed:true}]),0);
+ assert.equal(academy.percent([{required:true,completed:true},{required:true,completed:false},{required:false,completed:true}]),50);
+});
+test("certificado é um PDF com xref consistente e texto em WinAnsi",()=>{
+ const c={student:"Aluna Fictícia (Teste)",course:"Manutenção em gel",hours:4,instructor:"Raquel Milene Prust",certificate_text:"Parabéns!",issued_on:"2026-12-21",code:"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"};
+ const pdf=Buffer.from(academy.certificate(c)).toString("ascii");
+ assert.match(pdf,/^%PDF-1\.4/);assert.match(pdf,/Aluna Fict\\355cia \\\(Teste\\\)/);
+ const start=Number(pdf.match(/startxref\n(\d+)/)[1]);assert.equal(pdf.slice(start,start+4),"xref");
+ const entries=pdf.slice(start).match(/\d{10} 00000 n/g);entries.forEach((entry,i)=>assert.equal(pdf.slice(Number(entry.slice(0,10)),Number(entry.slice(0,10))+7),(i+1)+" 0 obj"));
+ assert.throws(()=>academy.certificate({...c,student:""}));
+});
+test("arquivos PDF são limitados e conferidos",async()=>{
+ const file=(value,size)=>({size:size??value.length,arrayBuffer:async()=>new TextEncoder().encode(value).buffer});
+ const b64=await academy.upload(file("%PDF-1.4"));assert.equal(Buffer.from(b64,"base64").toString(),"%PDF-1.4");
+ await assert.rejects(academy.upload(file("<html>evil</html>")),/precisa ser um PDF/);
+ await assert.rejects(academy.upload(file("%PDF-1.4",1000001)),/até 1 MB/);
+});
+test("portal prevê navegação, progresso, comentários, CSP de vídeo e validação",()=>{
+ const js=load("cliente.js"),html=load("cliente.html"),portal=load("portal-cloud.js");
+ for(const x of ["Meus cursos","Marcar como concluída","Retomar última aula","Validar certificado","Dúvida enviada para moderação","Grupo de suporte"])assert.ok(js.includes(x));
+ assert.match(html,/frame-src https:\/\/www\.youtube-nocookie\.com https:\/\/player\.vimeo\.com/);
+ assert.match(portal,/action!=="verify"&&!phoneToken/);
+ assert.match(portal,/\["verify","list","detail","lesson","complete","comment","download"\]/);
+});

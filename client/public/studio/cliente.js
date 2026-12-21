@@ -23,9 +23,9 @@
  function phoneField(){return '<div class="field"><label for="phone">WhatsApp com código do país e DDD</label><input type="tel" id="phone" name="phone" autocomplete="tel" inputmode="tel" value="+55" placeholder="+55 (47) 99999-9999" maxlength="30" required><small class="muted">Brasil: +55 · informe o DDD da sua região e o número.</small></div>'}
  function phoneInput(form){form.elements.phone?.addEventListener("blur",()=>{try{form.elements.phone.value=window.PintartPhone.normalize(form.elements.phone.value,true)}catch{}})}
  function loginPage(message=""){
-   imageObserver?.disconnect();productObserver?.disconnect();productSeen.clear();catalog=null;quote=null;factors=[];
-   root.innerHTML='<div class="auth-wrap"><section class="auth-card"><img class="official-login-logo" src="./logo-pintart.webp" alt="Pintart Esmalteria"><h1>Área da cliente</h1><p class="muted">'+(receiptKey?'<strong>Entre para acessar seu recibo de pagamento.</strong>':'Entre com o telefone e a data de nascimento cadastrados no estúdio.')+'</p><form id="customer-login">'+phoneField()+'<div class="field"><label for="birth">Data de nascimento</label><input type="date" id="birth" name="birth" autocomplete="bday" min="1900-01-01" required></div><div id="customer-message" role="status" class="auth-message">'+e(message)+'</div><button class="btn primary" type="submit">Entrar</button></form><div class="auth-register"><p class="small muted">Ainda não tem cadastro? Crie seu perfil sem precisar agendar.</p><button class="btn" id="create-profile" type="button">Criar meu perfil</button></div></section></div>';
-   const form=root.querySelector("form");phoneInput(form);root.querySelector("#create-profile").onclick=()=>registrationPage();
+   imageObserver?.disconnect();productObserver?.disconnect();productSeen.clear();catalog=null;quote=null;factors=[];activeAcademy=null;
+   root.innerHTML='<div class="auth-wrap"><section class="auth-card"><img class="official-login-logo" src="./logo-pintart.webp" alt="Pintart Esmalteria"><h1>Área da cliente</h1><p class="muted">'+(receiptKey?'<strong>Entre para acessar seu recibo de pagamento.</strong>':'Entre com o telefone e a data de nascimento cadastrados no estúdio.')+'</p><form id="customer-login">'+phoneField()+'<div class="field"><label for="birth">Data de nascimento</label><input type="date" id="birth" name="birth" autocomplete="bday" min="1900-01-01" required></div><div id="customer-message" role="status" class="auth-message">'+e(message)+'</div><button class="btn primary" type="submit">Entrar</button></form><div class="auth-register"><p class="small muted">Ainda não tem cadastro? Crie seu perfil sem precisar agendar.</p><button class="btn" id="create-profile" type="button">Criar meu perfil</button><button class="btn" id="validate-certificate" type="button">Validar certificado</button></div></section></div>';
+   const form=root.querySelector("form");phoneInput(form);root.querySelector("#create-profile").onclick=()=>registrationPage();root.querySelector("#validate-certificate").onclick=()=>academyVerifyPage();
    form.elements.birth.max=new Date().toLocaleDateString("sv-SE",{timeZone:"America/Sao_Paulo"});
    form.onsubmit=ev=>{ev.preventDefault();const f=new FormData(form);lock(form,async()=>{
      catalog=await api.loginPhone(f.get("phone"),f.get("birth"));await showPage()
@@ -35,7 +35,7 @@
  const acceptanceItems=items=>(items||[]).map(x=>({kind:x.kind,id:x.id,version:x.version}));
  function requirementsFields(items){return items.length?'<fieldset class="portal-requirements"><legend>Leia e confirme cada item</legend>'+items.map((x,i)=>'<label class="customer-consent"><input type="checkbox" name="ack'+i+'" required><span>'+(x.title?'<strong>'+e(x.title)+'</strong> ':'')+e(x.text)+'</span></label>').join("")+'</fieldset>':''}
  async function registrationPage(){
-  if(busy)return;busy=true;catalog=null;quote=null;factors=[];
+  if(busy)return;busy=true;catalog=null;quote=null;factors=[];activeAcademy=null;
   root.innerHTML='<div class="auth-wrap"><section class="auth-card"><p>Carregando termo de compromisso…</p></section></div>';
   let terms;
   try{terms=await api.publicTerms();if(!Array.isArray(terms))throw Error("Termo indisponível.")}catch(err){busy=false;loginPage("Não foi possível carregar o termo. Tente novamente.");return}finally{busy=false;}
@@ -155,19 +155,87 @@
    };
    if(selector)selector.onchange=watch;target.querySelectorAll('[data-product-click]').forEach(a=>a.onclick=()=>{record(a.dataset.productClick,'view');record(a.dataset.productClick,'click')});watch();
  }
+ let activeAcademy=null;
+ function academyVerifyPage(){
+   root.innerHTML='<div class="auth-wrap"><section class="auth-card"><img class="official-login-logo" src="./logo-pintart.webp" alt="Pintart Esmalteria"><h1>Validar certificado</h1><form id="verify-cert"><div class="field"><label for="cert-code">Código de validação</label><input id="cert-code" name="code" maxlength="36" required></div><div class="field"><label for="cert-name">Nome completo conforme certificado</label><input id="cert-name" name="student" maxlength="200" required></div><button class="btn primary" type="submit">Validar</button><button class="btn" id="verify-back" type="button">Voltar</button></form><div id="customer-message" role="status"></div><div id="certificate-result"></div></section></div>';
+   root.querySelector("#verify-back").onclick=()=>loginPage();
+   const form=root.querySelector("#verify-cert");
+   form.onsubmit=ev=>{ev.preventDefault();const f=new FormData(form);lock(form,async()=>{
+     const result=await api.academy("verify",{code:f.get("code").trim(),student:f.get("student").trim()});
+     root.querySelector("#certificate-result").innerHTML=result.valid?'<div class="callout"><strong>Certificado válido</strong><p>'+e(result.course)+'</p><p>'+e(result.hours)+' h · '+e(date(result.issued_on))+'</p></div>':'<p class="muted">Certificado não localizado. Confira o código e o nome completo.</p>';
+   })};
+ }
+ const academyProgress=(p)=>'<div class="academy-progress"><progress max="100" value="'+e(Number(p.percent)||0)+'" aria-label="Progresso"></progress><strong>'+e(Number(p.percent)||0)+'%</strong></div><p class="small muted">'+e(p.done)+' de '+e(p.total)+' aulas obrigatórias concluídas</p>';
+ async function loadAcademy(){
+   const target=root.querySelector("#customer-academy");if(!target)return;activeAcademy=null;
+   target.innerHTML='<h2>Meus cursos</h2><p class="muted">Carregando…</p>';
+   try{
+     const rows=await api.academy("list");if(!target.isConnected||target.hidden)return;
+     target.innerHTML='<h2>Meus cursos</h2>'+(rows.length?'<div class="academy-courses">'+rows.map(c=>'<article class="academy-course-tile"><h3>'+e(c.title)+'</h3><p class="editorial-copy">'+e(c.description)+'</p><p>'+e(c.hours)+' h</p>'+academyProgress(c.progress)+'<button class="btn primary" data-academy-course="'+e(c.id)+'">Acessar curso</button></article>').join("")+'</div>':'<p class="muted">Você ainda não possui cursos liberados. Consulte a profissional para obter acesso.</p>');
+     target.querySelectorAll("[data-academy-course]").forEach(b=>b.onclick=()=>academyOpen(b.dataset.academyCourse));
+   }catch(err){if(target.isConnected&&!target.hidden){target.innerHTML='<h2>Meus cursos</h2><p class="muted">'+e(err.message)+'</p><button class="btn" data-academy-retry>Atualizar</button>';target.querySelector("[data-academy-retry]").onclick=()=>loadAcademy();msg(err.message)}}
+ }
+ async function academyWork(fn){if(busy)return;busy=true;try{await fn()}catch(err){msg(err.message)}finally{busy=false}}
+ async function academyOpen(cid,resume=false){
+   await academyWork(async()=>{
+     const c=await api.academy("detail",{course:cid});activeAcademy=c;
+     const target=root.querySelector("#customer-academy");if(!target||target.hidden)return;
+     academyCourseMarkup(c);
+     if(resume&&c.modules.some(m=>m.lessons.some(l=>l.id===c.last_lesson)))await academyShowLesson(c.last_lesson);
+   });
+ }
+ function academyCourseMarkup(c){
+   const target=root.querySelector("#customer-academy");if(!target||target.hidden)return;
+   const canResume=c.modules.some(m=>m.lessons.some(l=>l.id===c.last_lesson));
+   target.innerHTML='<div class="actions"><button class="btn" data-academy-back>Meus cursos</button>'+(c.support_url?'<a class="btn" href="'+e(window.StudioAcademy.group(c.support_url))+'" target="_blank" rel="noopener noreferrer">Grupo de suporte</a>':'')+'</div><h2>'+e(c.title)+'</h2><p class="editorial-copy">'+e(c.description)+'</p>'+academyProgress(c.progress)+
+     '<div id="academy-cert">'+academyCertMarkup(c)+'</div>'+(canResume?'<button class="btn primary" data-academy-lesson="'+e(c.last_lesson)+'">Retomar última aula</button>':'')+
+     '<div class="academy-study"><aside class="academy-curriculum" aria-label="Módulos">'+(c.modules.length?c.modules.map(m=>'<section class="academy-module"><h3>'+e(m.title)+'</h3><progress max="100" value="'+window.StudioAcademy.percent(m.lessons)+'" aria-label="Progresso do módulo"></progress>'+m.lessons.map(l=>'<button class="btn academy-lesson-btn" data-academy-lesson="'+e(l.id)+'">'+(l.completed?'✓ ':'')+e(l.title)+(l.required?'':' · Opcional')+'</button>').join("")+'</section>').join(""):'<p class="muted">Nenhuma aula disponível.</p>')+'</aside><div id="academy-lesson"><p class="muted">Selecione uma aula.</p></div></div>';
+   target.querySelector("[data-academy-back]").onclick=()=>{if(!busy)loadAcademy()};
+   target.querySelectorAll("[data-academy-lesson]").forEach(b=>b.onclick=()=>academyWork(()=>academyShowLesson(b.dataset.academyLesson)));
+   academyBindCert(c);
+ }
+ function academyCertMarkup(c){
+   return c.certificate?'<div class="callout"><strong>Seu certificado está disponível!</strong><p>Baixe o PDF emitido em seu nome.</p><button class="btn primary" data-academy-certificate>Baixar certificado PDF</button></div>':'<p class="small muted">Certificado liberado ao concluir '+e(c.threshold)+'% das aulas obrigatórias.</p>';
+ }
+ function academyBindCert(c){
+   const target=root.querySelector("[data-academy-certificate]");
+   if(target)target.onclick=()=>{try{window.StudioAcademy.download(window.StudioAcademy.certificate(c.certificate),"Certificado "+c.title)}catch(err){msg(err.message)}};
+ }
+ async function academyShowLesson(lid){
+   const c=activeAcademy;if(!c)return;
+   const l=await api.academy("lesson",{course:c.id,lesson:lid});
+   if(activeAcademy!==c)return;
+   const target=root.querySelector("#academy-lesson");if(!target)return;
+   c.last_lesson=l.id;
+   const video=l.video?window.StudioAcademy.video(l.video):"";
+   target.innerHTML='<article><h2>'+e(l.title)+'</h2>'+(video?'<div class="academy-video"><iframe src="'+e(video)+'" title="'+e(l.title)+'" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></div>':'')+'<p class="editorial-copy">'+e(l.description)+'</p><button class="btn primary" data-academy-complete '+(l.completed?'disabled':'')+'>'+(l.completed?'✓ Aula concluída':'Marcar como concluída')+'</button>'+
+   '<h3>Materiais complementares</h3>'+(l.materials.length?l.materials.map(m=>'<button class="btn academy-material-btn" data-academy-download="'+e(m.id)+'">'+e(m.title)+' · PDF ('+Math.ceil(m.size/1000)+' KB)</button>').join(""):'<p class="small muted">Nenhum material disponível.</p>')+
+   '<h3>Dúvidas e comentários</h3>'+(l.comments.map(q=>'<div class="academy-comment"><strong>'+e(q.mine?'Você':q.author)+'</strong>'+(q.mine&&q.status!=="published"?'<span class="small muted"> · '+(q.status==="pending"?'Aguardando moderação':'Oculto')+'</span>':'')+'<p>'+e(q.body)+'</p>'+(q.reply?'<div class="academy-reply"><strong>Resposta da instrutora</strong><p>'+e(q.reply)+'</p></div>':'')+'</div>').join(""))+
+   '<form id="academy-comment-form"><div class="field"><label for="academy-comment">Enviar uma dúvida</label><textarea id="academy-comment" name="body" maxlength="1500" required></textarea><small class="muted">Não inclua dados pessoais. O comentário será revisado antes de ser publicado às outras alunas.</small></div><button class="btn" type="submit">Enviar</button></form></article>';
+   target.querySelector("[data-academy-complete]").onclick=()=>academyWork(async()=>{
+     const r=await api.academy("complete",{course:c.id,lesson:l.id});
+     const fresh=await api.academy("detail",{course:c.id});activeAcademy=fresh;academyCourseMarkup(fresh);await academyShowLesson(l.id);
+     msg(r.certificate?"Parabéns! Seu certificado está disponível.":"Aula concluída. Progresso salvo.");
+   });
+   target.querySelectorAll("[data-academy-download]").forEach(b=>b.onclick=()=>academyWork(async()=>{
+     const r=await api.academy("download",{course:c.id,lesson:l.id,id:b.dataset.academyDownload});window.StudioAcademy.download(window.StudioAcademy.pdfBytes(r.pdf),r.title);
+   }));
+   const form=target.querySelector("#academy-comment-form");
+   form.onsubmit=ev=>{ev.preventDefault();const f=new FormData(form);lock(form,async()=>{await api.academy("comment",{course:c.id,lesson:l.id,body:f.get("body")});await academyShowLesson(l.id);msg("Dúvida enviada para moderação.")})};
+ }
  function portalEditorial(c){
    return (Array.isArray(c.notices)?c.notices:[]).map(n=>'<div class="portal-notice" role="status"><strong>'+e(n.name)+'</strong><p class="editorial-copy">'+e(n.text)+'</p></div>').join('')+
-   '<nav class="customer-tabs" aria-label="Área da cliente">'+[["overview","Visão geral"],["booking","Agenda"],["inspirations","Inspirações"],...((c.media||[]).some(x=>x.type==="products")?[["products","Vitrine"]]:[]),["profile","Meu perfil"],["rules","Regras do estúdio"],["about","Sobre o estúdio"]].map(([key,label])=>'<button class="btn'+(key==='overview'?' primary':'')+'" type="button" data-customer-tab="'+key+'"'+(key==='overview'?' aria-current="page"':'')+'>'+label+'</button>').join('')+'</nav>';
+   '<nav class="customer-tabs" aria-label="Área da cliente">'+[["overview","Visão geral"],["booking","Agenda"],["inspirations","Inspirações"],["academy","Meus cursos"],...((c.media||[]).some(x=>x.type==="products")?[["products","Vitrine"]]:[]),["profile","Meu perfil"],["rules","Regras do estúdio"],["about","Sobre o estúdio"]].map(([key,label])=>'<button class="btn'+(key==='overview'?' primary':'')+'" type="button" data-customer-tab="'+key+'"'+(key==='overview'?' aria-current="page"':'')+'>'+label+'</button>').join('')+'</nav>';
  }
- const workspaceSections={overview:"#customer-overview",booking:".customer-grid",inspirations:"#customer-inspirations",products:"#customer-products",profile:"#customer-profile",rules:"#customer-rules",about:"#customer-about"};
+ const workspaceSections={overview:"#customer-overview",booking:".customer-grid",inspirations:"#customer-inspirations",academy:"#customer-academy",products:"#customer-products",profile:"#customer-profile",rules:"#customer-rules",about:"#customer-about"};
  function bindEditorialTabs(){
    const tabs=root.querySelectorAll("[data-customer-tab]");
    tabs.forEach(btn=>btn.onclick=()=>{if(busy)return;const tab=btn.dataset.customerTab;
      Object.entries(workspaceSections).forEach(([k,sel])=>{const section=root.querySelector(sel);if(section)section.hidden=k!==tab});
      tabs.forEach(b=>{const active=b===btn;b.classList.toggle("primary",active);if(active)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")});
      msg("");
-     if(tab!=="products")productObserver?.disconnect();
-     const fn={overview:loadOverview,profile:loadProfile,inspirations:loadInspirations,booking:refreshCustomerHistory,products:async()=>bindProducts()}[tab];
+     if(tab!=="products")productObserver?.disconnect();if(tab!=="academy"){activeAcademy=null;const a=root.querySelector("#customer-academy");if(a)a.innerHTML="";}
+     const fn={overview:loadOverview,profile:loadProfile,inspirations:loadInspirations,academy:loadAcademy,booking:refreshCustomerHistory,products:async()=>bindProducts()}[tab];
      if(fn)fn().catch(err=>msg(err.message));
    });
  }
@@ -276,7 +344,7 @@
    if(receiptKey)return sharedReceiptPage();
    if(catalog.content?.requirements?.length)return showRequirements(catalog.content.requirements);
    quote=null;const content=catalog.content||{};
-   root.innerHTML='<div class="portal"><header class="portalheader"><div class="portal-brand">'+(publicImage(content.logo,content.studio||'Pintart','portal-logo')||'<img class="portal-logo official-portal-logo" src="./logo-pintart.webp" alt="Pintart Esmalteria">')+'<span class="portal-brand-name">'+e(content.studio||'Pintart')+'</span></div><button class="btn" id="customer-logout">Sair</button></header><section class="customer-hero">'+publicImage(content.cover,'Capa do estúdio','portal-cover')+'<div><p class="portal-greeting">Olá, '+e(catalog.name)+'!</p><h1>'+e(content.title||'Seu tempo, seu cuidado.')+'</h1><p>'+e(content.subtitle||'Escolha seu cuidado e acompanhe suas visitas ao estúdio.')+'</p></div></section>'+portalEditorial(content)+'<div id="customer-message" role="status"></div><section class="card panel" id="customer-overview"><p>Carregando visão geral…</p></section><section class="card panel" id="customer-profile" hidden></section><section class="card panel" id="customer-inspirations" hidden></section><div class="customer-grid" hidden><section class="card panel"><h2>Solicitar um horário</h2>'+(catalog.priority_enabled?'<p class="muted small">'+(catalog.recurring?'Você tem acesso preferencial aos novos horários.':'As vagas são abertas quando a meta de recorrentes é atingida ou até '+e(catalog.release_days)+' dias antes da data.'+(catalog.wait_open?' Você pode entrar na lista de espera.':''))+'</p>':'')+''+(catalog.open&&catalog.services.length?'<form id="customer-booking"><div class="field"><label for="service">Procedimento</label><select id="service" name="service" required><option value="">Selecione</option>'+catalog.services.map(s=>'<option value="'+e(s.id)+'">'+e(s.name)+' · a partir de '+e(money(s.price))+'</option>').join("")+'</select></div><div class="field"><label for="date">Data desejada</label><input type="date" name="date" id="date" min="'+e(catalog.today)+'" required></div><button class="btn" type="submit">Consultar horários</button>'+(catalog.wait_open?'<div class="field" style="margin-top:18px"><label for="wait-period">Período da lista de espera</label><select id="wait-period" name="period"><option value="any">Qualquer horário</option><option value="morning">Manhã</option><option value="afternoon">Tarde</option><option value="exact">Horário específico</option></select></div><div class="field" id="wait-exact" hidden><label for="wait-time">Horário desejado (intervalos de 30 minutos)</label><input type="time" name="desired_time" id="wait-time" step="60"></div><button class="btn smallbtn" type="button" id="wait-join">Entrar na lista de espera</button><p class="small muted">Se uma vaga compatível surgir, você poderá aceitar a oferta nos seus registros. A profissional ainda precisa confirmar.</p>':'')+'</form><div id="customer-slots"></div><p class="small muted" style="margin-top:14px">O pedido não reserva horário. Após a aprovação, acompanhe o atendimento; se houver sinal exigido, a confirmação depende da conferência do crédito.</p>':'<div class="callout">'+(catalog.open?'O catálogo ainda não possui serviços ativos.':'A agenda online está fechada no momento.')+'</div>')+'</section><section class="card panel" id="customer-history"><p class="muted">Carregando seus registros…</p></section></div><section class="card panel" id="customer-rules" hidden><h2>Regras do estúdio</h2>'+(content.rules?'<p class="editorial-copy">'+e(content.rules)+'</p>':'<p class="muted">Nenhuma regra publicada no momento. Consulte o estúdio.</p>')+'</section>'+studioContent(content)+productContent(content)+'</div>';
+   root.innerHTML='<div class="portal"><header class="portalheader"><div class="portal-brand">'+(publicImage(content.logo,content.studio||'Pintart','portal-logo')||'<img class="portal-logo official-portal-logo" src="./logo-pintart.webp" alt="Pintart Esmalteria">')+'<span class="portal-brand-name">'+e(content.studio||'Pintart')+'</span></div><button class="btn" id="customer-logout">Sair</button></header><section class="customer-hero">'+publicImage(content.cover,'Capa do estúdio','portal-cover')+'<div><p class="portal-greeting">Olá, '+e(catalog.name)+'!</p><h1>'+e(content.title||'Seu tempo, seu cuidado.')+'</h1><p>'+e(content.subtitle||'Escolha seu cuidado e acompanhe suas visitas ao estúdio.')+'</p></div></section>'+portalEditorial(content)+'<div id="customer-message" role="status"></div><section class="card panel" id="customer-overview"><p>Carregando visão geral…</p></section><section class="card panel" id="customer-profile" hidden></section><section class="card panel" id="customer-inspirations" hidden></section><section class="card panel" id="customer-academy" hidden></section><div class="customer-grid" hidden><section class="card panel"><h2>Solicitar um horário</h2>'+(catalog.priority_enabled?'<p class="muted small">'+(catalog.recurring?'Você tem acesso preferencial aos novos horários.':'As vagas são abertas quando a meta de recorrentes é atingida ou até '+e(catalog.release_days)+' dias antes da data.'+(catalog.wait_open?' Você pode entrar na lista de espera.':''))+'</p>':'')+''+(catalog.open&&catalog.services.length?'<form id="customer-booking"><div class="field"><label for="service">Procedimento</label><select id="service" name="service" required><option value="">Selecione</option>'+catalog.services.map(s=>'<option value="'+e(s.id)+'">'+e(s.name)+' · a partir de '+e(money(s.price))+'</option>').join("")+'</select></div><div class="field"><label for="date">Data desejada</label><input type="date" name="date" id="date" min="'+e(catalog.today)+'" required></div><button class="btn" type="submit">Consultar horários</button>'+(catalog.wait_open?'<div class="field" style="margin-top:18px"><label for="wait-period">Período da lista de espera</label><select id="wait-period" name="period"><option value="any">Qualquer horário</option><option value="morning">Manhã</option><option value="afternoon">Tarde</option><option value="exact">Horário específico</option></select></div><div class="field" id="wait-exact" hidden><label for="wait-time">Horário desejado (intervalos de 30 minutos)</label><input type="time" name="desired_time" id="wait-time" step="60"></div><button class="btn smallbtn" type="button" id="wait-join">Entrar na lista de espera</button><p class="small muted">Se uma vaga compatível surgir, você poderá aceitar a oferta nos seus registros. A profissional ainda precisa confirmar.</p>':'')+'</form><div id="customer-slots"></div><p class="small muted" style="margin-top:14px">O pedido não reserva horário. Após a aprovação, acompanhe o atendimento; se houver sinal exigido, a confirmação depende da conferência do crédito.</p>':'<div class="callout">'+(catalog.open?'O catálogo ainda não possui serviços ativos.':'A agenda online está fechada no momento.')+'</div>')+'</section><section class="card panel" id="customer-history"><p class="muted">Carregando seus registros…</p></section></div><section class="card panel" id="customer-rules" hidden><h2>Regras do estúdio</h2>'+(content.rules?'<p class="editorial-copy">'+e(content.rules)+'</p>':'<p class="muted">Nenhuma regra publicada no momento. Consulte o estúdio.</p>')+'</section>'+studioContent(content)+productContent(content)+'</div>';
    bindEditorialTabs();
    const copyPix=root.querySelector('[data-copy-studio-pix]');
    if(copyPix)copyPix.onclick=async()=>{const field=root.querySelector('#studio-pix');try{await navigator.clipboard.writeText(field.value);msg("Chave Pix copiada.")}catch{field.focus();field.select();msg("Selecione e copie a chave Pix.")}};

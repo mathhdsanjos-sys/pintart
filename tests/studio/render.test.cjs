@@ -298,3 +298,12 @@ test("fila não simula envio nem abre link de cliente sem ação",()=>{
  assert.match(html,/Preparar mensagem/);assert.match(html,/WhatsApp fica manual/);assert.match(html,/&lt;script&gt;/);assert.doesNotMatch(html,/wa\.me/);
  const history=run("careRowsMarkup([{id:'x',label:'Cliente',kind:'post_application',status:'done',manual_sent:true,record_status:'done',outcomes:[{outcome:'needs_return',note:'observação'}]}])");assert.match(history,/Envio manual confirmado/);assert.match(history,/Precisa de retorno/);
 });
+
+test("área de membros mantém vitrine independente e dados escapados",()=>{
+ const {run}=sandbox();
+ assert.match(run("courses()"),/Catálogo e divulgação/);
+ const html=run(`tab='members';academyRows=[{id:'c',title:'<Privado>',hours:5,students:1,active:false}];courses()`);
+ assert.match(html,/&lt;Privado&gt;/);assert.match(html,/academyOpen:c/);
+ const detail=run(`academyCurrent={id:'c',title:'Curso',description:'<restrito>',active:true,hours:5,threshold:100,modules:[{id:'m',position:1,title:'Módulo',active:true,lessons:[{id:'l',position:1,title:'<Aula>',required:true,active:true}]}],enrollments:[{id:'e',name:'<Aluna>',client_id:'x',progress:{percent:50},active:true,certificate:false}]};courses()`);
+ assert.match(detail,/&lt;Aula&gt;/);assert.match(detail,/&lt;Aluna&gt;/);assert.match(detail,/academyEnrollToggle:e/);assert.match(detail,/academyLessonOpen:l/);
+});

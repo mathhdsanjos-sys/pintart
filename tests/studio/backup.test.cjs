@@ -115,3 +115,12 @@ test("backup v5 preserva aceites versionados e métricas de produtos",async()=>{
  assert.equal(backup.inspect(decoded).groups.length,18);
  assert.equal(backup.compare(decoded,data).identical,true);
 });
+
+test("backup operacional v6 inclui toda a área de membros, inclusive materiais",async()=>{
+ const x=complete();x.schemaVersion=6;
+ for(const name of ["receipts","phone_identities","recurring_moves","customer_details","customer_balance_events","customer_inspiration_uploads","customer_inspiration_favorites","portal_acknowledgments","portal_product_events","academy_courses","academy_modules","academy_lessons","academy_enrollments","academy_progress","academy_comments","academy_materials","academy_certificates"]){x.records[name]=[];x.counts[name]=0}
+ x.records.academy_materials=[{id:"material",pdf_base64:"JVBERi0xLjQ="}];x.counts.academy_materials=1;
+ const archive=await backup.encrypt(x,pass);const decoded=await backup.decrypt(archive,pass);
+ assert.equal(decoded.records.academy_materials[0].pdf_base64,"JVBERi0xLjQ=");
+ assert.ok(backup.inspect(decoded).groups.some(g=>g.name==="Apostilas privadas"&&g.count===1));
+});

@@ -53,6 +53,13 @@
    await ensure();
    return http("/rest/v1/rpc/pintart_portal",{action,args},true);
  }
+ async function academy(action,args={}){
+   if(action!=="verify"&&!phoneToken)throw Error("Entre com seu telefone e data de nascimento.");
+   if(!["verify","list","detail","lesson","complete","comment","download"].includes(action))throw Error("Ação inválida.");
+   const result=await http("/rest/v1/rpc/pintart_academy",{token:action==="verify"?"":phoneToken,action,args});
+   if(result?.session_expired){phoneToken=null;throw Error("Sessão encerrada. Entre novamente.");}
+   return result;
+ }
  async function workspace(action,args={}){
    if(!phoneToken)throw Error("Entre com seu telefone e data de nascimento.");
    const result=await http("/rest/v1/rpc/pintart_customer_workspace",{token:phoneToken,action,args});
@@ -127,5 +134,5 @@
    const redirect=location.origin+location.pathname;
    await http("/auth/v1/recover?redirect_to="+encodeURIComponent(redirect),{email});
  }
- window.PintartPortal=Object.freeze({loginPhone,registerPhone,publicTerms,workspace,sharedReceipt,login,verify,logout,rpc,beginInvitation,finishInvitation,recover,hasSession:()=>!!phoneToken||ready()&&!invitation});
+ window.PintartPortal=Object.freeze({academy,loginPhone,registerPhone,publicTerms,workspace,sharedReceipt,login,verify,logout,rpc,beginInvitation,finishInvitation,recover,hasSession:()=>!!phoneToken||ready()&&!invitation});
 })();
