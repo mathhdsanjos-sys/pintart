@@ -103,3 +103,12 @@ h1{font-weight:700;line-height:1.2}h2{font-weight:700;line-height:1.3}h3{font-fa
 /* Independent weekday schedules, private blocks and split payment forms. */
 .weekly-hours{display:grid;gap:10px;width:100%}.weekly-hours-row{display:grid;grid-template-columns:minmax(100px,1.1fr) minmax(100px,1fr) minmax(100px,1fr);align-items:end;gap:12px;border:1px solid var(--line);border-radius:10px;padding:11px}.weekly-hours-row .field{margin:0;min-width:0}.weekly-hours-row input[type=time]{width:100%;min-width:0}.weekday-enable{align-self:center;display:flex;gap:7px;align-items:center;font-weight:600}.weekday-enable input{width:auto}.personal-slot{width:100%;background:#f1e8ed;border-color:#d4b6ca;color:var(--navy)}.personal-slot small{color:var(--muted)}.split-payment{padding:14px;border:1px solid var(--line);border-radius:10px}.split-payment[hidden]{display:none}.split-payment>.formgrid{margin-top:8px}.company-detail-row strong{white-space:normal;overflow-wrap:anywhere;text-align:right;max-width:72%}
 @media(max-width:480px){.weekly-hours-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.weekday-enable{grid-column:1/-1}.company-detail-row strong{max-width:65%}}
+/* Private procedure record and care timeline */
+.care-history{padding:14px;margin:12px 0}.care-history h3{margin:0 0 8px}
+.nail-hands{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0}
+.nail-hands>section{min-width:0}.nail-card{border:1px solid var(--border,#ddd);border-radius:10px;margin:8px 0;background:#fff;overflow:hidden}
+.nail-card summary{cursor:pointer;padding:12px;display:flex;flex-direction:column;gap:4px}.nail-card summary span{font-size:12px;color:#62707b}
+.nail-card .formgrid{padding:0 10px 12px;grid-template-columns:1fr}.nail-card .field{min-width:0}.nail-card input[type=file]{max-width:100%;font-size:12px}
+.nail-private-image{display:block;max-width:100%;max-height:280px;border-radius:8px;margin-top:8px}
+.care-filter{display:flex;flex-wrap:wrap;margin-top:12px}.care-timeline{align-items:flex-start}.care-timeline>div:first-child{min-width:0;overflow-wrap:anywhere}.care-timeline .actions{flex-wrap:wrap;justify-content:flex-end}
+@media(max-width:650px){.nail-hands{grid-template-columns:1fr}.care-timeline{flex-wrap:wrap}.care-timeline .actions{justify-content:flex-start}}

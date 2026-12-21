@@ -218,6 +218,35 @@
      return result.events;
    }finally{portalBusy=false}
  }
+ async function careTask(action,args={}){
+   if(!authorized()||blocked||pending||portalBusy||aal()!=="aal2")throw Error("Aguarde a sincronização e confirme o segundo fator.");
+   if(!["list","refresh","preview","sent","dismiss","outcome"].includes(action))throw Error("Operação de acompanhamento inválida.");
+   portalBusy=true;
+   try{await validateSession();return await http("/rest/v1/rpc/pintart_care",{method:"POST",body:JSON.stringify({action,args})},true);}
+   finally{portalBusy=false}
+ }
+ const nailPath=p=>/^nail\/[a-zA-Z0-9_-]{1,128}\/[LR][1-5]\/[a-f0-9-]{36}\.(jpg|png|webp)$/.test(p||"");
+ async function uploadNailPhoto(aid,digit,file){
+   if(!authorized()||blocked||pending||portalBusy||aal()!=="aal2")throw Error("Aguarde a sincronização e confirme o segundo fator.");
+   const extensions={"image/jpeg":"jpg","image/png":"png","image/webp":"webp"};
+   if(!file||!extensions[file.type]||file.size<1||file.size>1048576)throw Error("Selecione uma foto JPG, PNG ou WebP de até 1 MB.");
+   const key="nail/"+aid+"/"+digit+"/"+window.crypto.randomUUID()+"."+extensions[file.type];
+   if(!nailPath(key))throw Error("Vínculo da foto inválido.");
+   portalBusy=true;
+   try{await validateSession();await http("/storage/v1/object/pintart-private-nail-photos/"+key,{method:"POST",headers:{"Content-Type":file.type,"cache-control":"0","x-upsert":"false"},body:file},true);return key;}
+   finally{portalBusy=false}
+ }
+ async function readNailPhoto(key){
+   if(!authorized()||blocked||pending||portalBusy||aal()!=="aal2"||!nailPath(key))throw Error("Foto indisponível. Confirme o segundo fator.");
+   portalBusy=true;
+   try{
+     await validateSession();
+     const r=await fetch(config.url+"/storage/v1/object/authenticated/pintart-private-nail-photos/"+key,{headers:{apikey:config.publishableKey,Authorization:"Bearer "+session.access_token},cache:"no-store",credentials:"omit"});
+     if(!r.ok)throw Error("Não foi possível consultar a foto privada.");const b=await r.blob();
+     if(!["image/jpeg","image/png","image/webp"].includes(b.type)||b.size>1048576)throw Error("Arquivo inválido.");
+     return await new Promise((ok,fail)=>{const reader=new FileReader();reader.onload=()=>ok(reader.result);reader.onerror=()=>fail(Error("Não foi possível ler a foto."));reader.readAsDataURL(b)});
+   }finally{portalBusy=false}
+ }
  async function uploadPublicPhoto(file){
    if(!authorized()||blocked||pending||portalBusy||aal()!=="aal2")throw Error("Aguarde a sincronização ou entre novamente com o segundo fator.");
    const extensions={"image/jpeg":"jpg","image/png":"png","image/webp":"webp"};
@@ -444,6 +473,6 @@
    });
    rememberedId=null;session=null;version=null;revisionJSON=null;blocked=false;pending=0;loginFactors=null;emit("offline");
  }
- window.StudioCloud=Object.freeze({configured,registrationOpen,login,verifyLogin,register,logout,load,save,resume:()=>resume(),canRemember,hasRemembered:()=>!!readRemembered(),isExpired,rememberedUntil,lockPanel,dropLocalSession:clearSession,isRememberedLocked:()=>readRemembered()?.locked===true,snapshot,fullSnapshot,recurringApprove,phoneAdmin,customerWorkspace,receipts,receiptShare,launch,financeMonth,automationTask,emailStatus,uploadPublicPhoto,portalWaitlist,portalReports,portalAdminList,portalAdminDecision,listFactors,enrollTotp,confirmEnrollment,removeFactor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn)},hasSession:authorized,awaitingMfa:()=>!!session&&!!loginFactors,hasPending:()=>pending>0||portalBusy,isBlocked:()=>blocked});
+ window.StudioCloud=Object.freeze({careTask,uploadNailPhoto,readNailPhoto,configured,registrationOpen,login,verifyLogin,register,logout,load,save,resume:()=>resume(),canRemember,hasRemembered:()=>!!readRemembered(),isExpired,rememberedUntil,lockPanel,dropLocalSession:clearSession,isRememberedLocked:()=>readRemembered()?.locked===true,snapshot,fullSnapshot,recurringApprove,phoneAdmin,customerWorkspace,receipts,receiptShare,launch,financeMonth,automationTask,emailStatus,uploadPublicPhoto,portalWaitlist,portalReports,portalAdminList,portalAdminDecision,listFactors,enrollTotp,confirmEnrollment,removeFactor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn)},hasSession:authorized,awaitingMfa:()=>!!session&&!!loginFactors,hasPending:()=>pending>0||portalBusy,isBlocked:()=>blocked});
 })();
 

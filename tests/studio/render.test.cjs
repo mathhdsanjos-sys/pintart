@@ -7,7 +7,7 @@ function sandbox(){
   const nodes=new Map(),node=()=>({innerHTML:"",textContent:"",classList:{add(){},remove(){}},querySelector(){return null},querySelectorAll(){return []}});
   const ctx={document:{getElementById(k){if(!nodes.has(k))nodes.set(k,node());return nodes.get(k)},addEventListener(){},querySelector(){return null}},location:{hash:"",pathname:"/studio/index.html",search:""},history:{replaceState(){}},StudioCloud:{configured:true,subscribe(){},isBlocked:()=>false,hasSession:()=>true,hasPending:()=>false},Date,Intl,Math,JSON,Set,Map,URL,console};
   ctx.window=ctx;ctx.addEventListener=()=>{};vm.createContext(ctx);
-  vm.runInContext(load("rules.js"),ctx);vm.runInContext(load("fiscal.js"),ctx);vm.runInContext(load("directory.js"),ctx);vm.runInContext(load("phone.js"),ctx);vm.runInContext(load("recurring.js"),ctx);vm.runInContext(load("app.js"),ctx);
+  vm.runInContext(load("rules.js"),ctx);vm.runInContext(load("fiscal.js"),ctx);vm.runInContext(load("directory.js"),ctx);vm.runInContext(load("phone.js"),ctx);vm.runInContext(load("recurring.js"),ctx);vm.runInContext(load("care.js"),ctx);vm.runInContext(load("app.js"),ctx);
   vm.runInContext("state=hydrate({});",ctx);
   return {ctx,nodes,run:code=>vm.runInContext(code,ctx)};
 }
@@ -287,4 +287,14 @@ test("admin mostra exceções, termos versionados e métricas sem fabricar resul
  assert.match(hours,/04\/01\/2027/);
  assert.match(run("state.settings.portalTermTopics=['<script>'];portalEditor()"),/&lt;script&gt;/);
  assert.match(run("productMetricsMarkup()"),/Consulte um período/);
+});
+
+test("ficha técnica mostra dez dedos e histórico privado, sem publicar imagens",()=>{
+ const {run,nodes}=sandbox();run("state.clients=[{id:'c',name:'Cliente',noshow:0}];state.services=[{id:'s',name:'Procedimento'}];state.appointments=[{id:'a',client:'c',service:'s',date:'2026-12-01',time:'10:00',status:'Confirmado',price:100}];state.exam=[{id:'e',appointment:'a',notes:'<script>privado</script>',nails:'Mapa antigo'}];careExam('a')");
+ const html=nodes.get("modal").innerHTML;assert.match(html,/Mão esquerda/);assert.match(html,/Mão direita/);assert.equal((html.match(/name="[LR][1-5]_status"/g)||[]).length,10);assert.match(html,/Mapa antigo/);assert.match(html,/&lt;script&gt;privado&lt;\/script&gt;/);assert.match(html,/autorização da cliente/);
+});
+test("fila não simula envio nem abre link de cliente sem ação",()=>{
+ const {run}=sandbox();const html=run("careRows=[{id:'x',label:'<script>',kind:'retention',status:'ready',record_status:'open',outcomes:[]}];carePanel()");
+ assert.match(html,/Preparar mensagem/);assert.match(html,/WhatsApp fica manual/);assert.match(html,/&lt;script&gt;/);assert.doesNotMatch(html,/wa\.me/);
+ const history=run("careRowsMarkup([{id:'x',label:'Cliente',kind:'post_application',status:'done',manual_sent:true,record_status:'done',outcomes:[{outcome:'needs_return',note:'observação'}]}])");assert.match(history,/Envio manual confirmado/);assert.match(history,/Precisa de retorno/);
 });

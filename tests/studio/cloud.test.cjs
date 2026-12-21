@@ -32,6 +32,7 @@ function sandbox({denied=false,conflict=false,factors=[],failUser=false,failVeri
    if(url.endsWith('/rpc/pintart_operational_backup'))return verified?ok({source:'cloud',scope:'operational',schemaVersion:1,version,payload,records:{},counts:{}}):bad('42501',403);
    if(url.endsWith('/rpc/pintart_launch')){const req=JSON.parse(opts.body);if(conflict)return bad('40001',409);return ok({version,integrity:true,clients:[{id:'c',revision:req.action==='bind'?1:0,status:req.action==='bind'?'Acesso liberado':'Conta confirmada',account:'Conta confirmada',can_bind:req.action!=='bind',can_revoke:req.action==='bind'}]})}
    if(url.endsWith('/rpc/pintart_automation'))return ok({alerts:[]});
+   if(url.endsWith('/rpc/pintart_care'))return verified?ok([]):bad('42501',403);
    if(!url.endsWith('/rpc/pintart_admin_state'))throw Error('unexpected request');
    if(denied||(!verified&&factors.some(f=>f.status==='verified')))return bad('42501',403);
    const req=JSON.parse(opts.body);
@@ -322,4 +323,9 @@ test('renovação não estende a data máxima de 30 dias da sessão original',as
  const a=sandbox({storageMap,factors:[totp()]});await a.cloud.resume();
  assert.equal(a.cloud.rememberedUntil(),until);
  assert.equal(JSON.parse(storageMap.get(key)).until,until);
+});
+
+test('fila de acompanhamento exige AAL2 e nunca usa chave de serviço',async()=>{
+ const a=sandbox();await a.cloud.login('admin@example.invalid','secret');await assert.rejects(a.cloud.careTask('list'),/segundo fator/);assert.ok(!a.requests.some(x=>x.url.endsWith('/rpc/pintart_care')));
+ const b=sandbox({factors:[totp()]});await b.cloud.login('admin@example.invalid','secret');await b.cloud.verifyLogin(factorId,'123456');await b.cloud.careTask('list',{client:'fixture'});const req=b.requests.at(-1);assert.match(req.url,/pintart_care$/);assert.equal(req.opts.headers.Authorization,'Bearer '+token('aal2'));assert.deepEqual(JSON.parse(req.opts.body),{action:'list',args:{client:'fixture'}});
 });
