@@ -15,6 +15,8 @@ function sandbox({denied=false,mfa=false}={}){
   if(url.endsWith("/verify"))return ok({access_token:"mock-mfa",refresh_token:"mock-refresh2",expires_in:3600});
   if(url.includes("/logout")||url.includes("/recover?"))return ok({});
   if(url.endsWith("/rpc/pintart_customer_activation"))return ok(!denied);
+  if(url.endsWith("/rpc/pintart_phone_login"))return ok(denied?{ok:false}:{ok:true,token:"a".repeat(64)});
+  if(url.endsWith("/rpc/pintart_phone_portal"))return ok(data.action==="catalog"?{name:"Cliente",services:[],open:false}:data.action==="logout"?{ok:true}:data.action==="expired"?{session_expired:true}:{status:"Solicitado"});
   if(url.includes("/rpc/"))return denied?{ok:false,status:403,json:async()=>({code:"42501"})}:ok(data.action==="catalog"?{name:"Cliente",services:[],open:false}:{status:"Solicitado"});
   throw Error("Unexpected request");
  }};
@@ -85,4 +87,28 @@ test("convite sem identidade elegível não permite definir senha",async()=>{
  const {api}=sandbox({denied:true});
  await assert.rejects(api.beginInvitation({access_token:"invite-token",refresh_token:"invite-refresh",expires_in:3600}),/não autorizada/);
  await assert.rejects(api.finishInvitation("senha-de-teste-longa"),/Link inválido/);
+});
+
+test("telefone e nascimento criam somente sessão restrita ao portal",async()=>{
+ const {api,calls}=sandbox();const result=await api.loginPhone("(47) 99999-0000","1997-02-03");
+ assert.equal(result.name,"Cliente");
+ assert.deepEqual(calls[0].data,{phone:"(47) 99999-0000",birth:"1997-02-03"});
+ assert.equal(calls[1].data.token,"a".repeat(64));
+ assert.equal(calls[1].opts.headers.Authorization,undefined);
+ assert.ok(calls.every(c=>!c.url.includes("/auth/")));
+ await api.rpc("mine");
+ assert.equal(calls.at(-1).data.action,"mine");
+ await api.logout();assert.equal(api.hasSession(),false);
+ assert.equal(calls.at(-1).data.action,"logout");
+ await assert.rejects(api.rpc("mine"),/login/);
+});
+test("falha de telefone/nascimento não lê dados",async()=>{
+ const {api,calls}=sandbox({denied:true});
+ await assert.rejects(api.loginPhone("47999990000","1997-02-04"),/Não foi possível entrar/);
+ assert.equal(api.hasSession(),false);
+ assert.equal(calls.length,1);
+});
+test("token expirado encerra sessão de telefone",async()=>{
+ const {api}=sandbox();await api.loginPhone("47999990000","1997-02-03");
+ await assert.rejects(api.rpc("expired"),/Sessão encerrada/);assert.equal(api.hasSession(),false);
 });
