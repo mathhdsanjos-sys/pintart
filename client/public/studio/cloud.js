@@ -205,6 +205,53 @@
      throw err;
    }finally{portalBusy=false}
  }
+ async function financeAccounting(action,args={}){
+   if(!authorized()||blocked||pending||portalBusy||aal()!=="aal2")throw Error("Aguarde a sincronização e confirme o segundo fator.");
+   if(!["list","audit","prepare","finish","get","void","abandon","complete"].includes(action))throw Error("Operação contábil inválida.");
+   portalBusy=true;
+   try{await validateSession();return await accountingRpc(action,args)}
+   catch(err){if(err.code==="40001")throw Error("Outro acesso alterou os dados. Recarregue o painel.");throw err}
+   finally{portalBusy=false}
+ }
+ function accountingRpc(action,args){
+   return http("/rest/v1/rpc/pintart_finance_accounting",{method:"POST",body:JSON.stringify({action,args:{...args,version}})},true);
+ }
+ async function evidenceBytes(row){
+   const A=window.StudioAccounting;if(!A.validMeta(row))throw Error("Referência de comprovante inválida.");
+   await validateSession();
+   const r=await fetch(config.url+"/storage/v1/object/authenticated/pintart-finance-evidence/"+row.object_key,{headers:{apikey:config.publishableKey,Authorization:"Bearer "+session.access_token},cache:"no-store",credentials:"omit"});
+   if(!r.ok)throw Error("Não foi possível consultar o comprovante privado.");
+   const len=r.headers?.get("content-length");if(len&&Number(len)>A.MAX_FILE)throw Error("Comprovante maior que o limite.");
+   const b=new Uint8Array(await r.arrayBuffer());return A.verifyBytes(row,b);
+ }
+ async function readFinanceEvidence(row){
+   if(!authorized()||blocked||pending||portalBusy||aal()!=="aal2")throw Error("Aguarde a sincronização e confirme o segundo fator.");
+   if(!["ready","void","pending"].includes(row?.status))throw Error("Comprovante indisponível.");
+   portalBusy=true;
+   try{return await evidenceBytes(row)}finally{portalBusy=false}
+ }
+ async function uploadFinanceEvidence(ledgerId,file,category,note){
+   if(!authorized()||blocked||pending||portalBusy||aal()!=="aal2")throw Error("Aguarde a sincronização e confirme o segundo fator.");
+   portalBusy=true;
+   try{
+     const A=window.StudioAccounting,desc=await A.describeFile(file);
+     await validateSession();
+     const row=await accountingRpc("reserve",{...desc,ledger_id:ledgerId,category,note});
+     if(!A.validMeta(row)||row.sha256!==desc.sha256||!["pending","ready"].includes(row.status)||row.ledger_id!==ledgerId)throw Error("Reserva inválida.");
+     if(!row.object_present&&row.status==="pending"){
+       await validateSession();
+       await http("/storage/v1/object/pintart-finance-evidence/"+row.object_key,{method:"POST",headers:{"Content-Type":file.type,"cache-control":"0","x-upsert":"false"},body:file},true);
+     }
+     // Read the actual persisted bytes before completing. Never mark a missing
+     // or divergent object as complete. A failed upload leaves a retryable reservation.
+     await evidenceBytes(row);
+     if(row.status==="ready")return row;
+     const done=await accountingRpc("complete",{id:row.id,sha256:row.sha256});
+     if(!A.validMeta(done)||done.status!=="ready"||done.id!==row.id||done.sha256!==row.sha256)throw Error("Confirmação do comprovante inválida.");
+     return done;
+   }catch(err){if(err.code==="40001")throw Error("Outro acesso alterou os dados. Recarregue o painel.");throw err}
+   finally{portalBusy=false}
+ }
  async function financeMonth(action,month,options={}){
    if(!authorized()||blocked||pending||portalBusy)throw Error("Aguarde a sincronização ou entre novamente.");
    if(!["list","report","close","reopen"].includes(action)||!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))throw Error("Operação financeira inválida.");
@@ -376,7 +423,18 @@
    try{
      await validateSession();
      const result=await http("/rest/v1/rpc/pintart_operational_backup",{method:"POST",body:"{}"},true);
-     if(result?.source!=="cloud"||result.scope!=="operational"||![1,2,3,4,5,6,7,8].includes(result.schemaVersion)||!Number.isSafeInteger(result.version)||!result.payload||!result.records||!result.counts)throw Error("Resposta de backup inválida.");
+     if(result?.source!=="cloud"||result.scope!=="operational"||![1,2,3,4,5,6,7,8,9].includes(result.schemaVersion)||!Number.isSafeInteger(result.version)||!result.payload||!result.records||!result.counts)throw Error("Resposta de backup inválida.");
+     if(result.schemaVersion===9){
+       const rows=result.records.finance_evidence,A=window.StudioAccounting;
+       if(!Array.isArray(rows))throw Error("Inventário de comprovantes inválido.");
+       for(const row of rows){
+         if(!A.validMeta(row))throw Error("Metadados de comprovante inválidos.");
+         if(A.included(row)||(row.status==="pending"&&row.object_present)){
+           if(!row.object_present)throw Error("Comprovante ausente. Backup não gerado.");
+           row.content_base64=A.base64(await evidenceBytes(row));
+         }
+       }
+     }
      return result;
    }finally{portalBusy=false}
  }
@@ -493,6 +551,6 @@
    });
    rememberedId=null;session=null;version=null;revisionJSON=null;blocked=false;pending=0;loginFactors=null;emit("offline");
  }
- window.StudioCloud=Object.freeze({courseSales,academy,careTask,uploadNailPhoto,readNailPhoto,configured,registrationOpen,login,verifyLogin,register,logout,load,save,resume:()=>resume(),canRemember,hasRemembered:()=>!!readRemembered(),isExpired,rememberedUntil,lockPanel,dropLocalSession:clearSession,isRememberedLocked:()=>readRemembered()?.locked===true,snapshot,fullSnapshot,recurringApprove,phoneAdmin,customerWorkspace,receipts,receiptShare,launch,financeMonth,automationTask,emailStatus,uploadPublicPhoto,portalWaitlist,portalReports,portalAdminList,portalAdminDecision,listFactors,enrollTotp,confirmEnrollment,removeFactor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn)},hasSession:authorized,awaitingMfa:()=>!!session&&!!loginFactors,hasPending:()=>pending>0||portalBusy,isBlocked:()=>blocked});
+ window.StudioCloud=Object.freeze({financeAccounting,uploadFinanceEvidence,readFinanceEvidence,courseSales,academy,careTask,uploadNailPhoto,readNailPhoto,configured,registrationOpen,login,verifyLogin,register,logout,load,save,resume:()=>resume(),canRemember,hasRemembered:()=>!!readRemembered(),isExpired,rememberedUntil,lockPanel,dropLocalSession:clearSession,isRememberedLocked:()=>readRemembered()?.locked===true,snapshot,fullSnapshot,recurringApprove,phoneAdmin,customerWorkspace,receipts,receiptShare,launch,financeMonth,automationTask,emailStatus,uploadPublicPhoto,portalWaitlist,portalReports,portalAdminList,portalAdminDecision,listFactors,enrollTotp,confirmEnrollment,removeFactor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn)},hasSession:authorized,awaitingMfa:()=>!!session&&!!loginFactors,hasPending:()=>pending>0||portalBusy,isBlocked:()=>blocked});
 })();
 

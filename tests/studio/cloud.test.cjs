@@ -9,11 +9,12 @@ const uid='dddddddd-1111-4444-8888-dddddddddddd',otherUid='eeeeeeee-1111-4444-88
 const passwordSid='ffffffff-1111-4444-8888-ffffffffffff';
 const stamp=Math.floor(Date.now()/1000);
 const token=(aal,ts=stamp,subject=uid,sessionId=sid)=>'eyJ0eXAiOiJKV1QifQ.'+Buffer.from(JSON.stringify({aal,sub:subject,session_id:sessionId,amr:aal==='aal2'?[{method:'password',timestamp:ts},{method:'totp',timestamp:ts}]:[{method:'password',timestamp:ts}]})).toString('base64url')+'.fake-signature';
-function sandbox({denied=false,conflict=false,factors=[],failUser=false,failVerification=false,storageMap=null,refreshToken=token('aal2'),passwordToken=token('aal1'),rejectPassword=false}={}){
- let version=0,payload={},requests=[],verified=false;
+const accountModule={exports:{}};new Function('module','exports',fs.readFileSync(path.join(__dirname,'../../client/public/studio/accounting.js'),'utf8'))(accountModule,accountModule.exports);const mockAccounting=accountModule.exports;
+function sandbox({accountingMock=false,corruptEvidence=false,denied=false,conflict=false,factors=[],failUser=false,failVerification=false,storageMap=null,refreshToken=token('aal2'),passwordToken=token('aal1'),rejectPassword=false}={}){
+ let version=0,payload={},requests=[],verified=false,evidence=null,evidenceBody=null;
  factors=factors.map(f=>({...f}));
  const ok=data=>({ok:true,json:async()=>data}),bad=(code,status=400)=>({ok:false,status,json:async()=>({error_code:code,message:'MOCK: '+code})});
- const ctx={window:{PINTART_CONFIG:{url:'https://pintarttest.supabase.co',publishableKey:'sb_publishable_example'},...(storageMap?{localStorage:{getItem:k=>storageMap.get(k)||null,setItem:(k,v)=>storageMap.set(k,v),removeItem:k=>storageMap.delete(k)},navigator:{locks:{request:async(k,fn)=>fn()}}}:{})},fetch:async(url,opts)=>{
+ const ctx={window:{StudioAccounting:mockAccounting,PINTART_CONFIG:{url:'https://pintarttest.supabase.co',publishableKey:'sb_publishable_example'},...(storageMap?{localStorage:{getItem:k=>storageMap.get(k)||null,setItem:(k,v)=>storageMap.set(k,v),removeItem:k=>storageMap.delete(k)},navigator:{locks:{request:async(k,fn)=>fn()}}}:{})},fetch:async(url,opts)=>{
    requests.push({url,opts});
    if(url.includes('grant_type=refresh_token')){verified=JSON.parse(Buffer.from(refreshToken.split(".")[1],"base64url").toString()).aal==="aal2";return ok({access_token:refreshToken,refresh_token:'rotated-refresh',expires_in:3600})}
    if(url.includes('/auth/v1/token')){verified=false;if(rejectPassword)return bad('invalid_credentials');return ok({access_token:passwordToken,refresh_token:'fake-refresh',expires_in:3600})}
@@ -29,6 +30,21 @@ function sandbox({denied=false,conflict=false,factors=[],failUser=false,failVeri
      return ok({access_token:token('aal2'),refresh_token:'fake-refresh-mfa',expires_in:3600});
    }
    if(url.includes('/auth/v1/factors/')&&opts.method==='DELETE'){factors=factors.filter(f=>!url.endsWith(f.id));return ok({id:factorId})}
+   if(accountingMock&&url.endsWith('/rpc/pintart_finance_accounting')){
+     if(!verified)return bad('42501',403);
+     const {action,args}=JSON.parse(opts.body);
+     if(action==='reserve'){if(!evidence)evidence={id:'aaaaaaaa-1111-4444-8888-aaaaaaaaaaaa',object_key:'evidence/aaaaaaaa-1111-4444-8888-aaaaaaaaaaaa.pdf',...args,status:'pending',object_present:false};return ok({...evidence})}
+     if(action==='complete'){evidence.status='ready';return ok({...evidence})}
+     if(action==='get')return ok({...evidence});
+     return ok({rows:[]});
+   }
+   if(accountingMock&&url.includes('/storage/v1/object/pintart-finance-evidence/')){
+     assert.equal(opts.headers['x-upsert'],'false');assert.equal(opts.headers.Authorization,'Bearer '+token('aal2'));
+     evidenceBody=await opts.body.arrayBuffer();evidence.object_present=true;return ok({Key:evidence.object_key});
+   }
+   if(accountingMock&&url.includes('/storage/v1/object/authenticated/pintart-finance-evidence/')){
+     return {ok:!!evidenceBody,headers:{get:()=>null},arrayBuffer:async()=>corruptEvidence?new TextEncoder().encode('%PDF-WRONG').buffer:evidenceBody};
+   }
    if(url.endsWith('/rpc/pintart_operational_backup'))return verified?ok({source:'cloud',scope:'operational',schemaVersion:1,version,payload,records:{},counts:{}}):bad('42501',403);
    if(url.endsWith('/rpc/pintart_launch')){const req=JSON.parse(opts.body);if(conflict)return bad('40001',409);return ok({version,integrity:true,clients:[{id:'c',revision:req.action==='bind'?1:0,status:req.action==='bind'?'Acesso liberado':'Conta confirmada',account:'Conta confirmada',can_bind:req.action!=='bind',can_revoke:req.action==='bind'}]})}
    if(url.endsWith('/rpc/pintart_automation'))return ok({alerts:[]});
@@ -43,7 +59,7 @@ function sandbox({denied=false,conflict=false,factors=[],failUser=false,failVeri
      payload={...payload,...body.patch};for(const key of body.remove)delete payload[key];version++;
    }
    return ok({version,payload});
- },Date,JSON,Error,Promise,Set,atob};
+ },Date,JSON,Error,Promise,Set,atob,Uint8Array,TextEncoder};
  vm.runInNewContext(source,ctx);return {cloud:ctx.window.StudioCloud,requests};
 }
 test('authorized login loads persisted records; saves use optimistic version check',async()=>{
@@ -146,7 +162,7 @@ test('conta com fator não suportado falha de forma segura',async()=>{
 
 test('aprovação de pedido usa versão atual e recarrega o estado confirmado',async()=>{
  const original=source;let seen=[],version=3, payload={appointments:[]};
- const ctx={window:{PINTART_CONFIG:{url:'https://pintarttest.supabase.co',publishableKey:'sb_publishable_example'}},
+ const ctx={window:{StudioAccounting:mockAccounting,PINTART_CONFIG:{url:'https://pintarttest.supabase.co',publishableKey:'sb_publishable_example'}},
    fetch:async(url,opts)=>{
      const ok=data=>({ok:true,json:async()=>data});
      if(url.includes('/auth/v1/token'))return ok({access_token:token('aal2'),refresh_token:'fake',expires_in:3600});
@@ -158,7 +174,7 @@ test('aprovação de pedido usa versão atual e recarrega o estado confirmado',a
        assert.equal(data.args.version,3);version=4;payload={appointments:[{id:'confirmed'}]};return ok({status:'Aprovado'});
      }
      return ok({version,payload});
-   },Date,JSON,Error,Promise,Set,atob};
+   },Date,JSON,Error,Promise,Set,atob,Uint8Array,TextEncoder};
  vm.runInNewContext(original,ctx);const cloud=ctx.window.StudioCloud;
  await cloud.login('admin@example.invalid','secret');
  assert.equal((await cloud.portalAdminList()).length,0);
@@ -328,4 +344,21 @@ test('renovação não estende a data máxima de 30 dias da sessão original',as
 test('fila de acompanhamento exige AAL2 e nunca usa chave de serviço',async()=>{
  const a=sandbox();await a.cloud.login('admin@example.invalid','secret');await assert.rejects(a.cloud.careTask('list'),/segundo fator/);assert.ok(!a.requests.some(x=>x.url.endsWith('/rpc/pintart_care')));
  const b=sandbox({factors:[totp()]});await b.cloud.login('admin@example.invalid','secret');await b.cloud.verifyLogin(factorId,'123456');await b.cloud.careTask('list',{client:'fixture'});const req=b.requests.at(-1);assert.match(req.url,/pintart_care$/);assert.equal(req.opts.headers.Authorization,'Bearer '+token('aal2'));assert.deepEqual(JSON.parse(req.opts.body),{action:'list',args:{client:'fixture'}});
+});
+
+test('finance evidence requires AAL2 and verifies persisted bytes before completion',async()=>{
+ const a=sandbox({accountingMock:true});await a.cloud.login('admin@example.invalid','secret');
+ const f=new File(['%PDF-1.4\nfixture'],'comprovante.pdf',{type:'application/pdf'});
+ await assert.rejects(a.cloud.uploadFinanceEvidence('ledger',f,'Comprovante',''),/segundo fator/);
+ const b=sandbox({accountingMock:true,factors:[totp()]});await b.cloud.login('admin@example.invalid','secret');await b.cloud.verifyLogin(factorId,'123456');
+ const row=await b.cloud.uploadFinanceEvidence('ledger',f,'Comprovante','Teste');assert.equal(row.status,'ready');assert.equal(row.ledger_id,'ledger');
+ assert.match(b.requests.at(-2).url,/object\/authenticated\/pintart-finance-evidence/);assert.equal(JSON.parse(b.requests.at(-1).opts.body).action,'complete');
+ assert.equal(JSON.parse(b.requests.at(-1).opts.body).args.sha256,row.sha256);
+ const got=await b.cloud.readFinanceEvidence(row);assert.equal(new TextDecoder().decode(got),'%PDF-1.4\nfixture');
+});
+test('corrupt storage bytes never become an accepted financial attachment',async()=>{
+ const b=sandbox({accountingMock:true,corruptEvidence:true,factors:[totp()]});await b.cloud.login('admin@example.invalid','secret');await b.cloud.verifyLogin(factorId,'123456');
+ const f=new File(['%PDF-1.4\nfixture'],'comprovante.pdf',{type:'application/pdf'});
+ await assert.rejects(b.cloud.uploadFinanceEvidence('ledger',f,'Comprovante',''),/integridade/);
+ assert.equal(b.requests.some(r=>r.url.endsWith('/pintart_finance_accounting')&&JSON.parse(r.opts.body).action==='complete'),false);
 });

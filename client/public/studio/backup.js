@@ -6,7 +6,7 @@
   const encoder = new TextEncoder(), decoder = new TextDecoder("utf-8", {fatal:true});
   const aad = version => encoder.encode(FORMAT + ":" + version);
   const operationalKeys = Object.freeze({audit:"version",automation_alerts:"id",cashback_requests:"id",customer_access:"client_id",customer_access_events:"id",financial_month_events:"id",portal_changes:"id",portal_requests:"id",portal_waitlist:"id"});
-  const labels = Object.freeze({audit:"Auditoria de versões",automation_alerts:"Alertas",cashback_requests:"Resgates de cashback",customer_access:"Vínculos de acesso",customer_access_events:"Auditoria de acessos",financial_month_events:"Fechamentos financeiros",portal_changes:"Alterações de agendamento",portal_requests:"Solicitações de agendamento",portal_waitlist:"Lista de espera",receipts:"Recibos",phone_identities:"Acessos por telefone",recurring_moves:"Histórico de alterações de recorrência",customer_details:"Dados pessoais e alterações solicitadas",customer_balance_events:"Ajustes de saldo individual",customer_inspiration_uploads:"Fotos privadas das clientes",customer_inspiration_favorites:"Referências salvas",portal_acknowledgments:"Aceites de termos e reajustes",portal_product_events:"Métricas da vitrine",academy_courses:"Cursos privados",academy_modules:"Módulos",academy_lessons:"Aulas",academy_enrollments:"Matrículas",academy_progress:"Progresso das alunas",academy_comments:"Comentários moderados",academy_materials:"Apostilas privadas",academy_certificates:"Certificados",academy_sales:"Vendas de cursos",academy_installments:"Parcelas dos cursos",academy_payments:"Recebimentos dos cursos",academy_payment_adjustments:"Ajustes dos recebimentos dos cursos"});
+  const labels = Object.freeze({audit:"Auditoria de versões",automation_alerts:"Alertas",cashback_requests:"Resgates de cashback",customer_access:"Vínculos de acesso",customer_access_events:"Auditoria de acessos",financial_month_events:"Fechamentos financeiros",portal_changes:"Alterações de agendamento",portal_requests:"Solicitações de agendamento",portal_waitlist:"Lista de espera",receipts:"Recibos",phone_identities:"Acessos por telefone",recurring_moves:"Histórico de alterações de recorrência",customer_details:"Dados pessoais e alterações solicitadas",customer_balance_events:"Ajustes de saldo individual",customer_inspiration_uploads:"Fotos privadas das clientes",customer_inspiration_favorites:"Referências salvas",portal_acknowledgments:"Aceites de termos e reajustes",portal_product_events:"Métricas da vitrine",academy_courses:"Cursos privados",academy_modules:"Módulos",academy_lessons:"Aulas",academy_enrollments:"Matrículas",academy_progress:"Progresso das alunas",academy_comments:"Comentários moderados",academy_materials:"Apostilas privadas",academy_certificates:"Certificados",academy_sales:"Vendas de cursos",academy_installments:"Parcelas dos cursos",academy_payments:"Recebimentos dos cursos",academy_payment_adjustments:"Ajustes dos recebimentos dos cursos",finance_evidence:"Comprovantes financeiros privados",finance_export_events:"Auditoria das exportações financeiras"});
   const b64 = bytes => {
     let binary = "";
     for (let i = 0; i < bytes.length; i += 16384) binary += String.fromCharCode(...bytes.subarray(i, i + 16384));
@@ -38,10 +38,10 @@
     return record;
   }
   const advancedKeys={...operationalKeys,receipts:"id",phone_identities:"client_id",recurring_moves:"id"};
-  const keysFor=record=>record.schemaVersion===8?{...keysFor({schemaVersion:7}),academy_payment_adjustments:"id"}:record.schemaVersion===7?{...keysFor({schemaVersion:6}),academy_sales:"id",academy_installments:"id",academy_payments:"id"}:record.schemaVersion===6?{...keysFor({schemaVersion:5}),academy_courses:"id",academy_modules:"id",academy_lessons:"id",academy_enrollments:"id",academy_progress:"id",academy_comments:"id",academy_materials:"id",academy_certificates:"id"}:record.schemaVersion===5?{...advancedKeys,customer_details:"client_id",customer_balance_events:"id",customer_inspiration_uploads:"id",customer_inspiration_favorites:"id",portal_acknowledgments:"id",portal_product_events:"id"}:record.schemaVersion===4?{...advancedKeys,customer_details:"client_id",customer_balance_events:"id",customer_inspiration_uploads:"id",customer_inspiration_favorites:"id"}:record.schemaVersion===3?advancedKeys:record.schemaVersion===2?{...operationalKeys,receipts:"id"}:operationalKeys;
+  const keysFor=record=>record.schemaVersion===9?{...keysFor({schemaVersion:8}),finance_evidence:"id",finance_export_events:"id"}:record.schemaVersion===8?{...keysFor({schemaVersion:7}),academy_payment_adjustments:"id"}:record.schemaVersion===7?{...keysFor({schemaVersion:6}),academy_sales:"id",academy_installments:"id",academy_payments:"id"}:record.schemaVersion===6?{...keysFor({schemaVersion:5}),academy_courses:"id",academy_modules:"id",academy_lessons:"id",academy_enrollments:"id",academy_progress:"id",academy_comments:"id",academy_materials:"id",academy_certificates:"id"}:record.schemaVersion===5?{...advancedKeys,customer_details:"client_id",customer_balance_events:"id",customer_inspiration_uploads:"id",customer_inspiration_favorites:"id",portal_acknowledgments:"id",portal_product_events:"id"}:record.schemaVersion===4?{...advancedKeys,customer_details:"client_id",customer_balance_events:"id",customer_inspiration_uploads:"id",customer_inspiration_favorites:"id"}:record.schemaVersion===3?advancedKeys:record.schemaVersion===2?{...operationalKeys,receipts:"id"}:operationalKeys;
   function operational(record) {
     const keys=keysFor(record);
-    if(record.scope!=="operational"||record.source!=="cloud"||![1,2,3,4,5,6,7,8].includes(record.schemaVersion)||
+    if(record.scope!=="operational"||record.source!=="cloud"||![1,2,3,4,5,6,7,8,9].includes(record.schemaVersion)||
        typeof record.capturedAt!=="string"||!Number.isFinite(Date.parse(record.capturedAt))||
        !record.records||!record.counts||Array.isArray(record.records)||Array.isArray(record.counts)||
        Object.keys(record.records).length!==Object.keys(keys).length||Object.keys(record.counts).length!==Object.keys(keys).length)
@@ -69,6 +69,16 @@
     missing(record.records.portal_waitlist,x=>!clients.has(x.client_id)||!services.has(x.service_id)||(x.request_id&&!requests.has(x.request_id)),"Lista de espera com referência histórica ausente");
     missing(record.records.portal_changes,x=>!appointments.has(x.appointment_id)||!clients.has(x.client_id),"Alterações com referência histórica ausente");
     missing(record.records.cashback_requests,x=>!appointments.has(x.appointment_id)||!clients.has(x.client_id),"Resgates com referência histórica ausente");
+    if(record.schemaVersion===9){
+      for(const row of record.records.finance_evidence){
+        if(!["pending","ready","void","abandoned"].includes(row.status)||!Number.isInteger(row.file_size)||row.file_size<1||row.file_size>2097152||!/^[a-f0-9]{64}$/.test(row.sha256||""))throw Error("Metadados de comprovante inválidos.");
+        const include=["ready","void"].includes(row.status)||(row.status==="pending"&&row.object_present===true);
+        if(include){if(row.object_present!==true)throw Error("Comprovante ausente no backup.");unb64(row.content_base64,row.file_size)}
+        else if(row.content_base64!==undefined)throw Error("Comprovante descartado contém conteúdo inesperado.");
+      }
+      missing(record.records.finance_evidence,x=>x.status==="pending","Envios de comprovantes ainda pendentes");
+      missing(record.records.finance_evidence,x=>x.status==="abandoned"&&x.object_present,"Reservas descartadas com arquivo não aceito (somente metadados)");
+    }
     return {scope:"operational",groups:Object.keys(keys).map(name=>({name:labels[name],count:record.counts[name]})),warnings};
   }
   function inspect(record){
@@ -82,11 +92,20 @@
     const groups=[{name:"Dados de gestão",archived:null,current:null,changed:stable(record.payload)!==stable(current.payload)},...Object.keys({...keysFor(record),...keysFor(current)}).map(key=>({name:labels[key],archived:record.counts[key]??null,current:current.counts[key]??null,changed:stable(record.records[key])!==stable(current.records[key])}))];
     return {archivedVersion:record.version,currentVersion:current.version,groups,identical:record.version===current.version&&groups.every(x=>!x.changed)};
   }
+  async function verifyFinanceFiles(record){
+    if(record.schemaVersion!==9)return;
+    for(const row of record.records.finance_evidence){
+      if(row.content_base64===undefined)continue;
+      const raw=unb64(row.content_base64,row.file_size);
+      const hash=Array.from(new Uint8Array(await cryptoProvider().subtle.digest("SHA-256",raw)),b=>b.toString(16).padStart(2,"0")).join("");
+      if(hash!==row.sha256)throw Error("Comprovante financeiro com integridade divergente.");
+    }
+  }
   async function encrypt(snapshot, password) {
     if (typeof password !== "string" || [...password].length < 16 || password.length > 1024) throw Error("Use uma senha exclusiva de backup com pelo menos 16 caracteres.");
     const record = validate({...snapshot,createdAt:new Date().toISOString()});
     const version=record.scope==="operational"?2:1;
-    if(version===2)operational(record);
+    if(version===2){operational(record);await verifyFinanceFiles(record)}
     else if(record.scope!==undefined)throw Error("Escopo de backup desconhecido.");
     const plain = encoder.encode(JSON.stringify(record));
     if (plain.length > MAX_BYTES / 2) throw Error("O backup excede o limite deste exportador; solicite uma cópia administrativa do banco.");
@@ -107,7 +126,7 @@
     let record;
     try { record=JSON.parse(decoder.decode(decrypted)); } catch { throw Error("Conteúdo do backup inválido."); }
     validate(record);
-    if(envelope.version===2)operational(record);
+    if(envelope.version===2){operational(record);await verifyFinanceFiles(record)}
     else if(record.scope!==undefined)throw Error("Escopo de arquivo inválido.");
     return record;
   }

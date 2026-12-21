@@ -5,9 +5,9 @@ const fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const load=name=>fs.readFileSync(path.join(__dirname,"../../client/public/studio",name),"utf8");
 function sandbox(){
   const nodes=new Map(),node=()=>({innerHTML:"",textContent:"",classList:{add(){},remove(){}},querySelector(){return null},querySelectorAll(){return []}});
-  const ctx={document:{getElementById(k){if(!nodes.has(k))nodes.set(k,node());return nodes.get(k)},addEventListener(){},querySelector(){return null}},location:{hash:"",pathname:"/studio/index.html",search:""},history:{replaceState(){}},StudioCloud:{configured:true,subscribe(){},isBlocked:()=>false,hasSession:()=>true,hasPending:()=>false},Date,Intl,Math,JSON,Set,Map,URL,console};
+  const ctx={document:{getElementById(k){if(!nodes.has(k))nodes.set(k,node());return nodes.get(k)},addEventListener(){},querySelector(){return null}},location:{hash:"",pathname:"/studio/index.html",search:""},history:{replaceState(){}},StudioCloud:{configured:true,subscribe(){},isBlocked:()=>false,hasSession:()=>true,hasPending:()=>false},Date,Intl,Math,JSON,Set,Map,URL,TextEncoder,Uint8Array,console};
   ctx.window=ctx;ctx.addEventListener=()=>{};vm.createContext(ctx);
-  vm.runInContext(load("rules.js"),ctx);vm.runInContext(load("fiscal.js"),ctx);vm.runInContext(load("directory.js"),ctx);vm.runInContext(load("phone.js"),ctx);vm.runInContext(load("recurring.js"),ctx);vm.runInContext(load("care.js"),ctx);vm.runInContext(load("app.js"),ctx);
+  vm.runInContext(load("rules.js"),ctx);vm.runInContext(load("fiscal.js"),ctx);vm.runInContext(load("directory.js"),ctx);vm.runInContext(load("phone.js"),ctx);vm.runInContext(load("recurring.js"),ctx);vm.runInContext(load("care.js"),ctx);vm.runInContext(load("accounting.js"),ctx);vm.runInContext(load("app.js"),ctx);
   vm.runInContext("state=hydrate({});",ctx);
   return {ctx,nodes,run:code=>vm.runInContext(code,ctx)};
 }
@@ -335,4 +335,11 @@ test("filtro personalizado inclui apenas o intervalo selecionado",()=>{
  const {run}=sandbox();
  const result=run(`period='custom';ledgerFrom='2026-12-02';ledgerTo='2026-12-04';state.ledger=[{id:'a',date:'2026-12-01'},{id:'b',date:'2026-12-02'},{id:'c',date:'2026-12-04'},{id:'d',date:'2026-12-05'}];visibleLedger().map(x=>x.id).join(',')`);
  assert.equal(result,'b,c');
+});
+
+test("documentos e auditoria têm controles privados, vínculo histórico e escape de conteúdo",()=>{
+ const {run}=sandbox();assert.match(run("tab='documents';finance()"),/Documentos e auditoria/);
+ assert.match(run("financeLedgerActions({id:'l1',type:'Entrada',status:'Pendente'})"),/financeDocOpen:l1/);
+ const html=run(`financeDocsData={month:reportMonth,rows:[{id:'d1',file_name:'<Arquivo>',file_size:50,category:'Comprovante',status:'ready',sha256:'a'.repeat(64),ledger_snapshot:{desc:'<Registro>',amount:50},ledger_date:today,current_status:'alterado',object_present:true}],used_bytes:50,used_files:1,max_files:80,max_bytes:20971520};finance()`);
+ assert.match(html,/&lt;Arquivo&gt;/);assert.match(html,/&lt;Registro&gt;/);assert.match(html,/financeDocDownload:d1/);assert.match(html,/financeDocVoid:d1/);assert.match(html,/Lançamento alterado/);
 });
