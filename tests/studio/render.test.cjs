@@ -189,3 +189,23 @@ test("diretório profissional mostra contatos escapados, cotação e comparaçã
 });
 
 test("preparação exibe estado real sem inventar contas liberadas",()=>{const {run}=sandbox();assert.match(run("launch()"),/Nenhuma conta de cliente liberada/);assert.match(run("launch()"),/Atualize as verificações/);assert.match(run("state.clients=[{id:'c',name:'<script>x</script>',email:'c@example.invalid'}];launchInfo={integrity:true,clients:[{id:'c',status:'Conta confirmada',can_bind:true,can_revoke:false,revision:0}]};launch()"),/&lt;script&gt;.*launchBind:c/);});
+
+test("Relacionamento agrupa todas as páginas de edição do site e apresenta a marca oficial",()=>{
+ const {run}=sandbox();const nav=run("JSON.stringify(navs.find(x=>x[0]==='RELACIONAMENTO'))");
+ for(const item of ["portalEditor","gallery","courses","notices","store"])assert.ok(nav.includes(item));
+ assert.ok(!nav.includes("automations"));assert.match(run("portalEditor()"),/logo-pintart\.webp/);
+});
+test("dias, horários e porcentagens são seleções que preservam configurações existentes",()=>{
+ const {run,nodes}=sandbox();
+ assert.equal(run("selectedWeekdays('Segunda,quarta e quinta').join(', ')"),"Segunda, Quarta, Quinta");
+ const markup=run("weekdayFields('Segunda, quarta e quinta')");
+ assert.equal((markup.match(/type="checkbox"/g)||[]).length,7);assert.equal((markup.match(/checked/g)||[]).length,3);
+ assert.match(run("timeChoices('start','Início','09:07')"),/value="09:07" selected/);
+ assert.match(run("numericChoices('priority','Meta',[0,50,100],73,'%')"),/value="73" selected/);
+ run("settingsForm('agendaSettings')");const html=nodes.get("modal").innerHTML;
+ assert.match(html,/<select name="start"/);assert.match(html,/<select name="priority"/);assert.match(html,/<select name="waitMinutes"/);
+});
+test("Fiscal oferece aba de recibos",()=>{
+ const {run}=sandbox();assert.match(run("tax()"),/data-tab="taxReceipts">Recibos/);
+ assert.match(run("tab='taxReceipts';tax()"),/Novo recibo/);
+});

@@ -6,7 +6,7 @@
   const encoder = new TextEncoder(), decoder = new TextDecoder("utf-8", {fatal:true});
   const aad = version => encoder.encode(FORMAT + ":" + version);
   const operationalKeys = Object.freeze({audit:"version",automation_alerts:"id",cashback_requests:"id",customer_access:"client_id",customer_access_events:"id",financial_month_events:"id",portal_changes:"id",portal_requests:"id",portal_waitlist:"id"});
-  const labels = Object.freeze({audit:"Auditoria de versões",automation_alerts:"Alertas",cashback_requests:"Resgates de cashback",customer_access:"Vínculos de acesso",customer_access_events:"Auditoria de acessos",financial_month_events:"Fechamentos financeiros",portal_changes:"Alterações de agendamento",portal_requests:"Solicitações de agendamento",portal_waitlist:"Lista de espera"});
+  const labels = Object.freeze({audit:"Auditoria de versões",automation_alerts:"Alertas",cashback_requests:"Resgates de cashback",customer_access:"Vínculos de acesso",customer_access_events:"Auditoria de acessos",financial_month_events:"Fechamentos financeiros",portal_changes:"Alterações de agendamento",portal_requests:"Solicitações de agendamento",portal_waitlist:"Lista de espera",receipts:"Recibos"});
   const b64 = bytes => {
     let binary = "";
     for (let i = 0; i < bytes.length; i += 16384) binary += String.fromCharCode(...bytes.subarray(i, i + 16384));
@@ -37,13 +37,15 @@
     }
     return record;
   }
+  const keysFor=record=>record.schemaVersion===2?{...operationalKeys,receipts:"id"}:operationalKeys;
   function operational(record) {
-    if(record.scope!=="operational"||record.source!=="cloud"||record.schemaVersion!==1||
+    const keys=keysFor(record);
+    if(record.scope!=="operational"||record.source!=="cloud"||![1,2].includes(record.schemaVersion)||
        typeof record.capturedAt!=="string"||!Number.isFinite(Date.parse(record.capturedAt))||
        !record.records||!record.counts||Array.isArray(record.records)||Array.isArray(record.counts)||
-       Object.keys(record.records).length!==Object.keys(operationalKeys).length||Object.keys(record.counts).length!==Object.keys(operationalKeys).length)
+       Object.keys(record.records).length!==Object.keys(keys).length||Object.keys(record.counts).length!==Object.keys(keys).length)
       throw Error("Inventário operacional inválido.");
-    for(const [name,key] of Object.entries(operationalKeys)){
+    for(const [name,key] of Object.entries(keys)){
       const rows=record.records[name],count=record.counts[name],found=new Set();
       if(!Array.isArray(rows)||!Number.isSafeInteger(count)||rows.length!==count)throw Error("Inventário de registros incompleto: "+labels[name]+".");
       for(const row of rows){
@@ -66,7 +68,7 @@
     missing(record.records.portal_waitlist,x=>!clients.has(x.client_id)||!services.has(x.service_id)||(x.request_id&&!requests.has(x.request_id)),"Lista de espera com referência histórica ausente");
     missing(record.records.portal_changes,x=>!appointments.has(x.appointment_id)||!clients.has(x.client_id),"Alterações com referência histórica ausente");
     missing(record.records.cashback_requests,x=>!appointments.has(x.appointment_id)||!clients.has(x.client_id),"Resgates com referência histórica ausente");
-    return {scope:"operational",groups:Object.keys(operationalKeys).map(name=>({name:labels[name],count:record.counts[name]})),warnings};
+    return {scope:"operational",groups:Object.keys(keys).map(name=>({name:labels[name],count:record.counts[name]})),warnings};
   }
   function inspect(record){
     validate(record);
@@ -76,7 +78,7 @@
   const stable=value=>value===null||typeof value!=="object"?JSON.stringify(value):Array.isArray(value)?"["+value.map(stable).join(",")+"]":"{"+Object.keys(value).sort().map(k=>JSON.stringify(k)+":"+stable(value[k])).join(",")+"}";
   function compare(record,current){
     if(inspect(record).scope!=="operational"||inspect({...current,createdAt:current.capturedAt}).scope!=="operational")throw Error("Compare somente backups operacionais.");
-    const groups=[{name:"Dados de gestão",archived:null,current:null,changed:stable(record.payload)!==stable(current.payload)},...Object.keys(operationalKeys).map(key=>({name:labels[key],archived:record.counts[key],current:current.counts[key],changed:stable(record.records[key])!==stable(current.records[key])}))];
+    const groups=[{name:"Dados de gestão",archived:null,current:null,changed:stable(record.payload)!==stable(current.payload)},...Object.keys({...keysFor(record),...keysFor(current)}).map(key=>({name:labels[key],archived:record.counts[key]??null,current:current.counts[key]??null,changed:stable(record.records[key])!==stable(current.records[key])}))];
     return {archivedVersion:record.version,currentVersion:current.version,groups,identical:record.version===current.version&&groups.every(x=>!x.changed)};
   }
   async function encrypt(snapshot, password) {

@@ -80,3 +80,12 @@ test("comparação detecta alteração de vínculo mesmo com versão e quantidad
  current.records.portal_requests[0].client_id="ausente";
  assert.match(backup.inspect({...current,createdAt:current.capturedAt}).warnings[0],/referência histórica ausente/);
 });
+
+test("inventário schema 2 inclui recibos e comparação com schema 1 identifica grupo ausente",async()=>{
+ const old=complete(),v2={...old,schemaVersion:2,records:{...old.records,receipts:[{id:"receipt-test",receipt_no:"12"}]},counts:{...old.counts,receipts:1}};
+ const restored=await backup.decrypt(await backup.encrypt(v2,pass),pass);
+ assert.equal(backup.inspect(restored).groups.length,10);
+ const compared=backup.compare({...old,createdAt:old.capturedAt},v2);
+ const r=compared.groups.find(x=>x.name==="Recibos");
+ assert.ok(r.changed);assert.equal(r.archived,null);assert.equal(r.current,1);
+});
