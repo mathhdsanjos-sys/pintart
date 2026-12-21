@@ -66,6 +66,13 @@
    if(result?.session_expired){phoneToken=null;throw Error("Sessão encerrada. Entre novamente.");}
    return result;
  }
+ async function relationship(action,args={}){
+   if(!phoneToken)throw Error("Entre com seu telefone e data de nascimento.");
+   if(!["list","read","read_all"].includes(action))throw Error("Operação inválida.");
+   const result=await http("/rest/v1/rpc/pintart_relationship_customer",{token:phoneToken,action,args});
+   if(result?.session_expired){phoneToken=null;throw Error("Sessão encerrada. Entre novamente.");}
+   return result;
+ }
  async function sharedReceipt(key){
    if(!phoneToken)throw Error("Entre com seu telefone e data de nascimento.");
    if(!/^[a-f0-9]{64}$/.test(key||""))throw Error("Link inválido.");
@@ -134,5 +141,5 @@
    const redirect=location.origin+location.pathname;
    await http("/auth/v1/recover?redirect_to="+encodeURIComponent(redirect),{email});
  }
- window.PintartPortal=Object.freeze({academy,loginPhone,registerPhone,publicTerms,workspace,sharedReceipt,login,verify,logout,rpc,beginInvitation,finishInvitation,recover,hasSession:()=>!!phoneToken||ready()&&!invitation});
+ window.PintartPortal=Object.freeze({relationship,academy,loginPhone,registerPhone,publicTerms,workspace,sharedReceipt,login,verify,logout,rpc,beginInvitation,finishInvitation,recover,hasSession:()=>!!phoneToken||ready()&&!invitation});
 })();

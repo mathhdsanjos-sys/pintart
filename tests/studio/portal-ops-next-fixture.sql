@@ -67,7 +67,7 @@ begin
   if not exists(select 1 from jsonb_array_elements(q) x where x->>'kind'='price') then raise exception 'Price audit missing';end if;
   if not pintart_core.snapshot_integrity() then raise exception 'Relational integrity failed';end if;
   q:=public.pintart_operational_backup();
-  if q->>'schemaVersion'<>'5' or not exists(select 1 from jsonb_array_elements(q#>'{records,portal_product_events}') x where x->>'product_id'='opsnext-product') then raise exception 'Operational backup missing new records';end if;
+  if (q->>'schemaVersion')::int not between 5 and 10 or not exists(select 1 from jsonb_array_elements(q#>'{records,portal_product_events}') x where x->>'product_id'='opsnext-product') then raise exception 'Operational backup missing new records';end if;
   raise exception 'rollback ops fixture' using errcode='P0004';
  exception when sqlstate 'P0004' then if sqlerrm<>'rollback ops fixture' then raise;end if;end;
  if (select version from pintart_private.state_head where id=1)<>original_version or exists(select 1 from pintart_core.clients where id=c1) then raise exception 'Fixture rollback failed';end if;

@@ -56,15 +56,20 @@ test("painel de pedidos apresenta dados escapados e ações de aprovação/recus
  assert.match(run("portal()"),/cliente\.html/);
 });
 
-test("fila de WhatsApp manual inclui apenas consentimento, número válido e regra ativa",()=>{
+test("fila de WhatsApp exige consentimento, histórico e aviso ativo",()=>{
  const {run}=sandbox();
- const html=run(`state.clients=[{id:'a',name:'Cliente A',phone:'+5547999999999',consent:true},{id:'b',name:'Cliente B',phone:'+5547999999998',consent:false}];
- state.services=[{id:'s',name:'Manicure',price:50,duration:60,active:true}];
- state.appointments=[{id:'1',client:'a',service:'s',date:today,time:'10:00',status:'Confirmado'},{id:'2',client:'b',service:'s',date:today,time:'11:00',status:'Confirmado'}];
- state.rules.find(r=>r.id==='r1').on=true;manualWhatsAppQueue()`);
- assert.match(html,/wa\.me\/5547999999999\?text=/);
- assert.doesNotMatch(html,/5547999999998|Cliente B/);
- assert.match(html,/revise e envie/);
+ const html=run(`relationshipRows=[{id:'a',label:'Cliente A',title:'Atendimento',message:'<script>x</script>',kind:'confirmation',active:true,whatsapp_allowed:true},{id:'b',label:'Cliente B',title:'Atendimento',kind:'confirmation',active:true,whatsapp_allowed:false},{id:'c',label:'Cliente C',title:'Atendimento',kind:'confirmation',active:true,whatsapp_allowed:true,manual_sent_at:'now'},{id:'d',label:'Cliente D',title:'Atendimento',kind:'confirmation',active:false,whatsapp_allowed:true}];relationshipPanel()`);
+ assert.match(html,/relationshipPreview:a/);assert.match(html,/&lt;script&gt;/);assert.doesNotMatch(html,/relationshipPreview:[bcd]/);assert.match(html,/Envio manual registrado/);assert.match(html,/Sem consentimento/);
+});
+test("resumo diário preserva separação entre serviços, caixa e pagamentos",()=>{
+ const {run}=sandbox(),html=run(`dailyReportData={time:'18:30',enabled:true,rows:[{id:'daily-one',report_date:'2026-12-21',generated_at:'2026-12-21T21:30:00Z',automatic:true,source_version:13,summary:{received:100,paid:30,balance:70,completed:1,gross:90,discount:10,net_services:80,course_received:20,methods:[{method:'Pix',received:60,paid:30},{method:'Dinheiro',received:40,paid:0}]}}]};dailyReportPanel()`);
+ assert.match(html,/18:30/);assert.match(html,/Pix/);assert.match(html,/Dinheiro/);assert.match(html,/dailyDetail:daily-one/);assert.match(html,/já incluídos no caixa/);assert.doesNotMatch(html,/NaN/);
+});
+test("e-mail só oferece ativação comercial após teste aceito",()=>{
+ const {run}=sandbox();
+ assert.doesNotMatch(run(`emailStatus={configured:true,enabled:false,tests:[],events:[],attempted_today:0,daily_cap:240};emailAutomationPanel()`),/data-act="emailEnable"/);
+ assert.match(run(`emailStatus.test_accepted_recently=true;emailAutomationPanel()`),/data-act="emailEnable"/);
+ assert.match(run(`emailStatus.enabled=true;emailAutomationPanel()`),/data-act="emailPause"/);
 });
 
 test("alertas exibem dados escapados e distinguem o tratamento de envio",()=>{

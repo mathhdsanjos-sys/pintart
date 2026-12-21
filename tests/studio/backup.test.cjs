@@ -154,3 +154,18 @@ test("backup v9 inclui bytes dos comprovantes e rejeita adulteração",async()=>
  await assert.rejects(backup.encrypt(broken,pass),/integridade divergente/);
  delete broken.records.finance_evidence[0].content_base64;await assert.rejects(backup.encrypt(broken,pass),/inválido/);
 });
+
+test("backup v10 preserva histórico de mensagens e relatórios com comprovantes verificados",async()=>{
+ const x=complete();x.schemaVersion=10;
+ for(const name of ["receipts","phone_identities","recurring_moves","customer_details","customer_balance_events","customer_inspiration_uploads","customer_inspiration_favorites","portal_acknowledgments","portal_product_events","academy_courses","academy_modules","academy_lessons","academy_enrollments","academy_progress","academy_comments","academy_materials","academy_certificates","academy_sales","academy_installments","academy_payments","academy_payment_adjustments","finance_evidence","finance_export_events","relationship_notices","relationship_daily_reports","relationship_daily_config","email_outbox","email_test_outbox"]){x.records[name]=[];x.counts[name]=0}
+ const bytes=Buffer.from("%PDF-1.4\nfixture"),hash=require("node:crypto").createHash("sha256").update(bytes).digest("hex");
+ x.records.finance_evidence=[{id:"doc",status:"ready",object_present:true,file_size:bytes.length,sha256:hash,content_base64:bytes.toString("base64")}];x.counts.finance_evidence=1;
+ x.records.finance_export_events=[{id:"event",action:"prepared"}];x.counts.finance_export_events=1;
+ x.records.relationship_notices=[{id:"notice",read_at:"2026-12-21T10:00:00Z"}];x.counts.relationship_notices=1;
+ x.records.relationship_daily_config=[{id:"1",enabled:true}];x.counts.relationship_daily_config=1;
+ const decoded=await backup.decrypt(await backup.encrypt(x,pass),pass);
+ assert.equal(backup.inspect(decoded).groups.length,37);assert.ok(backup.compare(decoded,x).identical);
+ const broken=JSON.parse(JSON.stringify(x));broken.records.finance_evidence[0].sha256="0".repeat(64);
+ await assert.rejects(backup.encrypt(broken,pass),/integridade divergente/);
+ delete broken.records.finance_evidence[0].content_base64;await assert.rejects(backup.encrypt(broken,pass),/inválido/);
+});

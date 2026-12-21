@@ -51,7 +51,7 @@ begin
   if (q#>>'{sale,installments,0,amount}')::numeric<>33.34 or (q#>>'{sale,installments,2,amount}')::numeric<>33.33 then raise exception 'Rounding failed';end if;
   q:=public.pintart_course_sales('cancel',jsonb_build_object('version',v,'sale',cancel_id,'reason','Desistência fixture'));v:=(q->>'version')::int;
   if q#>>'{sale,status}'<>'Cancelada' or exists(select 1 from jsonb_array_elements(q#>'{payload,ledger}') x where x->>'courseSaleId'=cancel_id::text) then raise exception 'Cancellation did not release pending amounts';end if;
-  q:=public.pintart_operational_backup();if q->>'schemaVersion'<>'7' or jsonb_array_length(q#>'{records,academy_payments}')<>4 then raise exception 'Backup missing course payments';end if;
+  q:=public.pintart_operational_backup();if (q->>'schemaVersion')::int not between 7 and 10 or jsonb_array_length(q#>'{records,academy_payments}')<>4 then raise exception 'Backup missing course payments';end if;
   perform set_config('request.jwt.claims',jsonb_set(claims::jsonb,'{aal}','"aal1"')::text,true);
   denied:=false;begin perform public.pintart_course_sales('list','{}');exception when insufficient_privilege then denied:=true;end;if not denied then raise exception 'AAL1 accepted';end if;
   execute 'set local role anon';perform set_config('request.jwt.claims','{"role":"anon"}',true);

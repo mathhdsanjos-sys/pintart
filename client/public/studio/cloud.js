@@ -306,6 +306,19 @@
      return config.url+"/storage/v1/object/public/pintart-public-media/"+name;
    }finally{portalBusy=false}
  }
+ async function relationship(action,args={}){
+   if(!authorized()||blocked||pending||portalBusy||aal()!=="aal2")throw Error("Aguarde a sincronização e confirme o segundo fator.");
+   if(!["list","refresh","preview","sent","dismiss","daily_list","daily_config","daily_generate"].includes(action))throw Error("Operação inválida.");
+   if(["preview","sent","dismiss"].includes(action)&&!uuid(args.id))throw Error("Contato inválido.");
+   await validateSession();
+   return http("/rest/v1/rpc/pintart_relationship_admin",{method:"POST",body:JSON.stringify({action,args})},true);
+ }
+ async function emailTransport(action,args={}){
+   if(!authorized()||blocked||pending||portalBusy||aal()!=="aal2")throw Error("Aguarde a sincronização e confirme o segundo fator.");
+   if(!["config","test","daily"].includes(action))throw Error("Operação inválida.");
+   await validateSession();
+   return http("/rest/v1/rpc/"+(action==="config"?"pintart_email_transport_config":action==="daily"?"pintart_daily_summary_email_config":"pintart_email_test_request"),{method:"POST",body:JSON.stringify(args)},true);
+ }
  async function emailStatus(){
    if(!authorized()||blocked||pending||portalBusy)throw Error("Aguarde a sincronização ou entre novamente.");
    if(aal()!=="aal2")throw Error("Segundo fator obrigatório.");
@@ -423,8 +436,8 @@
    try{
      await validateSession();
      const result=await http("/rest/v1/rpc/pintart_operational_backup",{method:"POST",body:"{}"},true);
-     if(result?.source!=="cloud"||result.scope!=="operational"||![1,2,3,4,5,6,7,8,9].includes(result.schemaVersion)||!Number.isSafeInteger(result.version)||!result.payload||!result.records||!result.counts)throw Error("Resposta de backup inválida.");
-     if(result.schemaVersion===9){
+     if(result?.source!=="cloud"||result.scope!=="operational"||![1,2,3,4,5,6,7,8,9,10].includes(result.schemaVersion)||!Number.isSafeInteger(result.version)||!result.payload||!result.records||!result.counts)throw Error("Resposta de backup inválida.");
+     if(result.schemaVersion>=9){
        const rows=result.records.finance_evidence,A=window.StudioAccounting;
        if(!Array.isArray(rows))throw Error("Inventário de comprovantes inválido.");
        for(const row of rows){
@@ -551,6 +564,6 @@
    });
    rememberedId=null;session=null;version=null;revisionJSON=null;blocked=false;pending=0;loginFactors=null;emit("offline");
  }
- window.StudioCloud=Object.freeze({financeAccounting,uploadFinanceEvidence,readFinanceEvidence,courseSales,academy,careTask,uploadNailPhoto,readNailPhoto,configured,registrationOpen,login,verifyLogin,register,logout,load,save,resume:()=>resume(),canRemember,hasRemembered:()=>!!readRemembered(),isExpired,rememberedUntil,lockPanel,dropLocalSession:clearSession,isRememberedLocked:()=>readRemembered()?.locked===true,snapshot,fullSnapshot,recurringApprove,phoneAdmin,customerWorkspace,receipts,receiptShare,launch,financeMonth,automationTask,emailStatus,uploadPublicPhoto,portalWaitlist,portalReports,portalAdminList,portalAdminDecision,listFactors,enrollTotp,confirmEnrollment,removeFactor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn)},hasSession:authorized,awaitingMfa:()=>!!session&&!!loginFactors,hasPending:()=>pending>0||portalBusy,isBlocked:()=>blocked});
+ window.StudioCloud=Object.freeze({emailTransport,relationship,financeAccounting,uploadFinanceEvidence,readFinanceEvidence,courseSales,academy,careTask,uploadNailPhoto,readNailPhoto,configured,registrationOpen,login,verifyLogin,register,logout,load,save,resume:()=>resume(),canRemember,hasRemembered:()=>!!readRemembered(),isExpired,rememberedUntil,lockPanel,dropLocalSession:clearSession,isRememberedLocked:()=>readRemembered()?.locked===true,snapshot,fullSnapshot,recurringApprove,phoneAdmin,customerWorkspace,receipts,receiptShare,launch,financeMonth,automationTask,emailStatus,uploadPublicPhoto,portalWaitlist,portalReports,portalAdminList,portalAdminDecision,listFactors,enrollTotp,confirmEnrollment,removeFactor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn)},hasSession:authorized,awaitingMfa:()=>!!session&&!!loginFactors,hasPending:()=>pending>0||portalBusy,isBlocked:()=>blocked});
 })();
 

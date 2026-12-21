@@ -39,7 +39,7 @@ begin
   if (q#>>'{sale,paid}')::numeric<>30 or (q#>>'{sale,remaining}')::numeric<>70 or exists(select 1 from jsonb_array_elements(p->'ledger') x where x->>'coursePaymentId'=oldpid::text or (x->>'courseSaleId'=cancel_id::text and x->>'type'='Saída')) then raise exception 'Correction produced fake cash flow';end if;
   q:=public.pintart_course_sales('correct',jsonb_build_object('version',v,'sale',cancel_id,'payment',newpid,'id',gen_random_uuid(),'reason','Anulação de erro','confirmed',true));v:=(q->>'version')::int;
   if (q#>>'{sale,paid}')::numeric<>0 or (q#>>'{sale,remaining}')::numeric<>100 then raise exception 'Annulment net';end if;
-  q:=public.pintart_operational_backup();if q->>'schemaVersion'<>'8' or jsonb_array_length(q#>'{records,academy_payment_adjustments}')<>4 then raise exception 'Backup missing adjustments';end if;
+  q:=public.pintart_operational_backup();if (q->>'schemaVersion')::int not between 8 and 10 or jsonb_array_length(q#>'{records,academy_payment_adjustments}')<>4 then raise exception 'Backup missing adjustments';end if;
   perform set_config('request.jwt.claims',jsonb_set(claims::jsonb,'{aal}','"aal1"')::text,true);
   denied:=false;begin perform public.pintart_course_sales('refund','{}');exception when insufficient_privilege then denied:=true;end;if not denied then raise exception 'AAL1 accepted';end if;
   execute 'set local role anon';perform set_config('request.jwt.claims','{"role":"anon"}',true);

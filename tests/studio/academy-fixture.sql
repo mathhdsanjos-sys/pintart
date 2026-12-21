@@ -21,7 +21,7 @@ begin
   mat:=(public.pintart_academy('','admin_material',jsonb_build_object('course',cid,'lesson',l1,'title','PDF fixture','pdf',encode(convert_to('%PDF-1.4','UTF8'),'base64')))->>'id')::uuid;
   perform public.pintart_academy('','admin_enroll',jsonb_build_object('course',cid,'client',c1,'active',true));
   q:=public.pintart_academy('','admin_detail',jsonb_build_object('course',cid));if jsonb_array_length(q->'modules')<>1 or jsonb_array_length(q->'enrollments')<>1 then raise exception 'Admin detail failed';end if;
-  q:=public.pintart_operational_backup();if q->>'schemaVersion'<>'6' or jsonb_array_length(q#>'{records,academy_materials}')<1 then raise exception 'Backup missing';end if;
+  q:=public.pintart_operational_backup();if (q->>'schemaVersion')::int not between 6 and 10 or jsonb_array_length(q#>'{records,academy_materials}')<1 then raise exception 'Backup missing';end if;
   perform set_config('request.jwt.claims',jsonb_set(claims::jsonb,'{aal}','"aal1"')::text,true);
   denied:=false;begin perform public.pintart_academy('','admin_list','{}');exception when insufficient_privilege then denied:=true;end;if not denied then raise exception 'AAL1 accepted';end if;
   execute 'set local role anon';perform set_config('request.jwt.claims','{"role":"anon"}',true);

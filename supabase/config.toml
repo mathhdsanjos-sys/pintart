@@ -1,0 +1,6 @@
+project_id = "pintart"
+
+[functions.pintart-email-dispatch]
+# Cron uses a short-lived single-use scheduling challenge; the function checks
+# it through a service-role-only RPC before accessing any queued message.
+verify_jwt = false

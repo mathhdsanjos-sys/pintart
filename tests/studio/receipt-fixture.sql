@@ -27,7 +27,7 @@ begin
   q:=public.pintart_receipts('list',jsonb_build_object('year',extract(year from d)::integer));
   if not exists(select 1 from jsonb_array_elements(q->'rows') x where x->>'id'=rid::text) then raise exception 'missing list row';end if;
   q:=public.pintart_operational_backup();
-  if q->>'schemaVersion' not in ('4','5') or not exists(select 1 from jsonb_array_elements(q#>'{records,receipts}') x where x->>'id'=rid::text) then raise exception 'missing backup row';end if;
+  if (q->>'schemaVersion')::int not between 4 and 10 or not exists(select 1 from jsonb_array_elements(q#>'{records,receipts}') x where x->>'id'=rid::text) then raise exception 'missing backup row';end if;
   perform set_config('request.jwt.claims',jsonb_build_object('sub',admin_id,'role','authenticated','aal','aal1')::text,true);
   begin perform public.pintart_receipts('get',jsonb_build_object('id',rid));raise exception 'AAL1 exposure';exception when insufficient_privilege then null;end;
   perform set_config('request.jwt.claims',jsonb_build_object('sub',other,'role','authenticated','aal','aal2')::text,true);

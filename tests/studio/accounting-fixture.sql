@@ -42,7 +42,7 @@ begin
   if q->>'current_status'<>'alterado' or q#>>'{ledger_snapshot,desc}'<>'Comprovante fixture' then raise exception 'snapshot overwritten';end if;
   q:=public.pintart_finance_accounting('abandon',jsonb_build_object('id',fid,'reason','Envio de teste não realizado'));
   if q->>'status'<>'abandoned' or pintart_private.finance_evidence_access(key,true) or pintart_private.finance_evidence_access(key,false) then raise exception 'discard ACL';end if;
-  q:=public.pintart_operational_backup();if q->>'schemaVersion'<>'9' or not exists(select 1 from jsonb_array_elements(q#>'{records,finance_evidence}') x where x->>'id'=fid::text) or not exists(select 1 from jsonb_array_elements(q#>'{records,finance_export_events}') x where x->>'export_id'=eid::text) then raise exception 'backup inventory';end if;
+  q:=public.pintart_operational_backup();if (q->>'schemaVersion')::int not between 9 and 10 or not exists(select 1 from jsonb_array_elements(q#>'{records,finance_evidence}') x where x->>'id'=fid::text) or not exists(select 1 from jsonb_array_elements(q#>'{records,finance_export_events}') x where x->>'export_id'=eid::text) then raise exception 'backup inventory';end if;
   perform set_config('request.jwt.claims',jsonb_set(claims::jsonb,'{aal}','"aal1"')::text,true);
   denied:=false;begin perform public.pintart_finance_accounting('list',jsonb_build_object('month',m));exception when insufficient_privilege then denied:=true;end;if not denied then raise exception 'AAL1 accepted';end if;
   if pintart_private.finance_evidence_access(key,false) then raise exception 'AAL1 storage';end if;

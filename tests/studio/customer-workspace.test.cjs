@@ -5,8 +5,8 @@ const source=fs.readFileSync(path.join(dir,"cliente.js"),"utf8");
 const final='if(inviteTokens)invitePage(inviteTokens);else loginPage(fragment.has("error")?"Link inválido ou expirado. Solicite outro ao estúdio.":"");';
 assert.ok(source.includes(final));
 const ctx={document:{getElementById:()=>({})},window:{PintartPortal:{}},location:{hash:""},URLSearchParams,URL,Intl,Number};
-vm.createContext(ctx);vm.runInContext(source.replace(final,'catalog={today:"2026-12-20"};globalThis.views={overviewMarkup,profileMarkup,inspirationMarkup,studioContent,portalEditorial,waitRecord};'),ctx);
-const {overviewMarkup,profileMarkup,inspirationMarkup,studioContent,portalEditorial,waitRecord}=ctx.views;
+vm.createContext(ctx);vm.runInContext(source.replace(final,'catalog={today:"2026-12-20"};globalThis.views={overviewMarkup,profileMarkup,inspirationMarkup,studioContent,portalEditorial,waitRecord,relationshipMarkup};'),ctx);
+const {overviewMarkup,profileMarkup,inspirationMarkup,studioContent,portalEditorial,waitRecord,relationshipMarkup}=ctx.views;
 test("visão geral mostra crédito, atrasos, cashback e próximos atendimentos sem observações",()=>{
  const html=overviewMarkup({overdue:75,credit:30,cashback:10,appointments:[{service:"<script>unha",date:"2026-12-29",time:"14:00",price:80,status:"Confirmado",notes:"privado"}]});
  assert.match(html,/Valores em atraso/);assert.match(html,/75,00/);assert.match(html,/30,00/);assert.match(html,/29\/12\/2026/);assert.match(html,/&lt;script&gt;/);assert.doesNotMatch(html,/privado/);
@@ -41,3 +41,5 @@ test("sobre o estúdio mostra os dados configurados, chave Pix copiável e texto
  const admin=fs.readFileSync(path.join(dir,"app.js"),"utf8");
  assert.match(admin,/portalDetailsForm/);assert.match(admin,/portalShowPix=v.portalShowPix==='true'/);
 });
+
+test("avisos da cliente escapam textos e não exibem controles administrativos",()=>{const html=relationshipMarkup({unread:1,rows:[{id:"fixture",title:"<script>x</script>",message:"<img src=x>",tab:"booking",kind:"wait_offer",expires_at:"2026-12-21T12:00:00Z"}]});assert.match(html,/&lt;script&gt;/);assert.match(html,/data-notice-read="fixture"/);assert.match(html,/data-notice-tab="booking"/);assert.doesNotMatch(html,/relationshipPreview|WhatsApp|<img src=x>/);});
