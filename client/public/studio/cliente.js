@@ -21,14 +21,14 @@
  }
  function loginPage(message=""){
    catalog=null;quote=null;factors=[];
-   root.innerHTML='<div class="auth-wrap"><section class="auth-card"><div class="wordmark brand-signature">Pintart</div><h1>Área da cliente</h1><p class="muted">Acesso reservado às clientes convidadas pelo estúdio.</p><form id="customer-login"><div class="field"><label for="email">E-mail cadastrado</label><input type="email" id="email" name="email" autocomplete="username" required></div><div class="field"><label for="password">Senha</label><input type="password" id="password" name="password" autocomplete="current-password" required></div><div id="customer-message" role="status" class="auth-message">'+e(message)+'</div><button class="btn primary" type="submit">Entrar</button><button class="btn" type="button" id="recover">Esqueci minha senha</button></form><p class="small muted">Ainda não tem acesso? Solicite o convite e a liberação do cadastro ao estúdio. Confirmar o e-mail não libera automaticamente o acesso.</p></section></div>';
+   root.innerHTML='<div class="auth-wrap"><section class="auth-card"><div class="wordmark brand-signature">Pintart</div><h1>Área da cliente</h1><p class="muted">Entre com o telefone e a data de nascimento cadastrados no estúdio.</p><form id="customer-login"><div class="field"><label for="phone">Telefone com DDD</label><input type="tel" id="phone" name="phone" autocomplete="tel" inputmode="tel" placeholder="(47) 99999-9999" maxlength="22" required></div><div class="field"><label for="birth">Data de nascimento</label><input type="date" id="birth" name="birth" autocomplete="bday" min="1900-01-01" required></div><div id="customer-message" role="status" class="auth-message">'+e(message)+'</div><button class="btn primary" type="submit">Entrar</button></form><p class="small muted">Primeiro acesso? Solicite ao estúdio a liberação do seu cadastro. Não é necessário criar senha.</p></section></div>';
    const form=root.querySelector("form");
-   root.querySelector("#recover").onclick=()=>{const email=form.elements.email;if(!email.reportValidity())return;const value=email.value;lock(form,async()=>{try{await api.recover(value)}catch{}msg("Se a conta puder receber mensagens, será enviado um link. Caso não receba, contate o estúdio.")})};
+   form.elements.birth.max=new Date().toLocaleDateString("sv-SE",{timeZone:"America/Sao_Paulo"});
    form.onsubmit=ev=>{ev.preventDefault();const f=new FormData(form);lock(form,async()=>{
-     const res=await api.login(f.get("email"),f.get("password"));
-     if(res.requiresMfa){factors=res.factors;mfaPage()}else{catalog=res.catalog;await showPage()}
+     catalog=await api.loginPhone(f.get("phone"),f.get("birth"));await showPage()
    })};
  }
+
  function mfaPage(){
    root.innerHTML='<div class="auth-wrap"><section class="auth-card"><div class="wordmark brand-signature">Pintart</div><h1>Confirme seu acesso</h1><form><div class="field"><label for="factor">Autenticador</label><select id="factor" name="factor">'+factors.map(f=>'<option value="'+e(f.id)+'">'+e(f.name)+'</option>').join("")+'</select></div><div class="field"><label for="code">Código de seis dígitos</label><input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></div><div id="customer-message" role="status"></div><button class="btn primary" type="submit">Verificar</button><button class="btn" type="button" id="back">Voltar</button></form></section></div>';
    const form=root.querySelector("form");
@@ -132,13 +132,11 @@
    try{await history()}catch(err){msg(err.message)}
  }
  async function invitePage(tokens){
-   root.innerHTML='<div class="auth-wrap"><section class="auth-card"><p>Validando o link de acesso…</p></section></div>';
+   root.innerHTML='<div class="auth-wrap"><section class="auth-card"><p>Validando o link de confirmação…</p></section></div>';
    try{
-     const user=await api.beginInvitation(tokens);
-     root.innerHTML='<div class="auth-wrap"><section class="auth-card"><div class="wordmark brand-signature">Pintart</div><h1>Defina sua senha</h1><p class="muted">Confirme que este é o seu e-mail: <strong>'+e(user.email)+'</strong>. Se não for, volte e solicite um novo link.</p><form><div class="field"><label for="new-password">Nova senha (mín. 12 caracteres)</label><input id="new-password" name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></div><div class="field"><label for="repeat-password">Repita a senha</label><input id="repeat-password" name="repeat" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></div><div id="customer-message" role="status"></div><button class="btn primary" type="submit">Salvar senha</button><button class="btn" type="button" id="invite-cancel">Cancelar</button></form></section></div>';
-     const form=root.querySelector("form");
-     form.onsubmit=ev=>{ev.preventDefault();const f=new FormData(form);lock(form,async()=>{if(f.get("password")!==f.get("repeat"))throw Error("As senhas não coincidem.");await api.finishInvitation(f.get("password"));loginPage("Senha definida. Entre com seu e-mail e nova senha.")})};
-     root.querySelector("#invite-cancel").onclick=async()=>{await api.logout();loginPage()};
+     await api.beginInvitation(tokens);
+     await api.logout();
+     loginPage("E-mail confirmado. Após a liberação do cadastro pelo estúdio, entre com seu telefone e data de nascimento.");
    }catch(err){loginPage(err.message)}
  }
  if(inviteTokens)invitePage(inviteTokens);else loginPage(fragment.has("error")?"Link inválido ou expirado. Solicite outro ao estúdio.":"");
