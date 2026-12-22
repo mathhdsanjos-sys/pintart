@@ -2,19 +2,24 @@
 begin;
 do $fixture$
 declare actor uuid; sess uuid; claims text; p jsonb; z jsonb; v int; d date:=(now() at time zone 'America/Sao_Paulo')::date;
- rid uuid; eid uuid; unrelated uuid; confirmation uuid; pdf jsonb; archived jsonb; frozen jsonb; challenge text:=repeat('b',64); official constant text:='pintartesmalteriaa@gmail.com';
+ rid uuid; eid uuid; oldest_id uuid; i int; unrelated uuid; confirmation uuid; pdf jsonb; archived jsonb; frozen jsonb; challenge text:=repeat('b',64); official constant text:='pintartesmalteriaa@gmail.com';
 begin
  if exists(select 1 from pintart_core.clients) or exists(select 1 from pintart_core.appointments)
  or exists(select 1 from pintart_private.email_test_outbox) or exists(select 1 from cron.job where active)
  or exists(select 1 from pintart_private.email_transport_state where enabled or provider_configured)
  then raise exception 'Empty isolated lab required';end if;
+ if pg_get_functiondef('pintart_private.email_transport_tick()'::regprocedure) like '%http_post%' then
+  raise exception 'Transport must be the isolated stub';end if;
+ create temporary table pintart_daily_dispatch_probe(id int) on commit drop;
+ execute $inject$create or replace function pintart_private.email_transport_tick() returns void language plpgsql set search_path to '' as $body$ begin insert into pg_temp.pintart_daily_dispatch_probe values(1);end $body$$inject$;
+
  select user_id into strict actor from pintart_private.admins where user_id is not null limit 1;
  select id into sess from auth.sessions where user_id=actor limit 1;
  if sess is null then sess:=gen_random_uuid();insert into auth.sessions(id,user_id,created_at,updated_at,aal) values(sess,actor,now(),now(),'aal2');end if;
  claims:=jsonb_build_object('sub',actor,'role','authenticated','aal','aal2','session_id',sess,'amr',jsonb_build_array(jsonb_build_object('method','totp','timestamp',extract(epoch from now())::bigint)))::text;
  perform set_config('request.jwt.claims',claims,true);
  perform set_config('request.jwt.claim.sub',actor::text,true);
- update pintart_private.email_transport_state set enabled=true,provider_configured=true where id=1;
+ update pintart_private.email_transport_state set enabled=true,provider_configured=true,consumed_at=now() where id=1;
  update pintart_private.relationship_daily_config set enabled=true,email_enabled=true,email_recipient=official,start_on=d-1,updated_by=actor where id=1;
  -- Even a previously accepted test cannot authorize another recipient.
  insert into pintart_private.email_test_outbox(recipient,requested_by,status,attempted_at,completed_at)
@@ -41,6 +46,7 @@ begin
  p:=z->'payload';v:=(z->>'version')::integer;
  if pintart_private.daily_report_ready(d) or pintart_private.relationship_daily_tick()<>0 or pintart_private.relationship_report(d,true) is not null then raise exception 'Generated with open appointments';end if;
  if pintart_private.daily_report_ready(d-1) then raise exception 'Canceled-only day generated';end if;
+ if exists(select 1 from pg_temp.pintart_daily_dispatch_probe) then raise exception 'Early dispatch before closure';end if;
  -- Complete the last attended procedure, resolve the last scheduled slot as canceled.
  p:=jsonb_set(p,'{appointments}',(select jsonb_agg(case when a->>'id'='test_daily_b' then a||jsonb_build_object('status','Concluído','completedAt',d,'paymentMethod','Dinheiro','cost',0) when a->>'id'='test_daily_canceled' then a||jsonb_build_object('status','Cancelado') else a end) from jsonb_array_elements(p->'appointments') a));
  p:=jsonb_set(p,'{ledger}',(p->'ledger')||jsonb_build_array(jsonb_build_object('id','test_daily_l2','desc','DO_NOT_EXPORT','date',d,'type','Entrada','status','Pago','amount',100,'method','Dinheiro','cat','Serviços','appointmentId','test_daily_b')));
@@ -48,6 +54,7 @@ begin
  insert into pintart_private.receipts(id,receipt_no,client_id,service_id,client_name,service_name,issuer_name,issuer_professional,issuer_document,payment_date,amount,payment_method,note,issued_by)
  overriding system value values(gen_random_uuid(),9223372036854775000,'test_daily_c','test_daily_s','Cliente fictícia','Manutenção fictícia','Pintart Esmalteria','Profissional fictícia','',d,100,'Pix','DO_NOT_EXPORT',actor);
  if not pintart_private.daily_report_ready(d) then raise exception 'Completed day not ready';end if;
+ if (select count(*) from pg_temp.pintart_daily_dispatch_probe)<>1 then raise exception 'Immediate dispatch not requested at finalization';end if;
  if pintart_private.relationship_daily_tick()<>1 then raise exception 'No generation when all appointments resolved';end if;
  select id into strict rid from pintart_private.relationship_daily_reports where report_date=d and automatic;
  select snapshot into strict pdf from pintart_private.relationship_daily_pdf where report_id=rid;
@@ -125,6 +132,7 @@ begin
  perform pintart_private.email_transport_service('finish',jsonb_build_object('id',eid,'outcome','accepted','status_code',201));
  if (select status from pintart_private.email_test_outbox where id=eid)<>'accepted' or pintart_private.relationship_daily_tick()<>0
  or (select count(*) from pintart_private.email_test_outbox where report_id=rid)<>1 then raise exception 'Duplicate or missing result';end if;
+ if (select count(*) from pg_temp.pintart_daily_dispatch_probe)<>2 then raise exception 'New last slot did not re-request dispatch';end if;
  -- Recover a historical PDF projection from the new operational backup, not
  -- from today's state. Keep the original receipt and e-mail history intact.
  perform set_config('request.jwt.claims',claims,true);
@@ -138,6 +146,34 @@ begin
  if (select to_jsonb(t) from pintart_private.relationship_daily_pdf t where report_id=rid) is distinct from frozen
  or (select status from pintart_private.email_test_outbox where id=eid)<>'accepted'
  then raise exception 'Historical PDF recovery mismatch or delivery history changed';end if;
+ -- Historical search persists each generation, including past manual reports,
+ -- with bounded pages and exact-date/range filters. No additional queued mails.
+ for i in 1..35 loop
+  z:=pintart_private.relationship_report(d-i,false);
+  if i=35 then oldest_id:=(z->>'id')::uuid;end if;
+ end loop;
+ z:=public.pintart_relationship_admin('daily_list','{}');
+ if (z->>'history_total')::int<>36 or jsonb_array_length(z->'rows')<>30 or z#>>'{latest,id}'<>rid::text then raise exception 'History count or first page wrong';end if;
+ z:=public.pintart_relationship_admin('daily_list',jsonb_build_object('offset',30));
+ if jsonb_array_length(z->'rows')<>6 or z#>>'{rows,5,id}'<>oldest_id::text then raise exception 'Second page missing older reports';end if;
+ z:=public.pintart_relationship_admin('daily_list',jsonb_build_object('from',d-35,'to',d-35,'offset',0));
+ if (z->>'history_total')::int<>1 or z#>>'{rows,0,id}'<>oldest_id::text or z#>'{rows,0,pdf_available}' is distinct from 'true'::jsonb or z#>>'{latest,id}'<>rid::text then raise exception 'Date filter or latest mismatch';end if;
+ z:=public.pintart_relationship_admin('daily_detail',jsonb_build_object('id',rid));
+ if z->'snapshot' is distinct from frozen->'snapshot' or z#>>'{row,id}'<>rid::text then raise exception 'Historic PDF mismatch';end if;
+ z:=public.pintart_relationship_admin('daily_detail',jsonb_build_object('id',oldest_id));
+ if z#>>'{snapshot,from}'<>(d-35)::text or z#>>'{snapshot,format}'<>'attendance_pdf' then raise exception 'Manual summary did not retain PDF';end if;
+ if (select count(*) from pintart_private.email_test_outbox where kind='daily_summary')<>1 then raise exception 'History created more mail';end if;
+ begin
+  perform public.pintart_relationship_admin('daily_list',jsonb_build_object('from',d,'to',d-1));
+  raise exception 'Invalid date interval accepted';
+ exception when invalid_parameter_value then null;end;
+ perform set_config('request.jwt.claims',jsonb_set(claims::jsonb,'{aal}','"aal1"'::jsonb)::text,true);
+ begin
+  perform public.pintart_relationship_admin('daily_detail',jsonb_build_object('id',rid));
+  raise exception 'Historical PDF accessible without MFA';
+ exception when insufficient_privilege then null;end;
+ perform set_config('request.jwt.claims',claims,true);
+ if has_function_privilege('anon','pintart_private.kick_daily_after_closure(jsonb)','EXECUTE') or has_function_privilege('authenticated','pintart_private.kick_daily_after_closure(jsonb)','EXECUTE') then raise exception 'Dispatch helper exposed';end if;
  if has_table_privilege('anon','pintart_private.relationship_daily_pdf','SELECT') or has_table_privilege('authenticated','pintart_private.relationship_daily_pdf','SELECT')
  or has_function_privilege('anon','pintart_private.daily_report_ready(date)','EXECUTE') or has_function_privilege('anon','pintart_private.daily_attendance_snapshot(jsonb,date,integer)','EXECUTE') then raise exception 'Direct projection access exposed';end if;
 end $fixture$;

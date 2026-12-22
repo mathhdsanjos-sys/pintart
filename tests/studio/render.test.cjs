@@ -417,3 +417,10 @@ test("resumo diário informa saúde, limite e falhas das rotinas sem confundir a
  assert.match(run(`dailyReportPanel()`),/rotina inativa/);
  assert.doesNotMatch(run(`dailyReportData.health=null;dailyReportPanel()`),/Acompanhamento do envio/);
 });
+
+test("histórico de resumos pesquisa períodos antigos e pagina sem substituir o último resumo",()=>{
+ const {run}=sandbox(),html=run(`dailyHistoryFrom='2026-01-01';dailyHistoryTo='2026-02-28';dailyReportData={enabled:true,email_enabled:true,history_total:65,history_offset:30,history_limit:30,rows:[{id:'old-one',report_date:'2026-02-01',automatic:false,pdf_available:true,summary:{}}],latest:{id:'latest-one',report_date:'2026-12-21',summary:{}}};dailyReportPanel()`);
+ assert.match(html,/Pesquisar resumos anteriores/);assert.match(html,/id="daily-history-from" type="date"/);assert.match(html,/value="2026-01-01"/);
+ assert.match(html,/value="2026-02-28"/);assert.match(html,/dailyHistoryPrev/);assert.match(html,/dailyHistoryNext/);assert.match(html,/dailyDetail:old-one/);
+ assert.match(html,/PDF disponível/);assert.match(html,/Último resumo · 21\/12\/2026/);assert.match(html,/dailyDetail:latest-one/);
+});
