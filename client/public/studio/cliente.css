@@ -104,3 +104,11 @@
 #customer-academy h3,#academy-lesson h2{margin-top:18px}
 #customer-academy a.btn{text-decoration:none}
 @media(max-width:680px){.academy-study{grid-template-columns:1fr}.academy-curriculum{max-height:320px;overflow:auto}}
+
+
+/* Keep birth dates unambiguous in every browser and language. */
+#customer-app .birth-fieldset{margin:12px 0}
+#customer-app .birth-fieldset legend{font-size:14px;font-weight:600;margin-bottom:8px}
+#customer-app .birth-parts{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.65fr) minmax(0,1.15fr);gap:8px}
+#customer-app .birth-parts label{display:flex;flex-direction:column;gap:4px;min-width:0;font-size:12px;color:var(--muted)}
+#customer-app .birth-parts select{width:100%;min-width:0;min-height:42px;padding:8px 5px;font-size:14px;border:1px solid var(--line);border-radius:8px;background:white;color:var(--navy)}

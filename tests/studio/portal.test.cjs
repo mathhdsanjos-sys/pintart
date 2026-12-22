@@ -132,3 +132,25 @@ test("abrir link de recibo renderiza login e remove a chave da barra de endereç
  assert.match(root.innerHTML,/Entre para acessar seu recibo de pagamento/);
  assert.equal(cleared,"/studio/cliente.html");
 });
+
+
+test("login usa seletores explícitos de dia, mês e ano, preservando a ordem em qualquer idioma",async()=>{
+ const clientSource=fs.readFileSync(path.join(__dirname,"../../client/public/studio/cliente.js"),"utf8");
+ const form={elements:{phone:{addEventListener(){}}},onsubmit:null,querySelectorAll:()=>[]};
+ const button={onclick:null},status={textContent:""},root={innerHTML:"",querySelector:q=>q==="form"?form:button};
+ let values={phone:"+5547999990000",birth_day:"4",birth_month:"11",birth_year:"1997"},attempts=[];
+ const ctx={document:{getElementById:id=>id==="customer-message"?status:root},window:{PintartPortal:{loginPhone:async(...args)=>{attempts.push(args);throw Error("fim do teste")}},history:{replaceState(){}}},location:{hash:"",pathname:"/studio/cliente.html",search:""},URLSearchParams,Date,JSON,Error,Promise,FormData:function(){this.get=k=>values[k]}};
+ vm.runInNewContext(clientSource,ctx);
+ assert.match(root.innerHTML,/name="birth_day"/);
+ assert.match(root.innerHTML,/name="birth_month"/);
+ assert.match(root.innerHTML,/name="birth_year"/);
+ assert.match(root.innerHTML,/<option value="11">Novembro<\/option>/);
+ const submit=async()=>{form.onsubmit({preventDefault(){}});await new Promise(resolve=>setImmediate(resolve))};
+ await submit();assert.deepEqual(attempts,[["+5547999990000","1997-11-04"]]);
+ values.birth_day="31";values.birth_month="2";await submit();
+ assert.equal(attempts.length,1);assert.match(status.textContent,/data de nascimento válida/);
+ values.birth_day="29";values.birth_year="2000";await submit();
+ assert.deepEqual(attempts.at(-1),["+5547999990000","2000-02-29"]);
+ values.birth_year="2001";await submit();assert.equal(attempts.length,2);
+ values.birth_year="2099";await submit();assert.equal(attempts.length,2);
+});
