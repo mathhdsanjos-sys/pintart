@@ -8,6 +8,12 @@ declare actor uuid:=gen_random_uuid(); outsider uuid:=gen_random_uuid();
  snap text:=encode(extensions.digest(convert_to(gen_random_uuid()::text,'UTF8'),'sha256'),'hex'); other_snap text:=encode(extensions.digest(convert_to(gen_random_uuid()::text,'UTF8'),'sha256'),'hex');
  hash text:=repeat('b',64); request jsonb; result jsonb; eid uuid;
 begin
+ if exists(select 1 from pintart_core.clients) or exists(select 1 from cron.job where active)
+  or exists(select 1 from pintart_private.email_transport_state where enabled or provider_configured) then
+   raise exception 'Fixture requires an empty isolated lab with no active cron or transport.';
+ end if;
+ -- Simulate a configured transport for queue validation; no worker, no credentials, no commit.
+ update pintart_private.email_transport_state set enabled=true,provider_configured=true,last_checked_at=now() where id=1;
  select version into strict ver from pintart_private.state_head where id=1;
  insert into auth.users(id,email,email_confirmed_at,role,aud)
  values(actor,'accounting-fixture-'||actor::text||'@example.invalid',now(),'authenticated','authenticated'),

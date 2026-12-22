@@ -394,3 +394,13 @@ test("domínio principal e atalhos antigos apontam para os dois portais oficiais
  assert.equal(routes["/agendar"].destination,"/studio/cliente.html");
  assert.ok(v.redirects.every(x=>x.permanent===false&&x.source!==x.destination));
 });
+
+test("NFS-e distingue emissão oficial, ambiente restrito e integração não habilitada",()=>{
+ const {run}=sandbox(),html=run("taxInvoices()");
+ assert.match(html,/Blumenau \(SC\)/);
+ assert.match(html,/producaorestrita\.nfse\.gov\.br/);
+ assert.match(html,/sem validade fiscal/);
+ assert.match(html,/certificado digital válido/);
+ assert.match(html,/não está habilitada/);
+ assert.match(html,/noopener noreferrer/);
+});

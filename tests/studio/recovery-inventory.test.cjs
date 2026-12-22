@@ -9,3 +9,11 @@ test("detecta divergência estrutural mesmo quando totais coincidem",()=>{const 
 test("recusa comparar origem com ela mesma e inventário incompleto",()=>{assert.throws(()=>compare(fixture(),fixture(),refs[0],refs[0]));const t=fixture();delete t.structure.functions;assert.throws(()=>validate(t));});
 test("RLS desativado e jobs ativos impedem homologação",()=>{const t=fixture();t.summary.tables_with_rls=1;t.operational.active_cron_jobs=1;const r=compare(fixture(),t,...refs);assert.equal(r.structuralMatch,false);assert.equal(r.isolatedCronInactive,false);});
 test("diferença de objetos e MFA sinalizada; cron inativo é esperado",()=>{const s=fixture(),t=fixture();s.operational.active_cron_jobs=1;t.operational.storage_objects=2;t.operational.auth_mfa_factors=0;const r=compare(s,t,...refs);assert.equal(r.operationalCountsMatch,false);assert.equal(r.isolatedCronInactive,true);});
+
+test("v2 exige definições de views e rejeita inventários de formatos diferentes",()=>{
+ const v=()=>{const x=fixture();x.format="pintart-recovery-inventory-v2";x.structure.views={count:1,sha256:"c".repeat(64)};return x;};
+ assert.throws(()=>compare(fixture(),v(),...refs));
+ const s=v(),t=v();assert.equal(compare(s,t,...refs).structuralMatch,true);
+ t.structure.views.sha256="d".repeat(64);assert.equal(compare(s,t,...refs).structuralMatch,false);
+ delete t.structure.views;assert.throws(()=>validate(t));
+});

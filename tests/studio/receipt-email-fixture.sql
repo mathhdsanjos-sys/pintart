@@ -6,6 +6,12 @@ declare actor uuid:=gen_random_uuid(); outsider uuid:=gen_random_uuid(); rid uui
  cid text:='fixture-receipt-'||gen_random_uuid()::text; target text:=gen_random_uuid()::text||'@example.com';
  test_claims text; n bigint; o pintart_private.email_test_outbox%rowtype;
 begin
+ if exists(select 1 from pintart_core.clients) or exists(select 1 from cron.job where active)
+  or exists(select 1 from pintart_private.email_transport_state where enabled or provider_configured) then
+   raise exception 'Fixture requires an empty isolated lab with no active cron or transport.';
+ end if;
+ -- Simulate a configured transport for queue validation; no worker, no credentials, no commit.
+ update pintart_private.email_transport_state set enabled=true,provider_configured=true,last_checked_at=now() where id=1;
  insert into auth.users(id,email,email_confirmed_at,role,aud)
  values(actor,'fixture-'||actor::text||'@example.invalid',now(),'authenticated','authenticated'),
  (outsider,'fixture-'||outsider::text||'@example.invalid',now(),'authenticated','authenticated');
