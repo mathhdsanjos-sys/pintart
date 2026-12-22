@@ -1,3 +1,4 @@
+import { prepareAttachmentTest } from "./attachment-test.mjs";
 import { prepareEmailPayload } from "./receipt-attachment.mjs";
 // Scheduled Brevo bridge. API credentials are Edge Function secrets, never
 // embedded in the database-generated HTTP queue or returned to the caller.
@@ -27,7 +28,7 @@ Deno.serve(async (req: Request) => {
     const raw=new Uint8Array(count);let pos=0;for(const chunk of chunks){raw.set(chunk,pos);pos+=chunk.length;}
     const body=JSON.parse(new TextDecoder().decode(raw));
     if (!body || Object.keys(body).length!==1 || !/^[a-f0-9]{64}$/.test(body.challenge||"")) return json(400,{ok:false});
-    const claim=await rpc("claim",{challenge:body.challenge,configured,receipt_pdf:true});
+    const claim=await rpc("claim",{challenge:body.challenge,configured,receipt_pdf:true,attachment_test:true});
     if (!claim.authorized) return json(403,{ok:false});
     if (!configured || !Array.isArray(claim.ids)) return json(200,{ok:true});
     for(const id of claim.ids.slice(0,10)){
@@ -37,7 +38,7 @@ Deno.serve(async (req: Request) => {
       try{
         const res=await fetch("https://api.brevo.com/v3/smtp/email",{
           method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json","api-key":providerKey!},
-          body:JSON.stringify(prepareEmailPayload(item)),signal:AbortSignal.timeout(8000)
+          body:JSON.stringify(item.attachment_test===true?await prepareAttachmentTest(item):prepareEmailPayload(item)),signal:AbortSignal.timeout(8000)
         });
         status_code=res.status;
         outcome=res.status>=200&&res.status<300?"accepted":res.status>=400&&res.status<500?"failed":"unknown";

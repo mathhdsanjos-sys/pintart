@@ -181,7 +181,7 @@ test("fiscal: áreas privadas renderizam sem dados fictícios e escapam referên
  }
  const html=run(`taxYear=today.slice(0,4);state.clients=[{id:"c",name:"<script>cliente</script>"}];state.services=[{id:"s",name:"Manicure"}];state.appointments=[{id:"appt",status:"Concluído",completedAt:today,client:"c",service:"s",price:100,cashbackDiscount:5}];state.fiscalInvoices=[{id:"appt",status:"Emitida externamente",reference:"<b>001</b>"}];tab="taxInvoices";tax()`);
  assert.match(html,/&lt;script&gt;cliente/);assert.match(html,/&lt;b&gt;001/);assert.match(html,/95,00/);
- assert.match(html,/taxInvoice:appt/);assert.match(html,/gov.br\/nfse/);
+ assert.match(html,/taxInvoice:appt/);assert.match(html,/taxInvoicePrepare:appt/);assert.match(html,/www.nfse.gov.br\/EmissorNacional/);assert.match(html,/gov.br\/nfse/);
 });
 
 test("diretório profissional mostra contatos escapados, cotação e comparação",()=>{
