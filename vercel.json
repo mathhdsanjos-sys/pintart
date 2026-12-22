@@ -39,5 +39,62 @@
         }
       ]
     }
+  ],
+  "redirects": [
+    {
+      "source": "/",
+      "destination": "/studio/cliente.html",
+      "permanent": false
+    },
+    {
+      "source": "/index.html",
+      "destination": "/studio/cliente.html",
+      "permanent": false
+    },
+    {
+      "source": "/cliente",
+      "destination": "/studio/cliente.html",
+      "permanent": false
+    },
+    {
+      "source": "/admin",
+      "destination": "/studio/index.html",
+      "permanent": false
+    },
+    {
+      "source": "/admin/:path*",
+      "destination": "/studio/index.html",
+      "permanent": false
+    },
+    {
+      "source": "/agendar",
+      "destination": "/studio/cliente.html",
+      "permanent": false
+    },
+    {
+      "source": "/conta",
+      "destination": "/studio/cliente.html",
+      "permanent": false
+    },
+    {
+      "source": "/inspiracoes",
+      "destination": "/studio/cliente.html",
+      "permanent": false
+    },
+    {
+      "source": "/loja",
+      "destination": "/studio/cliente.html",
+      "permanent": false
+    },
+    {
+      "source": "/curso",
+      "destination": "/studio/cliente.html",
+      "permanent": false
+    },
+    {
+      "source": "/curso/:path*",
+      "destination": "/studio/cliente.html",
+      "permanent": false
+    }
   ]
 }

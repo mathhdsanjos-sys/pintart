@@ -193,7 +193,7 @@ test("diretório profissional mostra contatos escapados, cotação e comparaçã
  assert.doesNotMatch(run('tab="purchaseHistory";suppliers()'),/NaN/);
 });
 
-test("preparação exibe estado real sem inventar contas liberadas",()=>{const {run}=sandbox();assert.match(run("launch()"),/Nenhuma conta de cliente liberada/);assert.match(run("launch()"),/Atualize as verificações/);assert.match(run("state.clients=[{id:'c',name:'<script>x</script>',email:'c@example.invalid'}];launchInfo={integrity:true,clients:[{id:'c',status:'Conta confirmada',can_bind:true,can_revoke:false,revision:0}]};launch()"),/&lt;script&gt;.*launchBind:c/);});
+test("preparação exibe estado real sem inventar contas liberadas",()=>{const {run}=sandbox();assert.match(run("launch()"),/Nenhum cadastro com telefone e nascimento completos/);assert.match(run("launch()"),/Atualize as verificações/);assert.match(run("state.clients=[{id:'c',name:'<script>x</script>',email:'c@example.invalid'}];launchInfo={integrity:true,clients:[{id:'c',status:'Conta confirmada',can_bind:true,can_revoke:false,revision:0}]};launch()"),/&lt;script&gt;.*launchBind:c/);});
 
 test("Relacionamento agrupa todas as páginas de edição do site e apresenta a marca oficial",()=>{
  const {run}=sandbox();const nav=run("JSON.stringify(navs.find(x=>x[0]==='RELACIONAMENTO'))");
@@ -377,4 +377,20 @@ test("projeções, cartão e fila manual possuem ações e não misturam previs�
 test("Agenda e Solicitações mostram a mesma fila online e preservam inscrições internas",()=>{
  const {run}=sandbox();const html=run("portalWaitRows=[{id:'w',client:'Cliente Portal',service:'Manicure',date:'2099-01-01',desired_times:['09:00','14:00'],status:'Aguardando'}];tab='wait';agenda()");
  assert.match(html,/Cliente Portal/);assert.match(html,/Inscrições manuais da profissional/);assert.match(html,/waitOffer:w/);assert.match(run("portalRequests()"),/Cliente Portal/);
+});
+test("identifica operação oficial somente no domínio definitivo e verifica regras na preparação",()=>{
+ const {ctx,nodes,run}=sandbox();
+ ctx.location.hostname="pintart-seven.vercel.app";run("render()");
+ assert.match(nodes.get("app").innerHTML,/Operação oficial/);
+ ctx.location.hostname="pintart-preview.vercel.app";run("render()");
+ assert.match(nodes.get("app").innerHTML,/Ambiente de testes/);
+ const html=run("launch()");assert.match(html,/Regras do estúdio/);assert.match(html,/Criar perfil/);
+});
+test("domínio principal e atalhos antigos apontam para os dois portais oficiais",()=>{
+ const v=JSON.parse(fs.readFileSync(path.join(__dirname,"../../vercel.json"),"utf8"));
+ const routes=Object.fromEntries(v.redirects.map(x=>[x.source,x]));
+ assert.equal(routes["/"].destination,"/studio/cliente.html");
+ assert.equal(routes["/admin"].destination,"/studio/index.html");
+ assert.equal(routes["/agendar"].destination,"/studio/cliente.html");
+ assert.ok(v.redirects.every(x=>x.permanent===false&&x.source!==x.destination));
 });
