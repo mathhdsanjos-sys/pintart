@@ -2,7 +2,7 @@
 begin;
 do $fixture$
 declare actor uuid; sess uuid; claims text; p jsonb; z jsonb; v int; d date:=(now() at time zone 'America/Sao_Paulo')::date;
- rid uuid; eid uuid; pdf jsonb; challenge text:=repeat('b',64); official constant text:='pintartesmalteriaa@gmail.com';
+ rid uuid; eid uuid; pdf jsonb; archived jsonb; frozen jsonb; challenge text:=repeat('b',64); official constant text:='pintartesmalteriaa@gmail.com';
 begin
  if exists(select 1 from pintart_core.clients) or exists(select 1 from pintart_core.appointments)
  or exists(select 1 from pintart_private.email_test_outbox) or exists(select 1 from cron.job where active)
@@ -95,6 +95,19 @@ begin
  perform pintart_private.email_transport_service('finish',jsonb_build_object('id',eid,'outcome','accepted','status_code',201));
  if (select status from pintart_private.email_test_outbox where id=eid)<>'accepted' or pintart_private.relationship_daily_tick()<>0
  or (select count(*) from pintart_private.email_test_outbox where report_id=rid)<>1 then raise exception 'Duplicate or missing result';end if;
+ -- Recover a historical PDF projection from the new operational backup, not
+ -- from today's state. Keep the original receipt and e-mail history intact.
+ perform set_config('request.jwt.claims',claims,true);
+ archived:=public.pintart_operational_backup();
+ select to_jsonb(t) into strict frozen from pintart_private.relationship_daily_pdf t where report_id=rid;
+ if (archived->>'schemaVersion')::int<>11 or (archived#>>'{counts,relationship_daily_pdf}')::int<>1
+ or archived#>'{records,relationship_daily_pdf,0}' is distinct from frozen then raise exception 'Daily PDF absent from operational backup';end if;
+ delete from pintart_private.relationship_daily_pdf where report_id=rid;
+ insert into pintart_private.relationship_daily_pdf
+ select * from jsonb_populate_record(null::pintart_private.relationship_daily_pdf,archived#>'{records,relationship_daily_pdf,0}');
+ if (select to_jsonb(t) from pintart_private.relationship_daily_pdf t where report_id=rid) is distinct from frozen
+ or (select status from pintart_private.email_test_outbox where id=eid)<>'accepted'
+ then raise exception 'Historical PDF recovery mismatch or delivery history changed';end if;
  if has_table_privilege('anon','pintart_private.relationship_daily_pdf','SELECT') or has_table_privilege('authenticated','pintart_private.relationship_daily_pdf','SELECT')
  or has_function_privilege('anon','pintart_private.daily_report_ready(date)','EXECUTE') or has_function_privilege('anon','pintart_private.daily_attendance_snapshot(jsonb,date,integer)','EXECUTE') then raise exception 'Direct projection access exposed';end if;
 end $fixture$;

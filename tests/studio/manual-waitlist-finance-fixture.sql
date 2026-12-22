@@ -2,7 +2,7 @@
 -- Uses the existing synthetic admin and isolated session; rolls back all changes.
 begin;
 do $test$
-declare adminid uuid; sess uuid; p jsonb; v integer; z jsonb; d date:=(now() at time zone 'America/Sao_Paulo')::date+8; token text; w uuid; w2 uuid;
+declare adminid uuid; sess uuid; p jsonb; v integer; z jsonb; d date:=(now() at time zone 'America/Sao_Paulo')::date+8; token text; w uuid; w2 uuid; archive jsonb; restored jsonb; grp text; fixture_photo uuid:=gen_random_uuid();
 begin
  if exists(select 1 from pintart_core.clients) or exists(select 1 from cron.job where active) or exists(select 1 from pintart_private.email_transport_state where enabled or provider_configured) then raise exception 'isolated empty lab required';end if;
  select user_id into adminid from pintart_private.admins where user_id is not null limit 1;
@@ -42,6 +42,51 @@ begin
  z:=public.pintart_admin_state('save',jsonb_build_object('version',v,'patch',jsonb_build_object('ledger',p->'ledger'),'remove','[]'::jsonb));
  if (select count(*) from jsonb_array_elements(z#>'{payload,ledger}') x where x->>'installmentGroupId'='fixture_card')<>2 then raise exception 'installments lost from cloud';end if;
  if not pintart_core.snapshot_integrity() then raise exception 'integrity';end if;
+ -- Rehearse recovery of additional private data after the canonical state was rebuilt.
+ -- Keep Auth, phone sessions, credentials, transport and numbering sequences out of the restore.
+ insert into pintart_private.customer_details(client_id,emergency_name,emergency_phone)
+ values('wait_fic_c','Contato fictício','+5500000000000') on conflict(client_id) do update set emergency_name=excluded.emergency_name,emergency_phone=excluded.emergency_phone;
+ insert into pintart_private.customer_balance_events(client_id,amount,reason,actor)
+ values('wait_fic_c',75,'Crédito fictício',adminid),('wait_fic_c',-20,'Débito fictício',adminid);
+ insert into pintart_private.customer_inspiration_uploads(id,client_id,title,caption,photo,allow_publish,published)
+ values(fixture_photo,'wait_fic_c','Foto fictícia','Referência privada',decode('/9j/2Q==','base64'),false,false);
+ insert into pintart_private.customer_inspiration_favorites(client_id,kind,source_id)
+ values('wait_fic_c','studio','fixture-inspiration');
+ insert into pintart_private.receipts(id,receipt_no,client_id,service_id,client_name,service_name,issuer_name,issuer_professional,issuer_document,service_date,payment_date,amount,payment_method,note,issued_by)
+ overriding system value values(gen_random_uuid(),9223372036854774999,'wait_fic_c','wait_fic_s','Cliente fictícia','Serviço fictício','Pintart Esmalteria','Profissional fictícia','',d,current_date,100,'Pix','Recibo fictício',adminid);
+ archive:=public.pintart_operational_backup();
+ if (archive->>'schemaVersion')::int<4 or (archive#>>'{counts,customer_balance_events}')::int<>2
+  or (archive#>>'{counts,portal_requests}')::int<>1 or (archive#>>'{counts,portal_waitlist}')::int<>1
+  or archive#>>'{records,receipts,0,receipt_no}'<>'9223372036854774999'
+  or archive#>>'{records,customer_inspiration_uploads,0,photo_base64}'<>'/9j/2Q==' then raise exception 'Auxiliary backup missing records';end if;
+ -- Only the seven synthetic groups are removed and reconstructed. No changes
+ -- to settings, admin/phone identities, queues, or the canonical state.
+ delete from pintart_private.portal_waitlist where client_id='wait_fic_c';
+ delete from pintart_private.portal_requests where client_id='wait_fic_c';
+ delete from pintart_private.customer_inspiration_favorites where client_id='wait_fic_c';
+ delete from pintart_private.customer_inspiration_uploads where client_id='wait_fic_c';
+ delete from pintart_private.customer_balance_events where client_id='wait_fic_c';
+ delete from pintart_private.customer_details where client_id='wait_fic_c';
+ delete from pintart_private.receipts where client_id='wait_fic_c';
+ insert into pintart_private.customer_details select * from jsonb_populate_recordset(null::pintart_private.customer_details,archive#>'{records,customer_details}');
+ insert into pintart_private.customer_balance_events select * from jsonb_populate_recordset(null::pintart_private.customer_balance_events,archive#>'{records,customer_balance_events}');
+ insert into pintart_private.customer_inspiration_uploads
+ select (jsonb_populate_record(null::pintart_private.customer_inspiration_uploads,(x-'photo_base64')||jsonb_build_object('photo',decode(x->>'photo_base64','base64')))).*
+ from jsonb_array_elements(archive#>'{records,customer_inspiration_uploads}') x;
+ insert into pintart_private.customer_inspiration_favorites select * from jsonb_populate_recordset(null::pintart_private.customer_inspiration_favorites,archive#>'{records,customer_inspiration_favorites}');
+ insert into pintart_private.receipts overriding system value select * from jsonb_populate_recordset(null::pintart_private.receipts,archive#>'{records,receipts}');
+ insert into pintart_private.portal_requests select * from jsonb_populate_recordset(null::pintart_private.portal_requests,archive#>'{records,portal_requests}');
+ insert into pintart_private.portal_waitlist select * from jsonb_populate_recordset(null::pintart_private.portal_waitlist,archive#>'{records,portal_waitlist}');
+ restored:=public.pintart_operational_backup();
+ foreach grp in array array['customer_details','customer_balance_events','customer_inspiration_uploads','customer_inspiration_favorites','receipts','portal_requests','portal_waitlist'] loop
+  if archive->'records'->grp is distinct from restored->'records'->grp then raise exception 'Auxiliary recovery mismatch: %',grp;end if;
+ end loop;
+ if restored->'payload' is distinct from archive->'payload' or not pintart_core.snapshot_integrity()
+  or not exists(select 1 from pintart_private.portal_waitlist where id=w and request_id=w2 and status='Aceita' and offer_times=array['12:00','14:00']::text[])
+  or (select sum(amount) from pintart_private.customer_balance_events where client_id='wait_fic_c')<>55
+  or not exists(select 1 from pintart_private.customer_inspiration_uploads where id=fixture_photo and not published and not allow_publish)
+ then raise exception 'Recovered business relationships are invalid';end if;
+
 end $test$;
 rollback;
 select 'manual_waitlist_full_pass' as result;

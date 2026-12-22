@@ -73,3 +73,38 @@ test("comando de conferência local não exibe conteúdo pessoal",t=>{
  assert.equal(checked.status,0);assert.match(checked.stdout,/Coleções: 37/);
  assert.doesNotMatch(checked.stdout,/Cliente fictícia|example@example.invalid|COMPROVANTE/);
 });
+
+function dailyFixture(){
+ const data=fixture();data.schemaVersion=11;
+ const report=data.records.relationship_daily_reports[0];
+ Object.assign(report,{report_date:"2026-12-21",source_version:42});
+ data.records.relationship_daily_pdf=[{report_id:report.id,created_at:"2026-12-21T20:00:00Z",snapshot:{format:"attendance_pdf",from:report.report_date,to:report.report_date,version:42,payload:{appointments:[{id:"a",client_name:"Cliente fictícia",service_name:"Manutenção",price:12.34,payments:[{method:"Pix",amount:12.34}]}],ledger:[{amount:12.34}],receipts:[{receipt_no:"9007199254740993",amount:12.34}]}}}];
+ data.counts.relationship_daily_pdf=1;
+ return data;
+}
+test("v11 preserva a projeção histórica do PDF na recuperação SQLite e suporta o v10",async t=>{
+ const file=temporary(t),data=dailyFixture(),sealed=await backup.encrypt(data,password);
+ const record=plain(await backup.decrypt(sealed,password));
+ assert.equal(backup.inspect(record).groups.length,38);
+ assert.deepEqual(readRecoveryRecordAfterWrite(record,file),record);
+ assert.equal(backup.compare(record,data).identical,true);
+ const old=fixture(),oldRecord=plain(await backup.decrypt(await backup.encrypt(old,password),password));
+ assert.ok(backup.inspect(oldRecord).warnings.some(w=>w.includes("projeção histórica")));
+ assert.equal(backup.compare(oldRecord,data).identical,false);
+});
+function readRecoveryRecordAfterWrite(record,file){
+ const result=createRecoveryDatabase(record,file);assert.equal(result.groups,38);
+ return readRecoveryRecord(file);
+}
+test("v11 rejeita resumo órfão, data, versão, duplicação ou conteúdo incompatível",async()=>{
+ for(const mutate of [
+  x=>{x.records.relationship_daily_pdf[0].report_id="inexistente"},
+  x=>{x.records.relationship_daily_pdf[0].snapshot.from="2026-12-20"},
+  x=>{x.records.relationship_daily_pdf[0].snapshot.version=41},
+  x=>{x.records.relationship_daily_pdf[0].snapshot.payload.receipts=null},
+  x=>{x.records.relationship_daily_pdf.push(x.records.relationship_daily_pdf[0]);x.counts.relationship_daily_pdf=2}
+ ]){
+  const x=dailyFixture();mutate(x);
+  await assert.rejects(backup.encrypt(x,password),/resumo diário|duplicado/);
+ }
+});
