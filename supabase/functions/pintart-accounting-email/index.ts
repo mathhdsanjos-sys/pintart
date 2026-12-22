@@ -4,7 +4,8 @@ const serviceKey=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
 const providerKey=Deno.env.get("PINTART_BREVO_API_KEY");
 const allowedOrigins=new Set([
  "https://pintart-git-pintart-supabase-b84d61-mathhdsanjos-1403s-projects.vercel.app",
- "https://pintart-seven.vercel.app"
+ "https://pintart-seven.vercel.app",
+ "https://pintart-esmalteria.netlify.app"
 ]);
 async function readBody(req: Request){
  const reader=req.body?.getReader();if(!reader)throw new PackageError("Solicitação inválida.");

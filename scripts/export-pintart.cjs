@@ -51,6 +51,8 @@ for(const name of files){
 }
 fs.writeFileSync(out+'/_redirects',config.redirects.map(r=>{
   if(!['/studio/index.html','/studio/cliente.html'].includes(r.destination)) throw Error(r.destination);
-  return r.source.replace(':path*','*')+' '+r.destination+' 302';
+  return r.source.replace(':path*','*')+' '+r.destination+' 302!';
 }).join('\n')+'\n');
 fs.writeFileSync(out+'/_headers','/*\n'+config.headers.find(h=>h.source==='/studio/:path*').headers.map(h=>'  '+h.key+': '+h.value).join('\n')+'\n');
+
+fs.writeFileSync(out+'/index.html','<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Pintart Esmalteria</title><script>location.replace("/studio/cliente.html"+location.search+location.hash)</script><a href="/studio/cliente.html">Acessar o portal</a></html>');

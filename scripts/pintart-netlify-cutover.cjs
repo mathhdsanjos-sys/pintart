@@ -1,8 +1,8 @@
 // Stage only after verifying the permanent site's owner. No network or live writes.
 const fs=require('node:fs'),path=require('node:path');
-const old='pintart-seven.vercel.app';
+const old='pintart-esmalteria.netlify.app';
 function stage(host,dir){
- if(!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.netlify\.app$/.test(host)||host.includes('--'))throw Error('Informe somente o domínio definitivo da Netlify.');
+ if(host===old||!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.netlify\.app$/.test(host)||host.includes('--'))throw Error('Informe somente o domínio definitivo da Netlify.');
  fs.mkdirSync(dir,{recursive:false});
  function write(file,body){
   const dest=path.join(dir,file);
@@ -11,8 +11,8 @@ function stage(host,dir){
  }
  for(const file of ['client/public/studio/app.js','client/public/studio/academy.js','supabase/functions/pintart-email-dispatch/academy-renderer.mjs','supabase/functions/pintart-accounting-email/index.ts']){
   const src=fs.readFileSync(file,'utf8');
-  if(src.split(old).length!==2)throw Error('Revise '+file);
-  const next=file.endsWith('index.ts')?src.replace(' "https://'+old+'"',' "https://'+old+'",\n "https://'+host+'"'):src.replace(old,host);
+  if(src.split(old).length!==(file.endsWith('app.js')?4:2))throw Error('Revise '+file);
+  const next=file.endsWith('index.ts')?src.replace(' "https://'+old+'"',' "https://'+old+'",\n "https://'+host+'"'):src.replaceAll(old,host);
   if(next===src)throw Error(file);
   write(file,next);
  }

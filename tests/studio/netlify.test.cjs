@@ -9,9 +9,9 @@ test('troca de domínio isolada, reversível e sem curingas',t=>{
  assert.throws(()=>stage('another.netlify.app',dir));
  for(const f of ['client/public/studio/app.js','client/public/studio/academy.js','supabase/functions/pintart-email-dispatch/academy-renderer.mjs']){
   assert.ok(read(f).includes('pintart-fixture.netlify.app'));
-  assert.ok(!read(f).includes('pintart-seven.vercel.app'));
+  assert.ok(!read(f).includes('pintart-esmalteria.netlify.app'));
  }
  const cors=read('supabase/functions/pintart-accounting-email/index.ts');
- assert.ok(cors.includes('"https://pintart-fixture.netlify.app"')&&cors.includes('"https://pintart-seven.vercel.app"'));
- assert.equal(read('switch.sql').replaceAll('pintart-seven.vercel.app','TEMP').replaceAll('pintart-fixture.netlify.app','pintart-seven.vercel.app').replaceAll('TEMP','pintart-fixture.netlify.app'),read('rollback.sql'));
+ assert.ok(cors.includes('"https://pintart-fixture.netlify.app"')&&cors.includes('"https://pintart-esmalteria.netlify.app"'));
+ assert.equal(read('switch.sql').replaceAll('pintart-esmalteria.netlify.app','TEMP').replaceAll('pintart-fixture.netlify.app','pintart-esmalteria.netlify.app').replaceAll('TEMP','pintart-fixture.netlify.app'),read('rollback.sql'));
 });

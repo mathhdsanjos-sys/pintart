@@ -380,7 +380,7 @@ test("Agenda e Solicitações mostram a mesma fila online e preservam inscriçõ
 });
 test("identifica operação oficial somente no domínio definitivo e verifica regras na preparação",()=>{
  const {ctx,nodes,run}=sandbox();
- ctx.location.hostname="pintart-seven.vercel.app";run("render()");
+ ctx.location.hostname="pintart-esmalteria.netlify.app";run("render()");
  assert.match(nodes.get("app").innerHTML,/Operação oficial/);
  ctx.location.hostname="pintart-preview.vercel.app";run("render()");
  assert.match(nodes.get("app").innerHTML,/Ambiente de testes/);

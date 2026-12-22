@@ -39,7 +39,7 @@
     centered(c.instructor,106,700,18,"F2");
     centered("Instrutora",87,700,12);
     centered("Código de validação: "+c.code,54,720,11);
-    centered("Valide em: pintart-seven.vercel.app/studio/cliente.html?certificado=1",40,720,9);
+    centered("Valide em: pintart-esmalteria.netlify.app/studio/cliente.html?certificado=1",40,720,9);
     const stream=lines.join("\n"),objects=["<< /Type /Catalog /Pages 2 0 R >>","<< /Type /Pages /Count 1 /Kids [3 0 R] >>","<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>","<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>","<< /Type /Font /Subtype /Type1 /BaseFont /Times-Bold /Encoding /WinAnsiEncoding >>","<< /Length "+stream.length+" >>\nstream\n"+stream+"\nendstream"];
     let pdf="%PDF-1.4\n",offsets=[0];objects.forEach((obj,i)=>{offsets.push(pdf.length);pdf+=(i+1)+" 0 obj\n"+obj+"\nendobj\n"});const xref=pdf.length;
     pdf+="xref\n0 "+offsets.length+"\n0000000000 65535 f \n"+offsets.slice(1).map(x=>String(x).padStart(10,"0")+" 00000 n \n").join("")+"trailer\n<< /Size "+offsets.length+" /Root 1 0 R >>\nstartxref\n"+xref+"\n%%EOF\n";
