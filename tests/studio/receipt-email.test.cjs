@@ -1,0 +1,39 @@
+"use strict";
+const {test}=require('node:test'), assert=require('node:assert/strict'), fs=require('node:fs'), path=require('node:path');
+const root=path.join(__dirname,'../..'), worker=path.join(root,'supabase/functions/pintart-email-dispatch');
+const web=path.join(root,'client/public/studio');
+const webReceipt=require(path.join(web,'receipt.js'));
+const sample={receipt_no:'42',client_name:'Cliente Fictícia',service_name:'Manutenção em gel',issuer_name:'Pintart Esmalteria',issuer_professional:'Profissional Fictícia',issuer_document:'',service_date:'2026-12-18',payment_date:'2026-12-18',amount:125.50,payment_method:'Pix',note:'Teste de documento.',issued_at:'2026-12-18T15:00:00Z'};
+const p={sender:{email:'studio@example.invalid'},to:[{email:'cliente@example.invalid'}],subject:'Recibo',textContent:'Segue o PDF.',tags:['pintart-recibo']};
+const load=()=>import(path.join(worker,'receipt-attachment.mjs'));
+test('server receipt attachment is identical to the client-generated branded PDF',async()=>{
+ const {prepareEmailPayload}=await load();
+ const result=prepareEmailPayload({payload:p,receipt_pdf:sample});
+ assert.equal(result.attachment.length,1);
+ assert.equal(result.attachment[0].name,'recibo-PT-000042.pdf');
+ assert.deepEqual(Buffer.from(result.attachment[0].content,'base64'),Buffer.from(webReceipt.buildPdf(sample,new Uint8Array(fs.readFileSync(path.join(web,'logo-pintart-pdf.jpg'))))));
+ assert.equal(result.to,p.to);assert.equal(result.textContent,p.textContent);
+ assert.equal(p.attachment,undefined);
+});
+test('existing reminder/report/test payloads pass unchanged',async()=>{
+ const {prepareEmailPayload}=await load();
+ for(const tag of ['pintart-test','pintart-resumo-diario','pintart-lembrete']){
+  const payload={...p,tags:[tag]};
+  assert.equal(prepareEmailPayload({payload}),payload);
+ }
+});
+test('receipt sends fail closed without an exact server snapshot',async()=>{
+ const {prepareEmailPayload}=await load();
+ for(const r of [null,{}, {...sample,voided_at:'2026-12-21'}, {...sample,receipt_no:'../../fake'}, {...sample,amount:-1}, {...sample,issued_at:'bad'}]){
+  assert.throws(()=>prepareEmailPayload({payload:p,receipt_pdf:r}),/Invalid receipt/);
+ }
+ assert.throws(()=>prepareEmailPayload({payload:p}),/Invalid receipt/);
+ assert.throws(()=>prepareEmailPayload({payload:{...p,to:[...p.to,...p.to]},receipt_pdf:sample}),/Invalid receipt/);
+ assert.throws(()=>prepareEmailPayload({payload:{...p,attachment:[{url:'https://example.invalid/doc'}]},receipt_pdf:sample}),/Invalid receipt/);
+ assert.throws(()=>prepareEmailPayload({payload:{...p,tags:['pintart-test']},receipt_pdf:sample}),/Unexpected/);
+});
+test('server renderer and logo cannot drift from the official browser assets',async()=>{
+ assert.equal(fs.readFileSync(path.join(worker,'receipt-renderer.mjs'),'utf8'),fs.readFileSync(path.join(web,'receipt.js'),'utf8')+'\nexport default globalThis.StudioReceipts;\n');
+ const {default:logo}=await import(path.join(worker,'receipt-logo.mjs'));
+ assert.deepEqual(Buffer.from(logo,'base64'),fs.readFileSync(path.join(web,'logo-pintart-pdf.jpg')));
+});

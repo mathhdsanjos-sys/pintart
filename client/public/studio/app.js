@@ -436,7 +436,7 @@ function taxReceipts(){
  const controls=btn('Novo recibo','receiptNew','primary','plus')+btn('Atualizar','receiptRefresh','','refresh');
  const nav=receiptTotal>100?'<div class="actions receipt-pagination">'+(receiptOffset>0?btn('Anterior','receiptPrev'):'')+'<span>'+Math.min(receiptOffset+1,receiptTotal)+'–'+Math.min(receiptOffset+100,receiptTotal)+' de '+receiptTotal+'</span>'+(receiptOffset+100<receiptTotal?btn('Próxima','receiptNext'):'')+'</div>':'';
  return panel('Recibos de pagamento','Selecione uma cliente e um procedimento; emita um comprovante após confirmar o recebimento.',
- '<div class="callout info">O recibo não substitui a nota fiscal e não cria um novo lançamento financeiro. O PDF é privado; os canais de envio abrem uma mensagem para revisão.</div>'+
+ '<div class="callout info">O recibo não substitui a nota fiscal e não cria um novo lançamento financeiro. O PDF é privado. Envie o anexo por e-mail pelo painel ou compartilhe pelo WhatsApp.</div>'+
  (receiptLoading?empty('Consultando recibos…'):receiptError?'<p class="modal-error">'+e(receiptError)+'</p>':receiptRows===null?empty('Atualize para consultar os recibos.'):table(['Recibo','Cliente','Procedimento','Pagamento','Valor','Situação',''],rows,'',false)+nav),controls);
 }
 async function loadReceipts(offset=0){
@@ -492,10 +492,11 @@ function receiptShow(q){
  (r.voided_at?'<div class="callout">CANCELADO · '+e(r.void_reason)+'</div>':'')+
  fields.filter(x=>x[1]).map(([l,v])=>'<div class="listrow"><span>'+e(l)+'</span><strong>'+e(v)+'</strong></div>').join('')+
  '<p class="small muted">Este recibo não substitui a nota fiscal.</p></div><div class="actions receipt-actions">'+btn('Baixar PDF','receiptPdf','primary','download')+
- (!r.voided_at?((c.consent&&c.email?btn('Abrir e-mail','receiptEmail','','message'):'')+
+ (!r.voided_at?((c.consent&&c.email?btn('Enviar PDF por e-mail','receiptEmailPdf','','message'):'')+
  (c.consent&&c.phone?'<button class="btn primary" id="receipt-share-file" type="button" data-act="receiptWhatsPdf" disabled>'+icon('message')+' Enviar PDF pelo WhatsApp</button>'+btn('Enviar link protegido','receiptWhatsLink','','message'):'')+
  btn('Cancelar recibo','receiptVoid:'+r.id,'danger')):'')+'</div>'+
- (!r.voided_at?'<p class="small muted">'+(c.consent&&c.phone?'Destinatário: +'+e(c.phone)+'. No compartilhamento de arquivo, selecione WhatsApp e confira a conversa. Se seu dispositivo não compartilhar arquivos, envie um link protegido, válido por 7 dias, sem baixar o PDF.':c.consent?'Cadastre o WhatsApp da cliente para enviar o PDF.':'Confirme a autorização de contato no cadastro antes de compartilhar.')+'</p><div id="receipt-link-actions"></div>':''),null);
+ (!r.voided_at?'<p class="small muted">'+(c.consent&&c.phone?'Destinatário: +'+e(c.phone)+'. No compartilhamento de arquivo, selecione WhatsApp e confira a conversa. Se seu dispositivo não compartilhar arquivos, envie um link protegido, válido por 7 dias, sem baixar o PDF.':c.consent?'Cadastre o WhatsApp da cliente para enviar o PDF.':'Confirme a autorização de contato no cadastro antes de compartilhar.')+'</p><div id="receipt-link-actions"></div>':'')+'<div id="receipt-email-history"><p class="small muted">Consulte o histórico de envios por e-mail.</p></div><div class="actions">'+btn('Atualizar envios','receiptEmailHistory','smallbtn','refresh')+'</div>',null);
+ receiptEmailHistory();
 }
 async function receiptPdfFile(r){
  const res=await fetch('./logo-pintart-pdf.jpg');if(!res.ok)throw Error('Não foi possível carregar a logo oficial. Tente novamente.');
@@ -532,6 +533,32 @@ async function receiptShareLink(){
    const target=document.getElementById('receipt-link-actions');
    if(target)target.innerHTML='<div class="callout info">Link gerado. Somente a cliente identificada no portal pode abrir o recibo.</div><div class="actions"><a class="btn primary" target="_blank" rel="noopener noreferrer" href="'+e('https://wa.me/'+c.phone+'?text='+encodeURIComponent(text))+'">Abrir WhatsApp de '+e(q.receipt.client_name)+'</a></div>';
  }catch(err){receiptErrorAt(err)}finally{masterBusy=false}
+}
+function receiptEmailHistoryMarkup(result){
+ const target=document.getElementById('receipt-email-history');
+ if(!target)return;
+ const labels={queued:'Na fila',sending:'Em processamento',accepted:'Aceito pela Brevo',failed:'Não enviado',unknown:'Resultado incerto — confira a caixa de entrada antes de qualquer novo envio',skipped:'Envio não realizado'};
+ target.innerHTML='<h3>Histórico de envio por e-mail</h3>'+(!result.rows.length?'<p class="muted small">Nenhum envio solicitado.</p>':result.rows.map(x=>'<div class="listrow"><span>'+e(x.recipient)+'<small>'+e(new Date(x.created_at).toLocaleString('pt-BR'))+'</small></span><strong>'+e(labels[x.status]||'Estado indisponível')+'</strong></div>').join(''))+'<p class="muted small">Aceito pelo provedor não significa recebido na caixa de entrada. Solicitações são processadas em ciclos de até 10 minutos, sujeitas ao limite diário e disponibilidade do serviço.</p>';
+}
+async function receiptEmailHistory(){
+ const q=receiptCurrent;if(!q||masterBusy)return;
+ try{const result=await StudioCloud.receiptEmail('history',q.receipt.id);if(state&&receiptCurrent===q)receiptEmailHistoryMarkup(result);}
+ catch(err){if(state&&receiptCurrent===q){const el=document.getElementById('receipt-email-history');if(el)el.textContent='Histórico indisponível. Atualize os envios.';}}
+}
+async function receiptSendEmailPdf(){
+ const q=receiptCurrent;if(!q||masterBusy)return;
+ const c=StudioReceipts.contact(q.contact);
+ if(q.receipt.voided_at||!c.consent||!c.email)return receiptErrorAt(Error('Confira o e-mail e a autorização de contato da cliente.'));
+ if(!window.confirm('Enviar o recibo '+StudioReceipts.number(q.receipt)+' em PDF para '+c.email+' ('+q.receipt.client_name+')? Confira o endereço e o conteúdo antes de confirmar.'))return;
+ masterBusy=true;receiptBusy(true);
+ try{
+   const result=await StudioCloud.receiptEmail('queue',q.receipt.id,c.email,true);
+   if(!state||receiptCurrent!==q)return;
+   receiptEmailHistoryMarkup(result);
+   const row=result.rows.find(x=>x.id===result.id);
+   notify(row?.status==='queued'?'Solicitação registrada. Aguarde o processamento.':'Já existe uma solicitação para este recibo. Confira o histórico.');
+ }catch(err){if(state&&receiptCurrent===q)receiptErrorAt(err)}
+ finally{masterBusy=false;if(state&&receiptCurrent===q)receiptBusy(false)}
 }
 function receiptDraft(channel){
  const q=receiptCurrent;if(!q)return;
@@ -1831,7 +1858,7 @@ function act(action){let [a,b,c]=action.split(':');if(financeLoading||launchBusy
  if(a==='workspaceBilling'){go('finance');tab='billing';render();return refreshCustomerBalances()}
  if(a==='workspaceBalanceReminder')return customerBalanceReminder(b);if(a==='workspaceSendReminder'){const c=client(b),f=document.getElementById('payment-draft');if(c.consent&&f&&/^\+55\d{10,11}$/.test(c.phone))window.open('https://wa.me/'+c.phone.slice(1)+'?text='+encodeURIComponent(f.value),'_blank','noopener,noreferrer');return}if(a==='workspaceBalances')return refreshCustomerBalances();if(a==='workspaceBalance')return openCustomerBalance(b);if(a==='workspacePending')return openPendingProfiles();if(a==='workspaceProfile')return openCustomerProfile(b);if(a==='workspaceProfileApprove'||a==='workspaceProfileReject')return decideCustomerProfile(b,c,a==='workspaceProfileApprove');if(a==='workspaceInspiration')return openCustomerInspirations(b||'');if(a==='workspacePhoto')return openCustomerPhoto(b,c||'');if(a==='workspacePublish'||a==='workspaceUnpublish')return publishCustomerPhoto(b,a==='workspacePublish',c||'');
  if(a==='mediaCats')return mediaCategoryDialog(b);
- if(a==='receiptNew')return receiptNew();if(a==='receiptView')return receiptOpen(b);if(a==='receiptRefresh')return loadReceipts(receiptOffset);if(a==='receiptPrev')return loadReceipts(receiptOffset-100);if(a==='receiptNext')return loadReceipts(receiptOffset+100);if(a==='receiptPdf')return receiptDownload();if(a==='receiptShare'||a==='receiptWhatsPdf')return receiptSharePdf();if(a==='receiptWhatsLink')return receiptShareLink();if(a==='receiptEmail')return receiptDraft('email');if(a==='receiptWhatsApp')return receiptDraft('whatsapp');if(a==='receiptVoid')return receiptVoid(b);
+ if(a==='receiptNew')return receiptNew();if(a==='receiptView')return receiptOpen(b);if(a==='receiptRefresh')return loadReceipts(receiptOffset);if(a==='receiptPrev')return loadReceipts(receiptOffset-100);if(a==='receiptNext')return loadReceipts(receiptOffset+100);if(a==='receiptPdf')return receiptDownload();if(a==='receiptShare'||a==='receiptWhatsPdf')return receiptSharePdf();if(a==='receiptWhatsLink')return receiptShareLink();if(a==='receiptEmailPdf')return receiptSendEmailPdf();if(a==='receiptEmailHistory')return receiptEmailHistory();if(a==='receiptEmail')return receiptDraft('email');if(a==='receiptWhatsApp')return receiptDraft('whatsapp');if(a==='receiptVoid')return receiptVoid(b);
  if(a==='launchRefresh')return refreshLaunch();if(a==='launchBind'||a==='launchRevoke')return launchForm(b,a==='launchRevoke');
  if(a==='supplierQuote')return supplierQuoteForm(b);if(a==='preferSupplier')return preferSupplier(b);if(a==='taxParams')return taxProfileForm();if(a==='taxMonth')return taxMonthForm(b);if(a==='taxTask'||a==='taxSuggest')return taxTaskForm(b,a==='taxSuggest');if(a==='taxSim')return taxSimulationForm();if(a==='taxInvoice')return taxInvoiceForm(b);
  if(a==='financeDocsRefresh')return refreshFinanceDocuments();if(a==='financeDocOpen')return financeEvidenceOpen(b);if(a==='financeDocUpload')return financeDocUploadForm(b||'');if(a==='financeDocDownload')return financeDocDownload(b);if(a==='financeDocComplete')return financeDocComplete(b);if(a==='financeDocVoid'||a==='financeDocDiscard')return financeDocStateForm(b,a==='financeDocVoid'?'void':'abandon');if(a==='financeAuditDetail')return financeAuditDetail(b);if(a==='financePackage')return exportFinancial('package');
@@ -1870,3 +1897,4 @@ window.addEventListener('focus',checkAdministrativeExpiry);
 window.addEventListener('storage',checkAdministrativeExpiry);
 if(typeof setInterval==='function')setInterval(checkAdministrativeExpiry,30000);
 startAdministrative();
+
