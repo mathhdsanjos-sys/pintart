@@ -9,11 +9,12 @@ export function prepareEmailPayload(item){
  if(!p||typeof p!=='object'||Array.isArray(p))throw Error('Invalid mail payload');
  const isReceipt=Array.isArray(p.tags)&&p.tags.includes('pintart-recibo');
  const isDaily=Array.isArray(p.tags)&&p.tags.includes('pintart-resumo-diario-pdf');
+ if(Array.isArray(p.tags)&&p.tags.includes('pintart-resumo-diario')&&!isDaily)throw Error('Daily summary requires PDF');
  if(isDaily){
    const snapshot=item.daily_pdf;
    if(isReceipt||r!==undefined||p.attachment!==undefined||p.to?.length!==1||p.to[0]?.email!=='pintartesmalteriaa@gmail.com'||
       p.cc!==undefined||p.bcc!==undefined||snapshot?.format!=='attendance_pdf'||snapshot.from!==snapshot.to||
-      !Array.isArray(snapshot.payload?.receipts)||!Number.isSafeInteger(snapshot.version)||snapshot.version<0)throw Error('Invalid daily PDF snapshot');
+      !Array.isArray(snapshot.payload?.appointments)||!snapshot.payload.appointments.length||!Array.isArray(snapshot.payload?.receipts)||!Number.isSafeInteger(snapshot.version)||snapshot.version<0)throw Error('Invalid daily PDF snapshot');
    const bytes=Report.build(snapshot);
    if(bytes.length<100||bytes.length>3*1024*1024)throw Error('Invalid daily PDF size');
    let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));

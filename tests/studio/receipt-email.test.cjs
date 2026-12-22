@@ -17,7 +17,7 @@ test('server receipt attachment is identical to the client-generated branded PDF
 });
 test('existing reminder/report/test payloads pass unchanged',async()=>{
  const {prepareEmailPayload}=await load();
- for(const tag of ['pintart-test','pintart-resumo-diario','pintart-lembrete']){
+ for(const tag of ['pintart-test','pintart-lembrete']){
   const payload={...p,tags:[tag]};
   assert.equal(prepareEmailPayload({payload}),payload);
  }
@@ -42,7 +42,7 @@ test('daily summary uses one combined PDF and only the authorized official inbox
  const {prepareEmailPayload}=await load();
  const Report=require(path.join(web,'attendance-report.js'));
  const payload={...p,to:[{email:'pintartesmalteriaa@gmail.com'}],tags:['pintart-resumo-diario','pintart-resumo-diario-pdf']};
- const snapshot={format:'attendance_pdf',from:'2026-12-21',to:'2026-12-21',version:1,payload:{appointments:[],ledger:[],receipts:[{receipt_no:'12',payment_date:'2026-12-21',client_name:'Cliente Fictícia',service_name:'Manutenção',amount:90,payment_method:'Pix',voided:false}]}};
+ const snapshot={format:'attendance_pdf',from:'2026-12-21',to:'2026-12-21',version:1,payload:{appointments:[{id:'a',completedAt:'2026-12-21',date:'2026-12-21',time:'10:00',client_name:'Cliente Fictícia',service_name:'Manutenção',price:90,payments:[]}],ledger:[],receipts:[{receipt_no:'12',payment_date:'2026-12-21',client_name:'Cliente Fictícia',service_name:'Manutenção',amount:90,payment_method:'Pix',voided:false}]}};
  const result=prepareEmailPayload({payload,daily_pdf:snapshot});
  assert.equal(result.attachment.length,1);
  assert.equal(result.attachment[0].name,'pintart-resumo-diario-2026-12-21.pdf');
@@ -55,5 +55,6 @@ test('daily summary uses one combined PDF and only the authorized official inbox
  ])assert.throws(()=>prepareEmailPayload({payload:input,daily_pdf:snapshot}),/Invalid daily PDF/);
  assert.throws(()=>prepareEmailPayload({payload,daily_pdf:{...snapshot,to:'2026-12-22'}}),/Invalid daily PDF/);
  assert.throws(()=>prepareEmailPayload({payload}),/Invalid daily PDF/);
- assert.throws(()=>prepareEmailPayload({payload:{...payload,tags:['pintart-resumo-diario']},daily_pdf:snapshot}),/Unexpected daily PDF/);
+ assert.throws(()=>prepareEmailPayload({payload:{...payload,tags:['pintart-resumo-diario']},daily_pdf:snapshot}),/Daily summary requires PDF/);
+ assert.throws(()=>prepareEmailPayload({payload,daily_pdf:{...snapshot,payload:{...snapshot.payload,appointments:[]}}}),/Invalid daily PDF/);
 });
