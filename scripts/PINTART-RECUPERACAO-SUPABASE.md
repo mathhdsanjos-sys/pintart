@@ -16,3 +16,12 @@ Projeto de origem: Pintart (`wjxsjhylpnxxvrtbzkij`). Nunca execute uma importaç
  
 ## Limite
 Validação de recuperação do backup de aplicação em SQLite já realizada com fixture sintética. Em 22/12/2026 UTC a origem está ACTIVE_HEALTHY, com 15 tabelas em pintart_core e 48 em pintart_private, todas com RLS; isso não substitui teste de restore. A recuperação integral em Supabase isolado está pendente de ambiente autorizado, dumps e cópia privada integral do Storage.
+
+## Comparação estrutural automatizada
+Execute `scripts/pintart-recovery-manifest.sql` no SQL Editor da origem e no destino isolado, exportando o objeto JSON da coluna `inventory` (não a tabela inteira). Guarde os dois arquivos privadamente. Com Node.js:
+
+```sh
+node scripts/pintart-recovery-compare.cjs origem.json destino.json REF_ORIGEM REF_DESTINO
+```
+
+Use a referência de cada projeto conferida diretamente no painel; nunca use duas vezes a produção. O inventário compara assinaturas de metadados de tabelas, colunas, constraints, índices, triggers, funções, permissões, políticas e extensões, além de contagens de Auth/Storage e cron. O código 2 significa divergência ou cron ativo no alvo; código 1, entrada inválida. O resultado verde **não certifica recuperação integral**, pois não inclui corpos/expressões SQL, registros, arquivos, senhas ou configuração de serviços. Mantenha cron inativo durante o ensaio e confira conteúdo e comportamento de forma independente.

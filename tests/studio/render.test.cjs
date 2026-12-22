@@ -357,3 +357,15 @@ test("documentos e auditoria têm controles privados, vínculo histórico e esca
  assert.match(run("tab='documents';finance()"),/Consultar e baixar PDF/);
  assert.match(run("tab='documents';finance()"),/Exportação completa \(opcional\)/);
  });
+
+test("fila de relacionamento filtra por tipo e situação e só prepara contato autorizado",()=>{
+ const {run}=sandbox();
+ const html=run(`relationshipRows=[{id:'a',label:'Cliente A',title:'Confirmação',kind:'confirmation',active:true,whatsapp_allowed:true},{id:'b',label:'Cliente B',title:'Confirmação',kind:'confirmation',active:true,whatsapp_allowed:false},{id:'c',label:'Cliente C',title:'Manutenção',kind:'maintenance',active:true,whatsapp_allowed:true},{id:'d',label:'Cliente D',title:'Confirmação',kind:'confirmation',active:true,whatsapp_allowed:true,manual_sent_at:'now'}];relationshipFilter='pending';relationshipKind='confirmation';relationshipPanel()`);
+ assert.match(html,/Preparar próximo contato/);
+ assert.match(html,/relationshipPreview:a/);
+ assert.doesNotMatch(html,/Cliente [BCD]/);
+ assert.match(html,/1 aviso nesta seleção · 1 contato a enviar/);
+ assert.equal(run("filteredRelationships().length"),1);
+ assert.match(run("relationshipFilter='sent';relationshipPanel()"),/Cliente D/);
+ assert.doesNotMatch(run("relationshipPanel()"),/Preparar próximo contato/);
+});
