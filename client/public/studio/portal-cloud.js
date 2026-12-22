@@ -36,7 +36,7 @@
    }
  }
  async function logout(){
-   const old=phoneToken;phoneToken=null;
+   remember(null);const old=phoneToken;phoneToken=null;
    try{if(old)await http("/rest/v1/rpc/pintart_phone_portal",{token:old,action:"logout",args:{}})}catch{}
    try{if(session)await http("/auth/v1/logout?scope=local",{},true)}catch{}
    session=null;factors=[];refresh=null;invitation=false;
@@ -45,65 +45,72 @@
    if(phoneToken){
      try{
        const result=await http("/rest/v1/rpc/pintart_phone_portal",{token:phoneToken,action,args});
-       if(result?.session_expired){phoneToken=null;throw Error("Sessão encerrada. Entre novamente.");}
+       if(result?.session_expired){phoneToken=null;remember(null);throw Error("Sessão encerrada. Entre novamente.");}
        return result;
-     }catch(err){if(err.message.includes("não está autorizada"))phoneToken=null;throw err;}
+     }catch(err){if(err.message.includes("não está autorizada")){phoneToken=null;remember(null)}remember(null);throw err;}
    }
    if(!ready()||invitation)throw Error("Conclua o login antes de continuar.");
    await ensure();
    return http("/rest/v1/rpc/pintart_portal",{action,args},true);
  }
  async function academy(action,args={}){
-   if(action!=="verify"&&!phoneToken)throw Error("Entre com seu telefone e data de nascimento.");
+   if(action!=="verify"&&!phoneToken)throw Error("Entre com seu CPF e data de nascimento.");
    if(!["verify","student_access","list","detail","lesson","complete","comment","download"].includes(action))throw Error("Ação inválida.");
    const result=await http("/rest/v1/rpc/pintart_academy",{token:action==="verify"?"":phoneToken,action,args});
-   if(result?.session_expired){phoneToken=null;throw Error("Sessão encerrada. Entre novamente.");}
+   if(result?.session_expired){phoneToken=null;remember(null);throw Error("Sessão encerrada. Entre novamente.");}
    return result;
  }
  async function workspace(action,args={}){
-   if(!phoneToken)throw Error("Entre com seu telefone e data de nascimento.");
+   if(!phoneToken)throw Error("Entre com seu CPF e data de nascimento.");
    const result=await http("/rest/v1/rpc/pintart_customer_workspace",{token:phoneToken,action,args});
-   if(result?.session_expired){phoneToken=null;throw Error("Sessão encerrada. Entre novamente.");}
+   if(result?.session_expired){phoneToken=null;remember(null);throw Error("Sessão encerrada. Entre novamente.");}
    return result;
  }
  async function relationship(action,args={}){
-   if(!phoneToken)throw Error("Entre com seu telefone e data de nascimento.");
+   if(!phoneToken)throw Error("Entre com seu CPF e data de nascimento.");
    if(!["list","read","read_all"].includes(action))throw Error("Operação inválida.");
    const result=await http("/rest/v1/rpc/pintart_relationship_customer",{token:phoneToken,action,args});
-   if(result?.session_expired){phoneToken=null;throw Error("Sessão encerrada. Entre novamente.");}
+   if(result?.session_expired){phoneToken=null;remember(null);throw Error("Sessão encerrada. Entre novamente.");}
    return result;
  }
  async function sharedReceipt(key){
-   if(!phoneToken)throw Error("Entre com seu telefone e data de nascimento.");
+   if(!phoneToken)throw Error("Entre com seu CPF e data de nascimento.");
    if(!/^[a-f0-9]{64}$/.test(key||""))throw Error("Link inválido.");
    const result=await http("/rest/v1/rpc/pintart_receipt_shared",{key,phone_session:phoneToken});
-   if(result?.session_expired){phoneToken=null;throw Error("Sessão encerrada. Entre novamente.")}
+   if(result?.session_expired){phoneToken=null;remember(null);throw Error("Sessão encerrada. Entre novamente.")}
    if(result?.unavailable||!result?.receipt)throw Error("Recibo indisponível, expirado ou cancelado. Solicite outro link ao estúdio.");
    return result.receipt;
  }
- async function loginPhone(phone,birth){
-   await logout();
-   const generic="Não foi possível entrar. Confira o telefone e a data de nascimento cadastrados ou consulte o estúdio.";
-   const result=await http("/rest/v1/rpc/pintart_phone_login",{phone:window.PintartPhone?.normalize(phone,true)||phone,birth});
-   if(!result?.ok||typeof result.token!=="string"||! /^[a-f0-9]{64}$/.test(result.token))throw Error(generic);
-   phoneToken=result.token;
-   try{return await rpc("catalog")}catch(err){await logout();throw err}
+ const tabKey="pintart.customer.tab";
+ function remember(t){try{if(t)sessionStorage.setItem(tabKey,t);else sessionStorage.removeItem(tabKey)}catch{}}
+ async function resume(){
+   let t;try{t=sessionStorage.getItem(tabKey)}catch{}
+   if(!/^[a-f0-9]{64}$/.test(t||""))return null;
+   phoneToken=t;
+   try{return await rpc("catalog")}catch{phoneToken=null;remember(null);return null}
  }
- async function loginStudent(phone,birth,code){
-   const generic="Não foi possível entrar na Área da aluna. Confira o código, o telefone e a data de nascimento cadastrados ou fale com o estúdio.";
+ async function loginPhone(cpf,birth,pin,extra={}){
+   await logout();
+   const result=await http("/functions/v1/pintart-first-access",{...extra,cpf:String(cpf).replace(/[^0-9]/g,""),birth,pin:pin||""});
+   if(result?.waiting)throw Error("Se os dados estiverem corretos, confira o e-mail e informe o código abaixo. Ele vale por 10 minutos. Se não chegar, confira o spam e os dados ou fale com o estúdio.");
+   if(result?.error)throw Error("Não foi possível confirmar agora. Aguarde um minuto e tente novamente.");
+   if(!result?.ok||! /^[a-f0-9]{64}$/.test(result.token))throw Error("Confira os dados e o código. Para solicitar outro, aguarde um minuto e envie com o código em branco.");
+   phoneToken=result.token;
+   try{const data=await rpc("catalog");remember(phoneToken);return data}catch(err){await logout();throw err}
+ }
+ async function loginStudent(cpf,birth,code,pin){
+   const generic="Não foi possível entrar na Área da aluna. Confira o código, o CPF e a data de nascimento cadastrados ou fale com o estúdio.";
    try{
-     const result=await loginPhone(phone,birth);
+     const result=await loginPhone(cpf,birth,pin);
      const access=await academy("student_access",{code:String(code||"").trim().toUpperCase()});
      if(access?.ok!==true)throw Error(generic);
      return result;
    }catch(err){await logout();throw Error(generic)}
  }
  async function publicTerms(){return http("/rest/v1/rpc/pintart_public_terms",{})}
- async function registerPhone(data){
-   await logout();
-   const result=await http("/rest/v1/rpc/pintart_phone_signup",{args:{name:data.name,phone:window.PintartPhone.normalize(data.phone,true),birth:data.birth,email:data.email||"",accept:data.accept===true,...(data.terms?{terms:data.terms}:{})}});
-   if(!result?.ok)throw Error("Não foi possível criar o cadastro. Se já possui cadastro, use Entrar; caso contrário, confira os dados ou fale com o estúdio.");
-   return loginPhone(data.phone,data.birth);
+ async function registerPhone({cpf,birth,pin,...extra}){
+   extra.phone=window.PintartPhone.normalize(extra.phone,true);
+   return loginPhone(cpf,birth,pin,extra);
  }
  async function login(email,password){
    await logout();
@@ -150,6 +157,6 @@
    const redirect=location.origin+location.pathname;
    await http("/auth/v1/recover?redirect_to="+encodeURIComponent(redirect),{email});
  }
- window.PintartPortal=Object.freeze({relationship,academy,loginPhone,loginStudent,registerPhone,publicTerms,workspace,sharedReceipt,login,verify,logout,rpc,beginInvitation,finishInvitation,recover,hasSession:()=>!!phoneToken||ready()&&!invitation});
+ window.PintartPortal=Object.freeze({resume,relationship,academy,loginPhone,loginStudent,registerPhone,publicTerms,workspace,sharedReceipt,login,verify,logout,rpc,beginInvitation,finishInvitation,recover,hasSession:()=>!!phoneToken||ready()&&!invitation});
 })();
 
