@@ -213,6 +213,22 @@
    catch(err){if(err.code==="40001")throw Error("Outro acesso alterou os dados. Recarregue o painel.");throw err}
    finally{portalBusy=false}
  }
+ async function accountingEmail(action,args={}){
+   if(!authorized()||blocked||pending||portalBusy||aal()!=="aal2")throw Error("Aguarde a sincronização e confirme o segundo fator.");
+   if(!["status","configure","send"].includes(action)||!/^\d{4}-(0[1-9]|1[0-2])$/.test(args.month||""))throw Error("Competência inválida.");
+   if(action==="send"&&(args.confirmed!==true||typeof args.expected_email!=="string"))throw Error("Confirme o contador autorizado.");
+   portalBusy=true;
+   try{
+     await validateSession();
+     const endpoint=action!=="configure"?"/functions/v1/pintart-accounting-email":"/rest/v1/rpc/pintart_accounting_email";
+     const body=action==="send"?{month:args.month,expected_email:args.expected_email,confirmed:true,version}:action==="status"?{action,month:args.month}:{action,args};
+     const result=await http(endpoint,{method:"POST",body:JSON.stringify(body)},true);
+     if(action==="send"){
+       if(!uuid(result?.id)||!["sending","accepted","failed","unknown"].includes(result.status))throw Error("Resultado indisponível. Confira o histórico antes de repetir.");
+     }else if(!Array.isArray(result?.rows)||typeof result?.transport_ready!=="boolean"||(result.recipient!==null&&typeof result.recipient!=="string"))throw Error("Histórico contábil indisponível.");
+     return result;
+   }finally{portalBusy=false}
+ }
  function accountingRpc(action,args){
    return http("/rest/v1/rpc/pintart_finance_accounting",{method:"POST",body:JSON.stringify({action,args:{...args,version}})},true);
  }
@@ -575,7 +591,7 @@
    });
    rememberedId=null;session=null;version=null;revisionJSON=null;blocked=false;pending=0;loginFactors=null;emit("offline");
  }
- window.StudioCloud=Object.freeze({emailTransport,relationship,financeAccounting,uploadFinanceEvidence,readFinanceEvidence,courseSales,academy,careTask,uploadNailPhoto,readNailPhoto,configured,registrationOpen,login,verifyLogin,register,logout,load,save,resume:()=>resume(),canRemember,hasRemembered:()=>!!readRemembered(),isExpired,rememberedUntil,lockPanel,dropLocalSession:clearSession,isRememberedLocked:()=>readRemembered()?.locked===true,snapshot,fullSnapshot,recurringApprove,phoneAdmin,customerWorkspace,receipts,receiptEmail,receiptShare,launch,financeMonth,automationTask,emailStatus,uploadPublicPhoto,portalWaitlist,portalReports,portalAdminList,portalAdminDecision,listFactors,enrollTotp,confirmEnrollment,removeFactor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn)},hasSession:authorized,awaitingMfa:()=>!!session&&!!loginFactors,hasPending:()=>pending>0||portalBusy,isBlocked:()=>blocked});
+ window.StudioCloud=Object.freeze({emailTransport,relationship,financeAccounting,accountingEmail,uploadFinanceEvidence,readFinanceEvidence,courseSales,academy,careTask,uploadNailPhoto,readNailPhoto,configured,registrationOpen,login,verifyLogin,register,logout,load,save,resume:()=>resume(),canRemember,hasRemembered:()=>!!readRemembered(),isExpired,rememberedUntil,lockPanel,dropLocalSession:clearSession,isRememberedLocked:()=>readRemembered()?.locked===true,snapshot,fullSnapshot,recurringApprove,phoneAdmin,customerWorkspace,receipts,receiptEmail,receiptShare,launch,financeMonth,automationTask,emailStatus,uploadPublicPhoto,portalWaitlist,portalReports,portalAdminList,portalAdminDecision,listFactors,enrollTotp,confirmEnrollment,removeFactor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn)},hasSession:authorized,awaitingMfa:()=>!!session&&!!loginFactors,hasPending:()=>pending>0||portalBusy,isBlocked:()=>blocked});
 })();
 
 
