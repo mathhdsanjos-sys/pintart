@@ -1,0 +1,6 @@
+[build]
+  command = "node scripts/export-pintart.cjs"
+  publish = "dist/pintart"
+
+[build.processing]
+  skip_processing = true

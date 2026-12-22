@@ -424,3 +424,14 @@ test("histórico de resumos pesquisa períodos antigos e pagina sem substituir o
  assert.match(html,/value="2026-02-28"/);assert.match(html,/dailyHistoryPrev/);assert.match(html,/dailyHistoryNext/);assert.match(html,/dailyDetail:old-one/);
  assert.match(html,/PDF disponível/);assert.match(html,/Último resumo · 21\/12\/2026/);assert.match(html,/dailyDetail:latest-one/);
 });
+
+test("preparação considera fechamento, exceção e bloqueios sobrepostos",()=>{
+ const {run}=sandbox();
+ run("state=hydrate({});state.settings.weeklyHours=Array.from({length:7},()=>({enabled:false,start:'09:00',end:'18:00'}))");
+ assert.match(run("launch()"),/reservas — 0 min/);
+ run("state.settings.agendaExceptions=[{date:day(2),enabled:true,start:'10:00',end:'13:00'}];state.settings.agendaBlocks=[{date:day(2),start:'11:00',end:'12:00'},{date:day(2),start:'11:30',end:'12:45'}]");
+ assert.match(run("launch()"),/reservas — 60 min/);
+ run("state.settings.agendaBlocks.push({date:day(2),start:'09:00',end:'14:00'})");
+ assert.match(run("launch()"),/reservas — 0 min/);
+ assert.match(run("launch()"),/Guia da Raquel/);
+});
