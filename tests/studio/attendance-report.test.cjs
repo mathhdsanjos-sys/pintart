@@ -38,3 +38,18 @@ test('production mail sends only one verified PDF, no storage or ZIP; rejects ol
  assert.equal(sent.length,1);
  assert.equal(fs.readFileSync(path.join(fn,'attendance-report.mjs'),'utf8'),fs.readFileSync(path.join(__dirname,'../../client/public/studio/attendance-report.js'),'utf8')+'\nexport default globalThis.StudioAttendanceReport;\n');
 });
+test('single report lists receipts separately, no duplication of income or access to private notes',()=>{
+ const data=structuredClone(example);
+ data.payload.receipts=[
+  {receipt_no:'9223372036854775000',payment_date:'2026-12-05',client_name:'Cliente B',service_name:'Manutenção',amount:100,payment_method:'Pix',voided:true,note:'SECRET NOTE',issuer_document:'SECRET DOC'},
+  {receipt_no:'1',payment_date:'2026-12-05',client_name:'Cliente A',service_name:'Esmaltação',amount:50,payment_method:'Dinheiro',voided:false},
+  {receipt_no:'2',payment_date:'2026-11-01',amount:1000}
+ ];
+ const r=Report.summarize(data);
+ assert.deepEqual(r.receipts.map(x=>x.number),['PT-000001','PT-9223372036854775000']);
+ assert.equal(r.totals.net,15000);assert.equal(r.totals.received,7000);assert.equal(r.receipts[1].voided,true);
+ const pdf=Buffer.from(Report.build(data)).toString();
+ assert.ok(pdf.includes(Buffer.from('Recibos registrados no período','latin1').toString('hex')));
+ assert.ok(!pdf.includes(Buffer.from('SECRET NOTE').toString('hex')));
+ assert.ok(!pdf.includes(Buffer.from('SECRET DOC').toString('hex')));
+});

@@ -21,8 +21,15 @@ export function syntheticAttendance(){
 }
 export async function prepareAttachmentTest(item){
  const p=item?.payload;
- if(item?.attachment_test!==true||item?.attachment_test_round!==2||!p||p.to?.length!==1||p.to[0]?.email!==official||
+ if(item?.attachment_test!==true||![2,3].includes(item?.attachment_test_round)||!p||p.to?.length!==1||p.to[0]?.email!==official||
     !p.tags?.includes('pintart-attachment-test')||p.attachment!==undefined||p.cc||p.bcc)throw Error('Invalid test request');
+ if(item.attachment_test_round===3){
+  const sample=syntheticAttendance();
+  sample.payload.receipts=[{receipt_no:'0',payment_date:fakeDate,client_name:marker+' · Exemplo A',service_name:'Esmaltação (fictícia)',amount:50.25,payment_method:'Pix',voided:true}];
+  const report=Report.build(sample);
+  if(report.length<100||report.length>512*1024)throw Error('Invalid combined test size');
+  return {...p,subject:'Pintart | TESTE FICTÍCIO PDF único',textContent:'Teste autorizado: um único PDF com resumo de atendimentos e registro de recibo, totalmente fictício e sem validade fiscal ou financeira. Nenhum ZIP ou outro anexo.',attachment:[{name:'TESTE-FICTICIO-resumo-e-recibos.pdf',content:b64(report)}]};
+ }
  const receipt={receipt_no:'0',client_name:marker,service_name:'Simulação de procedimento — sem atendimento real',issuer_name:'Pintart — exemplo fictício',payment_date:fakeDate,issued_at:stamp,payment_method:'Pix',amount:1,voided_at:stamp,void_reason:'Documento criado exclusivamente para validação de anexos.',note:'NÃO representa pagamento, cobrança, nota fiscal ou atendimento.'};
  const pdf=Receipt.buildPdf(receipt,Uint8Array.from(atob(logoBase64),c=>c.charCodeAt(0)));
  const report=Report.build(syntheticAttendance());

@@ -39,7 +39,12 @@
   }
   rows.sort((a,b)=>a.day.localeCompare(b.day)||a.time.localeCompare(b.time)||a.id.localeCompare(b.id));
   totals.balance=totals.received-totals.paid;
-  return {from:data.from,to:data.to,rows,totals};
+  const receiptsAvailable=Array.isArray(data.payload.receipts);
+  const receipts=(receiptsAvailable?data.payload.receipts:[]).filter(x=>x.payment_date>=data.from&&x.payment_date<=data.to).map(x=>{
+   if(!/^\d{1,19}$/.test(String(x.receipt_no))||!/^\d{4}-\d{2}-\d{2}$/.test(x.payment_date)||typeof x.voided!=="boolean")throw Error("Recibo inválido no resumo.");
+   return {number:"PT-"+String(x.receipt_no).padStart(6,"0"),day:x.payment_date,client:clean(x.client_name)||"Cliente não identificado",service:clean(x.service_name)||"Serviço não identificado",amount:cents(x.amount),method:clean(x.payment_method)||"Não informada",voided:x.voided};
+  }).sort((a,b)=>a.day.localeCompare(b.day)||a.number.localeCompare(b.number,"pt-BR",{numeric:true}));
+  return {from:data.from,to:data.to,rows,totals,receipts,receiptsAvailable};
  }
  const special={"€":128,"‘":145,"’":146,"“":147,"”":148,"–":150,"—":151,"…":133};
  const hex=s=>Array.from(clean(s),c=>(special[c]??(c.charCodeAt(0)>=32&&c.charCodeAt(0)<=255?c.charCodeAt(0):63)).toString(16).padStart(2,"0")).join("");
@@ -92,7 +97,18 @@
    if(a.received-a.refunded!==a.net)paragraph("Recebimento líquido vinculado: "+money(a.received-a.refunded)+" · conferir diferença com valor do serviço.",9);
    y-=12;
   }
-  ensure(28);line(y+12);paragraph("Documento gerencial. Não substitui NFS-e, recibo ou escrituração fiscal.",9);
+  if(r.receiptsAvailable){
+   ensure(70);line(y+12);paragraph("Recibos registrados no período",12,true);
+   paragraph("Por data de pagamento. Registro informativo: valores de recibos não são somados novamente ao caixa ou aos serviços.",9);
+   paragraph("Ativos: "+r.receipts.filter(x=>!x.voided).length+" · Cancelados: "+r.receipts.filter(x=>x.voided).length,10);
+   if(!r.receipts.length)paragraph("Nenhum recibo registrado neste período.");
+   for(const x of r.receipts){
+    ensure(60);paragraph(date(x.day)+" | "+x.number+" | "+(x.voided?"CANCELADO — SEM VALIDADE":"Ativo"),10,true);
+    paragraph(x.client+" · "+x.service,10);
+    paragraph("Valor: "+money(x.amount)+" · "+x.method,10);y-=6;
+   }
+  }
+  ensure(28);line(y+12);paragraph("Documento gerencial. Não substitui NFS-e, recibo individual ou escrituração fiscal.",9);
   pages.push(body);
   const objects=["<< /Type /Catalog /Pages 2 0 R >>","<< /Type /Pages /Kids ["+pages.map((_,i)=>(5+2*i)+" 0 R").join(" ")+"] /Count "+pages.length+" >>","<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>","<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"];
   pages.forEach((p,i)=>{

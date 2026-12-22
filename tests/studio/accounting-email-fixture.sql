@@ -19,6 +19,8 @@ begin
  values(actor,'accounting-fixture-'||actor::text||'@example.invalid',now(),'authenticated','authenticated'),
  (outsider,'accounting-fixture-'||outsider::text||'@example.invalid',now(),'authenticated','authenticated');
  insert into pintart_private.admins(email,user_id) values('accounting-fixture-'||actor::text||'@example.invalid',actor);
+ insert into pintart_private.receipts(id,receipt_no,client_id,service_id,client_name,service_name,issuer_name,issuer_professional,issuer_document,payment_date,amount,payment_method,note,issued_by)
+ overriding system value values(gen_random_uuid(),9223372036854775000,'fixture-combined-c','fixture-service','Cliente Fictícia','Procedimento Fictício','Pintart','Profissional','NOT_INCLUDED','2001-01-04',100.25,'Pix','NOT_INCLUDED',actor);
  claims:=jsonb_build_object('sub',actor,'role','authenticated','aal','aal2')::text;
  perform set_config('request.jwt.claims',jsonb_build_object('sub',outsider,'role','authenticated','aal','aal2')::text,true);
  begin perform public.pintart_accounting_email('status',jsonb_build_object('month',month));raise exception 'non-admin access accepted';exception when insufficient_privilege then null;end;
@@ -33,7 +35,7 @@ begin
  result:=public.pintart_finance_accounting('prepare',jsonb_build_object('format','attendance_pdf','month',month,'version',ver));
  if result->>'format'<>'attendance_pdf' or result->'attachments'<>'[]'::jsonb or result->'events'<>'[]'::jsonb
   or result->'payload' ? 'settings' or result->'payload' ? 'clients'
-  or jsonb_typeof(result#>'{payload,appointments}')<>'array' then raise exception 'summary projection invalid';end if;
+  or jsonb_typeof(result#>'{payload,appointments}')<>'array' or result#>>'{payload,receipts,0,receipt_no}'<>'9223372036854775000' or (result#>>'{payload,receipts,0,amount}')::numeric<>100.25 or (result#>'{payload,receipts}')::text like '%NOT_INCLUDED%' then raise exception 'summary projection invalid';end if;
  result:=public.pintart_finance_accounting('prepare',jsonb_build_object('format','attendance_pdf','from','2001-01-03','to','2001-01-05','version',ver));
  if result->>'from'<>'2001-01-03' or result->>'to'<>'2001-01-05' then raise exception 'custom period failed';end if;
  result:=public.pintart_accounting_email('authorize',request);

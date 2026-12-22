@@ -17,3 +17,10 @@ test('no arbitrary attachment, old round, additional recipient or other mailbox'
  const {prepareAttachmentTest}=await load();
  for(const bad of [{...item,payload:{...payload,to:[{email:'other@example.com'}]}},{...item,attachment_test:false},{...item,attachment_test_round:1},{...item,payload:{...payload,cc:['other@example.com']}},{...item,payload:{...payload,attachment:[]}}, {...item,payload:{...payload,to:[...payload.to,...payload.to]}}])await assert.rejects(prepareAttachmentTest(bad));
 });
+test('combined synthetic mail contains exactly one PDF with both sections',async()=>{
+ const {prepareAttachmentTest}=await load(),msg=await prepareAttachmentTest({...item,attachment_test_round:3});
+ assert.equal(msg.attachment.length,1);assert.equal(msg.attachment[0].name,'TESTE-FICTICIO-resumo-e-recibos.pdf');
+ const pdf=Buffer.from(msg.attachment[0].content,'base64').toString();
+ assert.ok(pdf.includes(Buffer.from('Recibos registrados no período','latin1').toString('hex')));
+ assert.ok(pdf.includes(Buffer.from('Resumo detalhado de atendimentos').toString('hex')));
+});

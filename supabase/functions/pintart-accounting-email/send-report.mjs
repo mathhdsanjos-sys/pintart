@@ -54,7 +54,7 @@ export async function sendReport(input,api){
    // No browser-supplied content, address, attachment URL or arbitrary file.
    const payload={sender:{name:'Pintart Esmalteria',email:'pintartesmalteriaa@gmail.com'},replyTo:{email:'pintartesmalteriaa@gmail.com'},
      to:[{email:reservation.recipient}],subject:'Pintart | Resumo de atendimentos '+args.month,
-     textContent:'Olá! Segue o resumo detalhado de atendimentos da Pintart Esmalteria referente à competência '+args.month+'. O documento contém nomes, procedimentos, valores e formas de pagamento. Utilize somente para a finalidade contábil autorizada. Não substitui a escrituração oficial. SHA-256 do PDF: '+hash,
+     textContent:'Olá! Segue o resumo detalhado de atendimentos da Pintart Esmalteria referente à competência '+args.month+'. O documento contém nomes, procedimentos, valores, formas de pagamento e a relação de recibos do período, sem dupla contagem. Utilize somente para a finalidade contábil autorizada. Não substitui a escrituração oficial. SHA-256 do PDF: '+hash,
      attachment:[{name:'pintart-resumo-atendimentos-'+args.month+'.pdf',content:A.base64(bytes)}],
      tags:['pintart-resumo-atendimentos'],headers:{idempotencyKey:reservation.id}};
    const result=await api.send(payload);
