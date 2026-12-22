@@ -56,6 +56,19 @@ test("a aba de cursos inicia oculta e só é exibida após consulta de matrícul
  assert.match(js,/if\(!Array\.isArray\(rows\)\|\|!rows\.length\)/);
  assert.match(js,/get\("certificado"\)==="1"\)academyVerifyPage\(\)/);
  assert.match(admin,/admin_invite_email/);
- assert.match(admin,/https:\/\/wa\.me\//);
+ assert.match(admin,/StudioAcademy.inviteWhatsApp\(v.phone,v.message\)/);
  assert.match(admin,/Confira a destinatária e toque em enviar no WhatsApp/);
+});
+
+test("convite WhatsApp: número brasileiro, texto codificado e nenhum envio automático",()=>{
+ const message="Pintart: código PTA-FICTÍCIO\nhttps://pintart-seven.vercel.app/cliente";
+ const u=new URL(academy.inviteWhatsApp("+55 (47) 99999-9999",message));
+ assert.equal(u.origin,"https://wa.me");assert.equal(u.pathname,"/5547999999999");assert.equal(u.searchParams.get("text"),message);
+ for(const x of ["","047999999999","javascript:5547999999999","+5547","https://wa.me/5547999999999"])assert.equal(academy.inviteWhatsApp(x,message),"");
+ const admin=load("app.js");
+ assert.match(admin,/admin_invite_test_status/);
+ assert.match(admin,/admin_invite_test/);
+ assert.match(admin,/Enviar teste por e-mail/);
+ assert.match(admin,/StudioAcademy.inviteWhatsApp\(state.settings.phone,v.message\)/);
+ assert.match(admin,/Nenhuma aluna, matrícula, agendamento ou lançamento será criado/);
 });

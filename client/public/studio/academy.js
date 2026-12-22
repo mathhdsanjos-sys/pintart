@@ -68,6 +68,11 @@
     });
     return {total:total/100,installments};
   }
-  const api=Object.freeze({video,group,percent,certificate,download,pdfBytes,upload,salePlan});if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.StudioAcademy=api;
+  function inviteWhatsApp(phone,message){
+    const raw=String(phone||"");if(!/^\+?[\d ().-]+$/.test(raw)||typeof message!=="string"||!message.trim())return "";
+    const digits=raw.replace(/\D/g,"");
+    return /^55[1-9][0-9]\d{8,9}$/.test(digits)?"https://wa.me/"+digits+"?text="+encodeURIComponent(message):"";
+  }
+  const api=Object.freeze({video,group,percent,certificate,download,pdfBytes,upload,salePlan,inviteWhatsApp});if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.StudioAcademy=api;
 })(typeof window!=="undefined"?window:globalThis);
 
