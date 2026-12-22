@@ -1,7 +1,7 @@
 -- Empty isolated homologation only. No actual provider, cron, or business rows.
 begin;
 do $test$
-declare actor uuid; sess uuid; claims text; z jsonb; rid uuid; challenge text:=repeat('b',64); payload jsonb; preview text;
+declare actor uuid; sess uuid; claims text; z jsonb; rid uuid; challenge text:=repeat('b',64); payload jsonb; preview text; archive jsonb; restored jsonb;
 begin
  if exists(select 1 from pintart_core.clients) or exists(select 1 from pintart_core.appointments)
  or exists(select 1 from pintart_private.academy_enrollments) or exists(select 1 from pintart_private.email_test_outbox)
@@ -44,6 +44,15 @@ begin
  z:=public.pintart_academy('','admin_invite_test_status','{}');
  if z->'last'->>'status'<>'accepted' or z->'last'->>'http_status'<>'201' or z->>'can_send'<>'false' then raise exception 'admin status or cooldown incorrect';end if;
  if exists(select 1 from pintart_core.clients) or exists(select 1 from pintart_core.appointments) or exists(select 1 from pintart_private.academy_enrollments) or exists(select 1 from pintart_core.ledger_entries) then raise exception 'synthetic mail modified business data';end if;
+ -- Accepted tests are preserved in the private operational archive and not requeued.
+ archive:=public.pintart_operational_backup();
+ if jsonb_array_length(archive#>'{records,email_test_outbox}')<>1 or archive#>>'{records,email_test_outbox,0,status}'<>'accepted' then raise exception 'test history absent in backup';end if;
+ delete from pintart_private.email_test_outbox where id=rid;
+ insert into pintart_private.email_test_outbox select * from jsonb_populate_recordset(null::pintart_private.email_test_outbox,archive#>'{records,email_test_outbox}');
+ restored:=public.pintart_operational_backup();
+ if archive#>'{records,email_test_outbox}' is distinct from restored#>'{records,email_test_outbox}' then raise exception 'test history recovery mismatch';end if;
+ z:=public.pintart_academy('','admin_invite_test','{}');
+ if z->'last'->>'status'<>'accepted' or (select count(*) from pintart_private.email_test_outbox)<>1 then raise exception 'restoration requeued already delivered test';end if;
  perform set_config('request.jwt.claims',(claims::jsonb||'{"aal":"aal1"}'::jsonb)::text,true);
  begin perform public.pintart_academy('','admin_invite_test','{}');raise exception 'AAL1 test allowed';exception when insufficient_privilege then null;end;
  if has_function_privilege('anon','pintart_private.academy_invite_test(boolean)','execute') or has_function_privilege('authenticated','pintart_private.academy_invite_wakeup()','execute') then raise exception 'private helpers exposed';end if;

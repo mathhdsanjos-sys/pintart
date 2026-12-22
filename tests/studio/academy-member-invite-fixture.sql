@@ -1,7 +1,7 @@
 -- Isolated empty homologation only. No network; every fixture row rolls back.
 begin;
 do $test$
-declare actor uuid; sess uuid; claims text; p jsonb; z jsonb; c uuid; draft uuid; rid uuid; token_a text; token_b text; code text; o pintart_private.email_outbox%rowtype; msg jsonb;
+declare actor uuid; sess uuid; claims text; p jsonb; z jsonb; c uuid; draft uuid; rid uuid; token_a text; token_b text; code text; o pintart_private.email_outbox%rowtype; msg jsonb; archive jsonb; restored jsonb; grp text;
 begin
  if exists(select 1 from pintart_core.clients) or exists(select 1 from cron.job where active) or exists(select 1 from pintart_private.email_transport_state where enabled or provider_configured) then raise exception 'isolated empty lab required';end if;
  select user_id into actor from pintart_private.admins where user_id is not null limit 1;
@@ -59,6 +59,34 @@ begin
  if z->>'invite_status'<>'not_queued' then raise exception 'unconsented invite queued';end if;
  z:=public.pintart_academy('','admin_invite',jsonb_build_object('course',c,'id',z->>'id'));
  if z->>'phone' is not null or z->>'student_code'=code then raise exception 'unconsented WhatsApp or duplicate student code';end if;
+ -- Restore the related course, enrollment and notification collections from the operational archive.
+ -- No public endpoint can perform this; fixture is restricted to the empty lab and rolls back.
+ archive:=public.pintart_operational_backup();
+ if jsonb_array_length(archive#>'{records,academy_courses}')<>2 or jsonb_array_length(archive#>'{records,academy_enrollments}')<>3 or jsonb_array_length(archive#>'{records,email_outbox}')<>2 then raise exception 'academy archive incomplete';end if;
+ delete from pintart_private.email_outbox where kind='academy_invite';
+ delete from pintart_private.academy_enrollments;
+ delete from pintart_private.academy_courses;
+ insert into pintart_private.academy_courses select * from jsonb_populate_recordset(null::pintart_private.academy_courses,archive#>'{records,academy_courses}');
+ insert into pintart_private.academy_enrollments select * from jsonb_populate_recordset(null::pintart_private.academy_enrollments,archive#>'{records,academy_enrollments}');
+ -- The operational export intentionally omits the recipient hash and net request ID.
+ -- Restore history only: do not recreate actionable email jobs from an archive.
+ if exists(select 1 from jsonb_array_elements(archive#>'{records,email_outbox}') x where x ? 'recipient_hash' or x ? 'request_id') then raise exception 'private transport keys exposed';end if;
+ insert into pintart_private.email_outbox
+ select (jsonb_populate_record(null::pintart_private.email_outbox,x||jsonb_build_object('recipient_hash',repeat('0',64),'request_id',null)
+   ||case when x->>'status'='queued' then jsonb_build_object('status','skipped','reason','restore_no_resend','completed_at',now())
+          when x->>'status'='sending' then jsonb_build_object('status','unknown','reason','restore_no_resend','completed_at',now())
+          else '{}'::jsonb end)).*
+ from jsonb_array_elements(archive#>'{records,email_outbox}') x;
+ restored:=public.pintart_operational_backup();
+ foreach grp in array ARRAY['academy_courses','academy_enrollments'] loop
+  if archive->'records'->grp is distinct from restored->'records'->grp then raise exception 'academy recovery mismatch: %',grp;end if;
+ end loop;
+ if (select count(*) from pintart_private.email_outbox where kind='academy_invite')<>2
+ or exists(select 1 from pintart_private.email_outbox where kind='academy_invite' and (status in ('queued','sending') or pintart_private.email_payload(email_outbox) is not null))
+ or exists(select 1 from jsonb_array_elements(archive#>'{records,email_outbox}') x
+  where not exists(select 1 from pintart_private.email_outbox y where y.id=(x->>'id')::uuid and y.event_key=x->>'event_key' and y.client_id=x->>'client_id' and y.kind=x->>'kind' and y.status=case when x->>'status'='queued' then 'skipped' when x->>'status'='sending' then 'unknown' else x->>'status' end))
+ then raise exception 'invite history recovery unsafe';end if;
+ if jsonb_array_length(public.pintart_academy(token_a,'list','{}'))<>1 or pintart_private.email_payload(o) is not null then raise exception 'recovered access/revocation differs';end if;
  perform set_config('request.jwt.claims',(claims::jsonb||'{"aal":"aal1"}'::jsonb)::text,true);
  begin perform public.pintart_academy('','admin_invite',jsonb_build_object('course',c,'id',rid));raise exception 'admin without AAL2 accepted';exception when insufficient_privilege then null;end;
 end $test$;
