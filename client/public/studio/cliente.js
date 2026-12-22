@@ -236,6 +236,7 @@
    academyBindCert(c);
  }
  function academyCertMarkup(c){
+   if(!c.certificate&&Number(c.progress?.total)===0)return '<p class="small muted">Este curso ainda não tem aulas obrigatórias disponíveis. A conclusão ficará disponível quando a instrutora publicar uma aula obrigatória.</p>';
    return c.certificate?'<div class="callout"><strong>Seu certificado está disponível!</strong><p>Baixe o PDF emitido em seu nome. O e-mail é enviado aos endereços cadastrados com autorização de notificações.</p><p>Código de validação: <strong>'+e(c.certificate.code)+'</strong></p><button class="btn primary" data-academy-certificate>Baixar certificado PDF</button></div>':'<p class="small muted">Certificado e código de validação liberados somente após concluir 100% das aulas obrigatórias.</p>';
  }
  function academyBindCert(c){

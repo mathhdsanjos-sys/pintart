@@ -99,3 +99,12 @@ test("certificado e código de validação somente após conclusão integral; ad
  assert.match(admin,/Copiar código de validação/);
  assert.match(admin,/x\.certificate_status/);
 });
+
+test("curso sem aulas obrigatórias orienta a aluna e a instrutora",()=>{
+ const src=load("cliente.js");
+ const markup=vm.runInNewContext("("+src.slice(src.indexOf("function academyCertMarkup("),src.indexOf("function academyBindCert(")).trim()+")",{e:String});
+ assert.match(markup({progress:{total:0}}),/ainda não tem aulas obrigatórias/);
+ assert.match(markup({progress:{total:2}}),/100%/);
+ assert.match(markup({progress:{total:0},certificate:{code:"emitido"}}),/Baixar certificado PDF/);
+ assert.match(load("app.js"),/pelo menos uma aula obrigatória visível em um módulo ativo/);
+});
