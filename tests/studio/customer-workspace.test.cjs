@@ -2,7 +2,7 @@
 const {test}=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const dir=path.join(__dirname,"../../client/public/studio");
 const source=fs.readFileSync(path.join(dir,"cliente.js"),"utf8");
-const final='if(inviteTokens)invitePage(inviteTokens);else loginPage(fragment.has("error")?"Link inválido ou expirado. Solicite outro ao estúdio.":"");';
+const final='if(inviteTokens)invitePage(inviteTokens);else if(new URLSearchParams(location.search).get("certificado")==="1")academyVerifyPage();else loginPage(fragment.has("error")?"Link inválido ou expirado. Solicite outro ao estúdio.":"");';
 assert.ok(source.includes(final));
 const ctx={document:{getElementById:()=>({})},window:{PintartPortal:{}},location:{hash:""},URLSearchParams,URL,Intl,Number};
 vm.createContext(ctx);vm.runInContext(source.replace(final,'catalog={today:"2026-12-20"};globalThis.views={overviewMarkup,profileMarkup,inspirationMarkup,studioContent,portalEditorial,waitRecord,relationshipMarkup};'),ctx);

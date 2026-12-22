@@ -45,3 +45,17 @@ test("prévia das parcelas distribui centavos, ajusta dia 31 e permite cortesia"
  assert.equal(academy.salePlan("100","100",1,"2026-12-21").installments.length,0);
  for(const args of [["10","11",1,"2026-12-21"],["0.01","0",2,"2026-12-21"],["1.001","0",1,"2026-12-21"],["100","0",13,"2026-12-21"],["100","0",1,"2026-02-30"]])assert.throws(()=>academy.salePlan(...args));
 });
+
+
+test("a aba de cursos inicia oculta e só é exibida após consulta de matrículas",()=>{
+ const js=load("cliente.js"),admin=load("app.js");
+ const login=js.slice(js.indexOf("function loginPage("),js.indexOf("function registrationPage("));
+ assert.doesNotMatch(login,/validate-certificate|Meus cursos/);
+ assert.match(js,/key==='academy'\?' hidden'/);
+ assert.match(js,/academyTab\.hidden=!\(Array\.isArray\(rows\)&&rows\.length>0\)/);
+ assert.match(js,/if\(!Array\.isArray\(rows\)\|\|!rows\.length\)/);
+ assert.match(js,/get\("certificado"\)==="1"\)academyVerifyPage\(\)/);
+ assert.match(admin,/admin_invite_email/);
+ assert.match(admin,/https:\/\/wa\.me\//);
+ assert.match(admin,/Confira a destinatária e toque em enviar no WhatsApp/);
+});
