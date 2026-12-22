@@ -8,6 +8,7 @@ function validate(i){
  for(const g of (i.format.endsWith("-v2")?[...groups,"views"]:groups)){const x=i.structure?.[g];if(!x||!integer(x.count)||!/^[a-f0-9]{64}$/.test(x.sha256))throw Error("Grupo ausente ou inválido: "+g);}
  for(const k of counters)if(!integer(i.operational?.[k]))throw Error("Contagem indisponível: "+k);
  for(const k of ["tables","tables_with_rls","views"])if(!integer(i.summary?.[k]))throw Error("Resumo inválido: "+k);
+ if(i.operational.active_cron_jobs>i.operational.cron_jobs)throw Error("Contagem de rotinas inválida.");
  if(i.summary.tables_with_rls>i.summary.tables)throw Error("Resumo RLS inválido.");
  return i;
 }
@@ -23,13 +24,14 @@ function compare(source,target,sourceRef,targetRef){
  return {structuralMatch,operationalCountsMatch,rls,isolatedCronInactive:target.operational.active_cron_jobs===0,structural,counts,
     fullRestoreVerified:false,limitations:(source.format.endsWith("-v2")?"Metadados, hashes de definições SQL e contagens.":"Somente metadados e contagens; não compara definições SQL.")+" Não compara registros, bytes do Storage, credenciais Auth ou funcionamento. Confirme as referências no painel Supabase; o SQL não identifica o projeto automaticamente. Cron deve permanecer inativo durante o ensaio."};
 }
-module.exports={validate,compare};
+function comparisonExitCode(result){return result.structuralMatch&&result.operationalCountsMatch&&result.isolatedCronInactive?0:2;}
+module.exports={validate,compare,comparisonExitCode};
 if(require.main===module){
  try{
   const [sourceFile,targetFile,sourceRef,targetRef]=process.argv.slice(2);
   const read=file=>JSON.parse(fs.readFileSync(file,"utf8"));
   const result=compare(read(sourceFile),read(targetFile),sourceRef,targetRef);
   console.log(JSON.stringify(result,null,2));
-  process.exitCode=result.structuralMatch&&result.operationalCountsMatch&&result.isolatedCronInactive?0:2;
+  process.exitCode=comparisonExitCode(result);
  }catch(err){console.error(err.message);process.exitCode=1;}
 }

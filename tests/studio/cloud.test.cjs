@@ -10,7 +10,7 @@ const passwordSid='ffffffff-1111-4444-8888-ffffffffffff';
 const stamp=Math.floor(Date.now()/1000);
 const token=(aal,ts=stamp,subject=uid,sessionId=sid)=>'eyJ0eXAiOiJKV1QifQ.'+Buffer.from(JSON.stringify({aal,sub:subject,session_id:sessionId,amr:aal==='aal2'?[{method:'password',timestamp:ts},{method:'totp',timestamp:ts}]:[{method:'password',timestamp:ts}]})).toString('base64url')+'.fake-signature';
 const accountModule={exports:{}};new Function('module','exports',fs.readFileSync(path.join(__dirname,'../../client/public/studio/accounting.js'),'utf8'))(accountModule,accountModule.exports);const mockAccounting=accountModule.exports;
-function sandbox({accountingMock=false,corruptEvidence=false,denied=false,conflict=false,factors=[],failUser=false,failVerification=false,storageMap=null,refreshToken=token('aal2'),passwordToken=token('aal1'),rejectPassword=false}={}){
+function sandbox({clock=Date,accountingMock=false,corruptEvidence=false,denied=false,conflict=false,factors=[],failUser=false,failVerification=false,storageMap=null,refreshToken=token('aal2'),passwordToken=token('aal1'),rejectPassword=false}={}){
  let version=0,payload={},requests=[],verified=false,evidence=null,evidenceBody=null;
  factors=factors.map(f=>({...f}));
  const ok=data=>({ok:true,json:async()=>data}),bad=(code,status=400)=>({ok:false,status,json:async()=>({error_code:code,message:'MOCK: '+code})});
@@ -59,7 +59,7 @@ function sandbox({accountingMock=false,corruptEvidence=false,denied=false,confli
      payload={...payload,...body.patch};for(const key of body.remove)delete payload[key];version++;
    }
    return ok({version,payload});
- },Date,JSON,Error,Promise,Set,atob,Uint8Array,TextEncoder};
+ },Date:clock,JSON,Error,Promise,Set,atob,Uint8Array,TextEncoder};
  vm.runInNewContext(source,ctx);return {cloud:ctx.window.StudioCloud,requests};
 }
 test('authorized login loads persisted records; saves use optimistic version check',async()=>{
@@ -361,4 +361,27 @@ test('corrupt storage bytes never become an accepted financial attachment',async
  const f=new File(['%PDF-1.4\nfixture'],'comprovante.pdf',{type:'application/pdf'});
  await assert.rejects(b.cloud.uploadFinanceEvidence('ledger',f,'Comprovante',''),/integridade/);
  assert.equal(b.requests.some(r=>r.url.endsWith('/pintart_finance_accounting')&&JSON.parse(r.opts.body).action==='complete'),false);
+});
+
+
+test('mesmo navegador retoma até um segundo antes dos 30 dias e pede MFA no limite exato',async()=>{
+ let seconds=stamp;
+ const clock=class extends Date{static now(){return seconds*1000}};
+ const storageMap=new Map(),browser=()=>sandbox({clock,factors:[totp()],storageMap});
+ const first=browser();
+ await first.cloud.login('admin@example.invalid','secret');
+ await first.cloud.verifyLogin(factorId,'123456',true);
+ for(const delta of [86400,15*86400,29*86400,30*86400-1]){
+   seconds=stamp+delta;
+   const next=browser();
+   await next.cloud.resume();
+   assert.equal(next.cloud.hasSession(),true);
+   assert.equal(next.cloud.rememberedUntil(),stamp+30*86400);
+   assert.equal(next.requests.some(r=>r.url.endsWith('/challenge')),false);
+ }
+ seconds=stamp+30*86400;
+ const expired=browser();
+ assert.equal(await expired.cloud.resume(),null);
+ assert.equal(storageMap.size,0);
+ assert.equal((await expired.cloud.login('admin@example.invalid','secret')).requiresMfa,true);
 });
