@@ -7,7 +7,7 @@ function sandbox(){
   const nodes=new Map(),node=()=>({innerHTML:"",textContent:"",classList:{add(){},remove(){}},querySelector(){return null},querySelectorAll(){return []}});
   const ctx={document:{getElementById(k){if(!nodes.has(k))nodes.set(k,node());return nodes.get(k)},addEventListener(){},querySelector(){return null}},location:{hash:"",pathname:"/studio/index.html",search:""},history:{replaceState(){}},StudioCloud:{configured:true,subscribe(){},isBlocked:()=>false,hasSession:()=>true,hasPending:()=>false},Date,Intl,Math,JSON,Set,Map,URL,TextEncoder,Uint8Array,console};
   ctx.window=ctx;ctx.addEventListener=()=>{};vm.createContext(ctx);
-  vm.runInContext(load("rules.js"),ctx);vm.runInContext(load("fiscal.js"),ctx);vm.runInContext(load("directory.js"),ctx);vm.runInContext(load("phone.js"),ctx);vm.runInContext(load("recurring.js"),ctx);vm.runInContext(load("care.js"),ctx);vm.runInContext(load("accounting.js"),ctx);vm.runInContext(load("finance-period.js"),ctx);vm.runInContext(load("attendance-report.js"),ctx);vm.runInContext(load("app.js"),ctx);
+  vm.runInContext(load("rules.js"),ctx);vm.runInContext(load("finance-planning.js"),ctx);vm.runInContext(load("fiscal.js"),ctx);vm.runInContext(load("directory.js"),ctx);vm.runInContext(load("phone.js"),ctx);vm.runInContext(load("recurring.js"),ctx);vm.runInContext(load("care.js"),ctx);vm.runInContext(load("accounting.js"),ctx);vm.runInContext(load("finance-period.js"),ctx);vm.runInContext(load("attendance-report.js"),ctx);vm.runInContext(load("app.js"),ctx);
   vm.runInContext("state=hydrate({});",ctx);
   return {ctx,nodes,run:code=>vm.runInContext(code,ctx)};
 }
@@ -98,7 +98,7 @@ test("Pix do portal desativado por padrão e sinal obrigatório visível no aten
 test("admin exibe resgate separado de reservas e fila de espera separada de mensagens",()=>{
  const {run}=sandbox(),html=run(`portalRows=[{kind:'cashback',id:'r',client:'Teste',service:'Unhas',date:'2099-01-01',time:'10:00',price:50,duration:60,amount:10}];portalWaitRows=[{id:'w',client:'<Cliente>',service:'Unhas',date:'2099-01-01',period:'morning',status:'Ofertada',offer_time:'10:00',expires_at:'2099-01-01T12:00:00Z'}];portalRequests()`);
  assert.match(html,/Desconto solicitado/);assert.match(html,/Lista de espera do portal/);assert.match(html,/&lt;Cliente&gt;/);assert.match(html,/waitRefresh/);
- assert.match(html,/não confirma o horário nem envia mensagens/);
+ assert.match(html,/a agenda é revalidada na aprovação final/);assert.match(html,/waitOffer:w/);
 });
 test("configurações mantêm novos módulos desligados e atendimento desconta cashback",()=>{
  const {run}=sandbox();
@@ -368,4 +368,13 @@ test("fila de relacionamento filtra por tipo e situação e só prepara contato 
  assert.equal(run("filteredRelationships().length"),1);
  assert.match(run("relationshipFilter='sent';relationshipPanel()"),/Cliente D/);
  assert.doesNotMatch(run("relationshipPanel()"),/Preparar próximo contato/);
+});
+
+test("projeções, cartão e fila manual possuem ações e não misturam previsões com caixa",()=>{
+ const {run}=sandbox();assert.match(run("tab='projection';finance()"),/Saldo final projetado/);assert.match(run("tab='installments';finance()"),/Compra parcelada/);
+ const html=run("portalWaitRows=[{id:'w2',client:'Teste',service:'Unhas',date:'2099-01-01',desired_times:['09:00','14:00'],status:'Aguardando',segment:'unexpected'}];portalRequests()");assert.match(html,/09:00, 14:00/);assert.match(html,/waitOffer:w2/);
+});
+test("Agenda e Solicitações mostram a mesma fila online e preservam inscrições internas",()=>{
+ const {run}=sandbox();const html=run("portalWaitRows=[{id:'w',client:'Cliente Portal',service:'Manicure',date:'2099-01-01',desired_times:['09:00','14:00'],status:'Aguardando'}];tab='wait';agenda()");
+ assert.match(html,/Cliente Portal/);assert.match(html,/Inscrições manuais da profissional/);assert.match(html,/waitOffer:w/);assert.match(run("portalRequests()"),/Cliente Portal/);
 });

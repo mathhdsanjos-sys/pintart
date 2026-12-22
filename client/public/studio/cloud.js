@@ -353,6 +353,12 @@
    await validateSession();
    return http("/rest/v1/rpc/pintart_portal",{method:"POST",body:JSON.stringify({action:refresh?"admin_wait_refresh":"admin_waitlist",args:{}})},true);
  }
+ async function portalWaitAction(operation,id,times=[]){
+   if(!authorized()||blocked||pending||portalBusy||aal()!=='aal2')throw Error('Aguarde a sincronização e confirme o segundo fator.');
+   if(!['options','offer','decline'].includes(operation)||!uuid(id))throw Error('Operação inválida.');
+   await validateSession();
+   return http('/rest/v1/rpc/pintart_portal',{method:'POST',body:JSON.stringify({action:'admin_waitlist',args:{operation,id,times}})},true);
+ }
  async function portalReports(action,args={}){
    if(!authorized()||blocked||pending||portalBusy||aal()!=='aal2')throw Error('Aguarde a sincronização e confirme o segundo fator.');
    if(!['admin_acceptances','admin_product_metrics'].includes(action))throw Error('Relatório inválido.');
@@ -591,7 +597,7 @@
    });
    rememberedId=null;session=null;version=null;revisionJSON=null;blocked=false;pending=0;loginFactors=null;emit("offline");
  }
- window.StudioCloud=Object.freeze({emailTransport,relationship,financeAccounting,accountingEmail,uploadFinanceEvidence,readFinanceEvidence,courseSales,academy,careTask,uploadNailPhoto,readNailPhoto,configured,registrationOpen,login,verifyLogin,register,logout,load,save,resume:()=>resume(),canRemember,hasRemembered:()=>!!readRemembered(),isExpired,rememberedUntil,lockPanel,dropLocalSession:clearSession,isRememberedLocked:()=>readRemembered()?.locked===true,snapshot,fullSnapshot,recurringApprove,phoneAdmin,customerWorkspace,receipts,receiptEmail,receiptShare,launch,financeMonth,automationTask,emailStatus,uploadPublicPhoto,portalWaitlist,portalReports,portalAdminList,portalAdminDecision,listFactors,enrollTotp,confirmEnrollment,removeFactor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn)},hasSession:authorized,awaitingMfa:()=>!!session&&!!loginFactors,hasPending:()=>pending>0||portalBusy,isBlocked:()=>blocked});
+ window.StudioCloud=Object.freeze({emailTransport,relationship,financeAccounting,accountingEmail,uploadFinanceEvidence,readFinanceEvidence,courseSales,academy,careTask,uploadNailPhoto,readNailPhoto,configured,registrationOpen,login,verifyLogin,register,logout,load,save,resume:()=>resume(),canRemember,hasRemembered:()=>!!readRemembered(),isExpired,rememberedUntil,lockPanel,dropLocalSession:clearSession,isRememberedLocked:()=>readRemembered()?.locked===true,snapshot,fullSnapshot,recurringApprove,phoneAdmin,customerWorkspace,receipts,receiptEmail,receiptShare,launch,financeMonth,automationTask,emailStatus,uploadPublicPhoto,portalWaitlist,portalWaitAction,portalReports,portalAdminList,portalAdminDecision,listFactors,enrollTotp,confirmEnrollment,removeFactor,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn)},hasSession:authorized,awaitingMfa:()=>!!session&&!!loginFactors,hasPending:()=>pending>0||portalBusy,isBlocked:()=>blocked});
 })();
 
 

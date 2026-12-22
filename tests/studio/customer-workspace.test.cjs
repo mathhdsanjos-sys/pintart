@@ -43,3 +43,8 @@ test("sobre o estúdio mostra os dados configurados, chave Pix copiável e texto
 });
 
 test("avisos da cliente escapam textos e não exibem controles administrativos",()=>{const html=relationshipMarkup({unread:1,rows:[{id:"fixture",title:"<script>x</script>",message:"<img src=x>",tab:"booking",kind:"wait_offer",expires_at:"2026-12-21T12:00:00Z"}]});assert.match(html,/&lt;script&gt;/);assert.match(html,/data-notice-read="fixture"/);assert.match(html,/data-notice-tab="booking"/);assert.doesNotMatch(html,/relationshipPreview|WhatsApp|<img src=x>/);});
+
+test("cliente vê todas as intenções e só escolhe opções oferecidas",()=>{
+ const html=waitRecord({id:"w",service:"Unhas",date:"2026-12-29",period:"any",desired_times:["09:00","12:00","14:00"],offer_times:["12:00","14:00"],offer_price:50,status:"Ofertada",manual:true,expires_at:"2026-12-28T15:00:00Z"});
+ assert.match(html,/09:00, 12:00, 14:00/);assert.match(html,/data-wait-time="12:00"/);assert.match(html,/data-wait-time="14:00"/);assert.doesNotMatch(html,/data-wait-time="09:00"/);assert.match(html,/confirmação final/);
+});
