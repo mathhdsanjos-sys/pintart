@@ -3,7 +3,7 @@ const {test}=require("node:test");
 const assert=require("node:assert/strict"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const src=fs.readFileSync(path.join(__dirname,"../../client/public/studio/portal-cloud.js"),"utf8");
 const factor="aaaaaaaa-1111-4444-8888-aaaaaaaaaaaa";
-function sandbox({denied=false,mfa=false}={}){
+function sandbox({denied=false,mfa=false,studentCode="PTA-"+"A".repeat(20),studentExpired=false}={}){
  const calls=[];let user={id:"mock",email:"cliente@example.invalid",factors:mfa?[{id:factor,status:"verified",factor_type:"totp"}]:[]};
  const ctx={window:{PINTART_CONFIG:{url:"https://pintarttest.supabase.co",publishableKey:"sb_publishable_example"}},location:{origin:"https://pintart.example",pathname:"/studio/cliente.html"},Date,JSON,Error,Promise,encodeURIComponent,
  fetch:async(url,opts)=>{
@@ -17,6 +17,7 @@ function sandbox({denied=false,mfa=false}={}){
   if(url.endsWith("/rpc/pintart_customer_activation"))return ok(!denied);
   if(url.endsWith("/rpc/pintart_receipt_shared"))return ok({receipt:{receipt_no:"1",client_name:"Fixture"}});
   if(url.endsWith("/rpc/pintart_phone_login"))return ok(denied?{ok:false}:{ok:true,token:"a".repeat(64)});
+  if(url.endsWith("/rpc/pintart_academy"))return ok(studentExpired?{session_expired:true}:{ok:data.action==="student_access"&&data.args.code===studentCode});
   if(url.endsWith("/rpc/pintart_phone_portal"))return ok(data.action==="catalog"?{name:"Cliente",services:[],open:false}:data.action==="logout"?{ok:true}:data.action==="expired"?{session_expired:true}:{status:"Solicitado"});
   if(url.includes("/rpc/"))return denied?{ok:false,status:403,json:async()=>({code:"42501"})}:ok(data.action==="catalog"?{name:"Cliente",services:[],open:false}:{status:"Solicitado"});
   throw Error("Unexpected request");
@@ -153,4 +154,21 @@ test("login usa seletores explícitos de dia, mês e ano, preservando a ordem em
  assert.deepEqual(attempts.at(-1),["+5547999990000","2000-02-29"]);
  values.birth_year="2001";await submit();assert.equal(attempts.length,2);
  values.birth_year="2099";await submit();assert.equal(attempts.length,2);
+});
+
+test("entrada da aluna confirma código no servidor com sessão do próprio cadastro",async()=>{
+ const {api,calls}=sandbox();const result=await api.loginStudent("+5547990000011","1990-01-01"," pta-"+"a".repeat(20)+" ");
+ assert.equal(result.name,"Cliente");assert.equal(api.hasSession(),true);
+ const access=calls.find(c=>c.url.endsWith("/rpc/pintart_academy"));
+ assert.deepEqual(access.data,{token:"a".repeat(64),action:"student_access",args:{code:"PTA-"+"A".repeat(20)}});
+ await api.logout();assert.equal(api.hasSession(),false);
+});
+test("código incompatível, identidade errada ou sessão expirada não deixam sessão da aluna aberta",async()=>{
+ for(const options of [{},{denied:true},{studentExpired:true}]){
+  const {api,calls}=sandbox(options);
+  await assert.rejects(api.loginStudent("+5547990000011","1990-01-01","PTA-"+"B".repeat(20)),/Confira o código, o telefone e a data de nascimento/);
+  assert.equal(api.hasSession(),false);
+  if(!options.denied&&!options.studentExpired)assert.equal(calls.at(-1).data.action,"logout");
+  await assert.rejects(api.academy("list"),/Entre com seu telefone/);
+ }
 });

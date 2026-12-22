@@ -18,16 +18,24 @@ begin
  token_a:=public.pintart_phone_login('+5547990000011','1990-01-01')->>'token';
  token_b:=public.pintart_phone_login('+5547990000012','1991-01-01')->>'token';
  if token_a is null or token_b is null then raise exception 'fixture login failed';end if;
+ if public.pintart_academy(token_a,'student_access',jsonb_build_object('code',pintart_private.academy_student_code('academy_fixture_a'))) is distinct from '{"ok":false}'::jsonb then raise exception 'unenrolled student access granted';end if;
  if public.pintart_academy(token_a,'list','{}')<>'[]'::jsonb or public.pintart_academy(token_b,'list','{}')<>'[]'::jsonb then raise exception 'unenrolled course exposed';end if;
  z:=public.pintart_academy('','admin_enroll',jsonb_build_object('course',c,'client','academy_fixture_a','active',true));rid:=(z->>'id')::uuid;
  if z->>'invite_status'<>'queued' then raise exception 'invite not queued: %',z->>'invite_status';end if;
  z:=public.pintart_academy(token_a,'list','{}');code:=z->0->>'student_code';
  if jsonb_array_length(z)<>1 or code !~ '^PTA-[0-9A-F]{20}$' then raise exception 'eligible course/code missing';end if;
+ if public.pintart_academy(token_a,'student_access',jsonb_build_object('code',code)) is distinct from '{"ok":true}'::jsonb
+ or public.pintart_academy(token_a,'student_access',jsonb_build_object('code',' '||lower(code)||' ')) is distinct from '{"ok":true}'::jsonb
+ or public.pintart_academy(token_b,'student_access',jsonb_build_object('code',code)) is distinct from '{"ok":false}'::jsonb
+ or public.pintart_academy(token_a,'student_access',jsonb_build_object('code',repeat('0',24))) is distinct from '{"ok":false}'::jsonb
+ or public.pintart_academy(token_a,'student_access','{}') is distinct from '{"ok":false}'::jsonb
+ or public.pintart_academy('','student_access',jsonb_build_object('code',code)) is distinct from '{"session_expired":true}'::jsonb
+ then raise exception 'student access gate failed';end if;
  if public.pintart_academy(token_b,'list','{}')<>'[]'::jsonb then raise exception 'other client sees course';end if;
  begin perform public.pintart_academy(token_b,'detail',jsonb_build_object('course',c));raise exception 'unauthorized detail accepted';exception when insufficient_privilege then null;end;
  select * into strict o from pintart_private.email_outbox where event_key='academy_invite:'||rid::text;
  msg:=pintart_private.email_payload(o);
- if msg->'to'->0->>'email'<>'academy-a@example.com' or strpos(msg->>'textContent',code)=0 or strpos(msg->>'textContent','https://pintart-seven.vercel.app/cliente')=0 or strpos(msg->>'textContent','1990-01-01')<>0 or strpos(msg->>'textContent','5547990000011')<>0 then raise exception 'invalid invite payload';end if;
+ if msg->'to'->0->>'email'<>'academy-a@example.com' or strpos(msg->>'textContent',code)=0 or strpos(msg->>'textContent','https://pintart-seven.vercel.app/cliente?aluna=1')=0 or strpos(msg->>'textContent','1990-01-01')<>0 or strpos(msg->>'textContent','5547990000011')<>0 then raise exception 'invalid invite payload';end if;
  -- Verify the real service RPC prepares the invite; no provider request is made.
  update pintart_private.email_transport_state set enabled=true where id=1;
  update pintart_private.email_outbox set status='sending',attempted_at=now() where id=o.id;
@@ -87,6 +95,8 @@ begin
   where not exists(select 1 from pintart_private.email_outbox y where y.id=(x->>'id')::uuid and y.event_key=x->>'event_key' and y.client_id=x->>'client_id' and y.kind=x->>'kind' and y.status=case when x->>'status'='queued' then 'skipped' when x->>'status'='sending' then 'unknown' else x->>'status' end))
  then raise exception 'invite history recovery unsafe';end if;
  if jsonb_array_length(public.pintart_academy(token_a,'list','{}'))<>1 or pintart_private.email_payload(o) is not null then raise exception 'recovered access/revocation differs';end if;
+ perform public.pintart_academy('','admin_enroll',jsonb_build_object('course',draft,'client','academy_fixture_a','active',false));
+ if public.pintart_academy(token_a,'student_access',jsonb_build_object('code',code)) is distinct from '{"ok":false}'::jsonb then raise exception 'revoked student access granted';end if;
  perform set_config('request.jwt.claims',(claims::jsonb||'{"aal":"aal1"}'::jsonb)::text,true);
  begin perform public.pintart_academy('','admin_invite',jsonb_build_object('course',c,'id',rid));raise exception 'admin without AAL2 accepted';exception when insufficient_privilege then null;end;
 end $test$;

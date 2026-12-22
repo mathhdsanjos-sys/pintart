@@ -55,7 +55,7 @@
  }
  async function academy(action,args={}){
    if(action!=="verify"&&!phoneToken)throw Error("Entre com seu telefone e data de nascimento.");
-   if(!["verify","list","detail","lesson","complete","comment","download"].includes(action))throw Error("Ação inválida.");
+   if(!["verify","student_access","list","detail","lesson","complete","comment","download"].includes(action))throw Error("Ação inválida.");
    const result=await http("/rest/v1/rpc/pintart_academy",{token:action==="verify"?"":phoneToken,action,args});
    if(result?.session_expired){phoneToken=null;throw Error("Sessão encerrada. Entre novamente.");}
    return result;
@@ -88,6 +88,15 @@
    if(!result?.ok||typeof result.token!=="string"||! /^[a-f0-9]{64}$/.test(result.token))throw Error(generic);
    phoneToken=result.token;
    try{return await rpc("catalog")}catch(err){await logout();throw err}
+ }
+ async function loginStudent(phone,birth,code){
+   const generic="Não foi possível entrar na Área da aluna. Confira o código, o telefone e a data de nascimento cadastrados ou fale com o estúdio.";
+   try{
+     const result=await loginPhone(phone,birth);
+     const access=await academy("student_access",{code:String(code||"").trim().toUpperCase()});
+     if(access?.ok!==true)throw Error(generic);
+     return result;
+   }catch(err){await logout();throw Error(generic)}
  }
  async function publicTerms(){return http("/rest/v1/rpc/pintart_public_terms",{})}
  async function registerPhone(data){
@@ -141,5 +150,6 @@
    const redirect=location.origin+location.pathname;
    await http("/auth/v1/recover?redirect_to="+encodeURIComponent(redirect),{email});
  }
- window.PintartPortal=Object.freeze({relationship,academy,loginPhone,registerPhone,publicTerms,workspace,sharedReceipt,login,verify,logout,rpc,beginInvitation,finishInvitation,recover,hasSession:()=>!!phoneToken||ready()&&!invitation});
+ window.PintartPortal=Object.freeze({relationship,academy,loginPhone,loginStudent,registerPhone,publicTerms,workspace,sharedReceipt,login,verify,logout,rpc,beginInvitation,finishInvitation,recover,hasSession:()=>!!phoneToken||ready()&&!invitation});
 })();
+

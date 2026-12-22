@@ -35,7 +35,7 @@ test("portal prevê navegação, progresso, comentários, CSP de vídeo e valida
  for(const x of ["Meus cursos","Marcar como concluída","Retomar última aula","Validar certificado","Dúvida enviada para moderação","Grupo de suporte"])assert.ok(js.includes(x));
  assert.match(html,/frame-src https:\/\/www\.youtube-nocookie\.com https:\/\/player\.vimeo\.com/);
  assert.match(portal,/action!=="verify"&&!phoneToken/);
- assert.match(portal,/\["verify","list","detail","lesson","complete","comment","download"\]/);
+ assert.match(portal,/\["verify","student_access","list","detail","lesson","complete","comment","download"\]/);
 });
 
 test("prévia das parcelas distribui centavos, ajusta dia 31 e permite cortesia",()=>{
@@ -49,7 +49,7 @@ test("prévia das parcelas distribui centavos, ajusta dia 31 e permite cortesia"
 
 test("a aba de cursos inicia oculta e só é exibida após consulta de matrículas",()=>{
  const js=load("cliente.js"),admin=load("app.js");
- const login=js.slice(js.indexOf("function loginPage("),js.indexOf("function registrationPage("));
+ const login=js.slice(js.indexOf("function loginPage("),js.indexOf("function openStudentLogin("));
  assert.doesNotMatch(login,/validate-certificate|Meus cursos/);
  assert.match(js,/key==='academy'\?' hidden'/);
  assert.match(js,/academyTab\.hidden=!\(Array\.isArray\(rows\)&&rows\.length>0\)/);
@@ -71,4 +71,21 @@ test("convite WhatsApp: número brasileiro, texto codificado e nenhum envio auto
  assert.match(admin,/Enviar teste por e-mail/);
  assert.match(admin,/StudioAcademy.inviteWhatsApp\(state.settings.phone,v.message\)/);
  assert.match(admin,/Nenhuma aluna, matrícula, agendamento ou lançamento será criado/);
+});
+
+test("área da aluna tem acesso dedicado e preserva a autenticação do cadastro",()=>{
+ const js=load("cliente.js"),portal=load("portal-cloud.js"),admin=load("app.js");
+ const login=js.slice(js.indexOf("function loginPage("),js.indexOf("function openStudentLogin("));
+ const student=js.slice(js.indexOf("function studentLoginPage("),js.indexOf("const acceptanceItems"));
+ assert.match(login,/id="student-entry"/);
+ assert.doesNotMatch(login,/Validar certificado/);
+ assert.match(student,/name="code"/);assert.match(student,/phoneField\(\)\+birthFields\(\)/);
+ assert.match(student,/api.loginStudent\(f.get\("phone"\),birthValue\(f\),code\)/);
+ assert.match(js,/if\(studentMode\)return showStudentWorkspace\(\)/);
+ assert.match(portal,/const result=await loginPhone\(phone,birth\)/);
+ assert.match(portal,/academy\("student_access",\{code:String/);
+ assert.match(portal,/if\(access\?\.ok!==true\)throw Error\(generic\)/);
+ assert.match(js,/Este é um código de aluna, não um código de certificado/);
+ assert.match(admin,/Copiar código/);assert.match(admin,/Copiar convite completo/);
+ assert.equal((admin.match(/'Ordem de exibição'/g)||[]).length,3);
 });

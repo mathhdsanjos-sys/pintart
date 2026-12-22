@@ -5,14 +5,14 @@
  const e=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
  const money=v=>Number(v).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
  const date=v=>String(v).split("-").reverse().join("/");
- let catalog=null, quote=null, busy=false, factors=[],productObserver=null,productSeen=new Set();
+ let catalog=null, quote=null, busy=false, studentMode=false, factors=[],productObserver=null,productSeen=new Set();
  const fragment=new URLSearchParams(location.hash.slice(1));
  let receiptKey=/^[a-f0-9]{64}$/.test(fragment.get("recibo")||"")?fragment.get("recibo"):null;
  const inviteType=fragment.get("type");
  const inviteTokens=["invite","recovery"].includes(inviteType)&&fragment.has("access_token")&&fragment.has("refresh_token")?
    {access_token:fragment.get("access_token"),refresh_token:fragment.get("refresh_token"),expires_at:Number(fragment.get("expires_at")),expires_in:Number(fragment.get("expires_in"))}:null;
  if(location.hash)window.history.replaceState(null,"",location.pathname+location.search);
- const msg=s=>{if(catalog&&!api.hasSession()){loginPage(s);return}const m=document.getElementById("customer-message");if(m)m.textContent=s};
+ const msg=s=>{if(catalog&&!api.hasSession()){studentMode?studentLoginPage(s):loginPage(s);return}const m=document.getElementById("customer-message");if(m)m.textContent=s};
  function lock(form,fn){
    if(busy)return;
    busy=true;form.querySelectorAll("button, input, select, textarea").forEach(x=>x.disabled=true);
@@ -38,14 +38,33 @@
    return iso;
  }
  function loginPage(message=""){
+   studentMode=false;
    imageObserver?.disconnect();productObserver?.disconnect();productSeen.clear();catalog=null;quote=null;factors=[];activeAcademy=null;
-   root.innerHTML='<div class="auth-wrap"><section class="auth-card"><img class="official-login-logo" src="./logo-pintart.webp" alt="Pintart Esmalteria"><h1>Área da cliente</h1><p class="muted">'+(receiptKey?'<strong>Entre para acessar seu recibo de pagamento.</strong>':'Entre com o telefone e a data de nascimento cadastrados no estúdio.')+'</p><form id="customer-login">'+phoneField()+birthFields()+'<div id="customer-message" role="status" class="auth-message">'+e(message)+'</div><button class="btn primary" type="submit">Entrar</button></form><div class="auth-register"><p class="small muted">Ainda não tem cadastro? Crie seu perfil sem precisar agendar.</p><button class="btn" id="create-profile" type="button">Criar meu perfil</button></div></section></div>';
+   root.innerHTML='<div class="auth-wrap"><section class="auth-card"><img class="official-login-logo" src="./logo-pintart.webp" alt="Pintart Esmalteria"><h1>Área da cliente</h1><p class="muted">'+(receiptKey?'<strong>Entre para acessar seu recibo de pagamento.</strong>':'Entre com o telefone e a data de nascimento cadastrados no estúdio.')+'</p><form id="customer-login">'+phoneField()+birthFields()+'<div id="customer-message" role="status" class="auth-message">'+e(message)+'</div><button class="btn primary" type="submit">Entrar</button></form><div class="auth-register"><p class="small muted">Ainda não tem cadastro? Crie seu perfil sem precisar agendar.</p><button class="btn" id="create-profile" type="button">Criar meu perfil</button>'+(receiptKey?'':'<button class="btn" id="student-entry" type="button">Área da aluna</button>')+'</div></section></div>';
    const form=root.querySelector("form");phoneInput(form);root.querySelector("#create-profile").onclick=()=>registrationPage();
+   const studentEntry=root.querySelector("#student-entry");if(studentEntry)studentEntry.onclick=()=>openStudentLogin();
    form.onsubmit=ev=>{ev.preventDefault();const f=new FormData(form);lock(form,async()=>{
      catalog=await api.loginPhone(f.get("phone"),birthValue(f));await showPage()
    })};
  }
 
+ function openStudentLogin(){
+   if(busy)return;history.replaceState(null,"",location.pathname+"?aluna=1");studentLoginPage();
+ }
+ function openCustomerLogin(){
+   if(busy)return;history.replaceState(null,"",location.pathname);loginPage();
+ }
+ function studentLoginPage(message=""){
+   studentMode=true;imageObserver?.disconnect();productObserver?.disconnect();productSeen.clear();catalog=null;quote=null;factors=[];activeAcademy=null;
+   root.innerHTML='<div class="auth-wrap"><section class="auth-card"><img class="official-login-logo" src="./logo-pintart.webp" alt="Pintart Esmalteria"><h1>Área da aluna</h1><p class="muted">Acesse os cursos que a Raquel liberou para você. Use o código de aluna recebido no convite e os dados cadastrados no estúdio.</p><form id="student-login"><div class="field"><label for="student-code">Código de aluna</label><input id="student-code" name="code" type="text" placeholder="PTA-…" maxlength="40" autocomplete="off" spellcheck="false" autocapitalize="characters" required><small class="muted">Copie o código do convite. Não é o código de validação de certificado.</small></div>'+phoneField()+birthFields()+'<div id="customer-message" role="status" class="auth-message">'+e(message)+'</div><button class="btn primary" type="submit">Entrar na Área da aluna</button><button class="btn" type="button" id="student-back">Voltar à área da cliente</button></form></section></div>';
+   const form=root.querySelector("#student-login");phoneInput(form);
+   root.querySelector("#student-back").onclick=()=>openCustomerLogin();
+   form.onsubmit=ev=>{ev.preventDefault();const f=new FormData(form);lock(form,async()=>{
+     const code=String(f.get("code")||"").trim().toUpperCase();
+     if(!/^PTA-[0-9A-F]{20}$/.test(code))throw Error("Confira o código de aluna. Copie e cole o código PTA enviado pela Raquel.");
+     catalog=await api.loginStudent(f.get("phone"),birthValue(f),code);await showPage();
+   })};
+ }
  const acceptanceItems=items=>(items||[]).map(x=>({kind:x.kind,id:x.id,version:x.version}));
  function requirementsFields(items){return items.length?'<fieldset class="portal-requirements"><legend>Leia e confirme cada item</legend>'+items.map((x,i)=>'<label class="customer-consent"><input type="checkbox" name="ack'+i+'" required><span>'+(x.title?'<strong>'+e(x.title)+'</strong> ':'')+e(x.text)+'</span></label>').join("")+'</fieldset>':''}
  async function registrationPage(){
@@ -173,10 +192,15 @@
  }
  let activeAcademy=null;
  function academyVerifyPage(){
-   root.innerHTML='<div class="auth-wrap"><section class="auth-card"><img class="official-login-logo" src="./logo-pintart.webp" alt="Pintart Esmalteria"><h1>Validar certificado de curso</h1><p class="muted">Confira a autenticidade de um certificado emitido nos cursos da Pintart. Informe o código e o nome que constam no documento.</p><form id="verify-cert"><div class="field"><label for="cert-code">Código de validação</label><input id="cert-code" name="code" maxlength="36" required></div><div class="field"><label for="cert-name">Nome completo conforme certificado</label><input id="cert-name" name="student" maxlength="200" required></div><button class="btn primary" type="submit">Validar</button><button class="btn" id="verify-back" type="button">Voltar</button></form><div id="customer-message" role="status"></div><div id="certificate-result"></div></section></div>';
+   root.innerHTML='<div class="auth-wrap"><section class="auth-card"><img class="official-login-logo" src="./logo-pintart.webp" alt="Pintart Esmalteria"><h1>Validar certificado de curso</h1><p class="muted">Confira a autenticidade de um certificado emitido nos cursos da Pintart. Informe o código e o nome que constam no documento. O código de aluna (PTA) é utilizado na Área da aluna.</p><form id="verify-cert"><div class="field"><label for="cert-code">Código de validação</label><input id="cert-code" name="code" maxlength="36" required></div><div class="field"><label for="cert-name">Nome completo conforme certificado</label><input id="cert-name" name="student" maxlength="200" required></div><button class="btn primary" type="submit">Validar</button><button class="btn" id="verify-back" type="button">Voltar</button></form><div id="customer-message" role="status"></div><div id="certificate-result"></div></section></div>';
    root.querySelector("#verify-back").onclick=()=>{history.replaceState(null,"",location.pathname);loginPage()};
    const form=root.querySelector("#verify-cert");
    form.onsubmit=ev=>{ev.preventDefault();const f=new FormData(form);lock(form,async()=>{
+     if(/^PTA-/i.test(f.get("code").trim())){
+       const output=root.querySelector("#certificate-result");
+       output.innerHTML='<p class="muted">Este é um código de aluna, não um código de certificado. Use a Área da aluna para entrar no curso.</p><button class="btn" type="button" id="student-from-cert">Área da aluna</button>';
+       output.querySelector("#student-from-cert").onclick=()=>openStudentLogin();return;
+     }
      const result=await api.academy("verify",{code:f.get("code").trim(),student:f.get("student").trim()});
      root.querySelector("#certificate-result").innerHTML=result.valid?'<div class="callout"><strong>Certificado válido</strong><p>'+e(result.course)+'</p><p>'+e(result.hours)+' h · '+e(date(result.issued_on))+'</p></div>':'<p class="muted">Certificado não localizado. Confira o código e o nome completo.</p>';
    })};
@@ -187,7 +211,7 @@
    target.innerHTML='<h2>Meus cursos</h2><p class="muted">Carregando…</p>';
    try{
      const rows=await api.academy("list");if(!target.isConnected||target.hidden)return;
-     if(!Array.isArray(rows)||!rows.length){const tab=root.querySelector('[data-customer-tab="academy"]');if(tab)tab.hidden=true;root.querySelector('[data-customer-tab="overview"]')?.click();msg("Nenhum curso liberado no momento.");return;}
+     if(!Array.isArray(rows)||!rows.length){target.innerHTML='<h2>Meus cursos</h2><p class="muted">Nenhum curso liberado no momento. Fale com a Raquel para conferir sua matrícula.</p>';const tab=root.querySelector('[data-customer-tab="academy"]');if(tab)tab.hidden=true;root.querySelector('[data-customer-tab="overview"]')?.click();msg("Nenhum curso liberado no momento.");return;}
      target.innerHTML='<h2>Meus cursos</h2><p class="small muted">Código de aluna: <strong>'+e(rows[0].student_code||"")+'</strong></p>'+(rows.length?'<div class="academy-courses">'+rows.map(c=>'<article class="academy-course-tile"><h3>'+e(c.title)+'</h3><p class="editorial-copy">'+e(c.description)+'</p><p>'+e(c.hours)+' h</p>'+academyProgress(c.progress)+'<button class="btn primary" data-academy-course="'+e(c.id)+'">Acessar curso</button></article>').join("")+'</div>':'<p class="muted">Você ainda não possui cursos liberados. Consulte a profissional para obter acesso.</p>');
      target.querySelectorAll("[data-academy-course]").forEach(b=>b.onclick=()=>academyOpen(b.dataset.academyCourse));
    }catch(err){if(target.isConnected&&!target.hidden){target.innerHTML='<h2>Meus cursos</h2><p class="muted">'+e(err.message)+'</p><button class="btn" data-academy-retry>Atualizar</button>';target.querySelector("[data-academy-retry]").onclick=()=>loadAcademy();msg(err.message)}}
@@ -373,12 +397,19 @@
  async function showRequirements(items){
    root.innerHTML='<div class="auth-wrap"><section class="auth-card"><img class="official-login-logo" src="./logo-pintart.webp" alt="Pintart Esmalteria"><h1>Termos e comunicados</h1><p class="muted">Confirme os itens atualizados do estúdio para prosseguir.</p><form id="requirements-form">'+requirementsFields(items)+'<div id="customer-message" role="status"></div><button type="submit" class="btn primary">Li e estou ciente</button><button type="button" class="btn" id="requirements-logout">Sair</button></form></section></div>';
    const f=root.querySelector('form');
-   root.querySelector('#requirements-logout').onclick=async()=>{await api.logout();loginPage()};
+   root.querySelector('#requirements-logout').onclick=async()=>{await api.logout();studentMode?studentLoginPage():loginPage()};
    f.onsubmit=ev=>{ev.preventDefault();lock(f,async()=>{await api.rpc('accept_requirements',{accepted:acceptanceItems(items)});catalog=await api.rpc('catalog');await showPage()})};
+ }
+ async function showStudentWorkspace(){
+   const content=catalog.content||{};
+   root.innerHTML='<div class="portal"><header class="portalheader"><div class="portal-brand">'+(publicImage(content.logo,content.studio||"Pintart","portal-logo")||'<img class="portal-logo official-portal-logo" src="./logo-pintart.webp" alt="Pintart Esmalteria">')+'<span class="portal-brand-name">'+e(content.studio||"Pintart")+'</span></div><button class="btn" id="student-logout">Sair</button></header><section class="customer-hero"><div><p class="portal-greeting">Olá, '+e(catalog.name)+'!</p><h1>Área da aluna</h1><p>Acompanhe suas aulas, materiais e certificados.</p></div></section><div id="customer-message" role="status"></div><section class="card panel" id="customer-academy"><p>Carregando seus cursos…</p></section></div>';
+   root.querySelector("#student-logout").onclick=async()=>{if(busy)return;busy=true;try{await api.logout();studentLoginPage()}finally{busy=false}};
+   await loadAcademy();
  }
  async function showPage(){
    if(receiptKey)return sharedReceiptPage();
    if(catalog.content?.requirements?.length)return showRequirements(catalog.content.requirements);
+   if(studentMode)return showStudentWorkspace();
    quote=null;const content=catalog.content||{};
    root.innerHTML='<div class="portal"><header class="portalheader"><div class="portal-brand">'+(publicImage(content.logo,content.studio||'Pintart','portal-logo')||'<img class="portal-logo official-portal-logo" src="./logo-pintart.webp" alt="Pintart Esmalteria">')+'<span class="portal-brand-name">'+e(content.studio||'Pintart')+'</span></div><button class="btn" id="customer-logout">Sair</button></header><section class="customer-hero">'+publicImage(content.cover,'Capa do estúdio','portal-cover')+'<div><p class="portal-greeting">Olá, '+e(catalog.name)+'!</p><h1>'+e(content.title||'Seu tempo, seu cuidado.')+'</h1><p>'+e(content.subtitle||'Escolha seu cuidado e acompanhe suas visitas ao estúdio.')+'</p></div></section>'+portalEditorial(content)+'<div id="customer-message" role="status"></div><section class="card panel" id="customer-overview"><p>Carregando visão geral…</p></section><section class="card panel" id="customer-notifications" hidden></section><section class="card panel" id="customer-profile" hidden></section><section class="card panel" id="customer-inspirations" hidden></section><section class="card panel" id="customer-academy" hidden></section><div class="customer-grid" hidden><section class="card panel"><h2>Solicitar um horário</h2>'+(catalog.priority_enabled?'<p class="muted small">'+(catalog.recurring?'Você tem acesso preferencial aos novos horários.':'As vagas são abertas quando a meta de recorrentes é atingida ou até '+e(catalog.release_days)+' dias antes da data.'+(catalog.wait_open?' Você pode entrar na lista de espera.':''))+'</p>':'')+''+(catalog.open&&catalog.services.length?'<form id="customer-booking"><div class="field"><label for="service">Procedimento</label><select id="service" name="service" required><option value="">Selecione</option>'+catalog.services.map(s=>'<option value="'+e(s.id)+'">'+e(s.name)+' · a partir de '+e(money(s.price))+'</option>').join("")+'</select></div><div class="field"><label for="date">Data desejada</label><input type="date" name="date" id="date" min="'+e(catalog.today)+'" required></div><button class="btn" type="submit">Consultar horários</button>'+(catalog.wait_open?'<div class="field" style="margin-top:18px"><label for="wait-period">Período da lista de espera</label><select id="wait-period" name="period"><option value="any">Qualquer horário</option><option value="morning">Manhã</option><option value="afternoon">Tarde</option><option value="exact">Horários específicos</option></select></div><div class="field" id="wait-exact" hidden><label for="wait-time">Horários desejados nesta data</label><div id="wait-time-list"><input type="time" id="wait-time" name="desired_time" step="60" aria-label="Primeiro horário desejado"></div><button class="btn smallbtn" type="button" id="wait-add-time">+ Adicionar horário</button><p class="small muted">Informe até 12 opções dentro do expediente. Para outra data, registre outra inscrição.</p></div><button class="btn smallbtn" type="button" id="wait-join">Entrar na lista de espera</button><p class="small muted">O estúdio analisará suas intenções e oferecerá os horários possíveis. Confirme um deles em Minha lista de espera.</p>':'')+'</form><div id="customer-slots"></div><p class="small muted" style="margin-top:14px">O pedido não reserva horário. Após a aprovação, acompanhe o atendimento; se houver sinal exigido, a confirmação depende da conferência do crédito.</p>':'<div class="callout">'+(catalog.open?'O catálogo ainda não possui serviços ativos.':'A agenda online está fechada no momento.')+'</div>')+'</section><section class="card panel" id="customer-history"><p class="muted">Carregando seus registros…</p></section></div><section class="card panel" id="customer-rules" hidden><h2>Regras do estúdio</h2>'+(content.rules?'<p class="editorial-copy">'+e(content.rules)+'</p>':'<p class="muted">Nenhuma regra publicada no momento. Consulte o estúdio.</p>')+'</section>'+studioContent(content)+productContent(content)+'</div>';
    bindEditorialTabs();
@@ -425,6 +456,6 @@
      loginPage("E-mail confirmado. Após a liberação do cadastro pelo estúdio, entre com seu telefone e data de nascimento.");
    }catch(err){loginPage(err.message)}
  }
- if(inviteTokens)invitePage(inviteTokens);else if(new URLSearchParams(location.search).get("certificado")==="1")academyVerifyPage();else loginPage(fragment.has("error")?"Link inválido ou expirado. Solicite outro ao estúdio.":"");
+ if(inviteTokens)invitePage(inviteTokens);else if(new URLSearchParams(location.search).get("certificado")==="1")academyVerifyPage();else if(!receiptKey&&new URLSearchParams(location.search).get("aluna")==="1")studentLoginPage();else loginPage(fragment.has("error")?"Link inválido ou expirado. Solicite outro ao estúdio.":"");
 })();
 
