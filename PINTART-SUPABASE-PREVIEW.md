@@ -333,3 +333,22 @@ O backup operacional v10 inclui notificações, leitura, ações manuais, resumo
 - Os seis jobs da Pintart estavam ativos e a última execução de cada um foi bem-sucedida. O primeiro resumo financeiro automático foi gerado às 18h30 de Brasília. O encaminhamento deste resumo por e-mail continua desativado e exige destinatário administrativo explicitamente autorizado/testado.
 - A sessão da administradora indicou navegador lembrado até 20/01/2027 e permaneceu autenticada após recarregar a página; ainda não é possível atestar a duração integral de 30 dias em uso contínuo. O teste de abertura do painel não substitui validação de todas as jornadas da cliente, restauração integral, emissão oficial de NFS-e ou envio de anexos/WhatsApp servidor-servidor.
 - Nenhuma assinatura paga ou alteração de plano foi contratada.
+
+## Etapa 27 — resumo por e-mail e ensaio de recuperação offline
+
+O envio do resumo financeiro diário está **ativo**, às 18h30 de Brasília, para o endereço oficial autorizado da administração. Teste específico aceito pela Brevo (HTTP 201), recebimento confirmado pelo responsável e ativação autenticada no painel. Configuração gravada e conferida no Supabase, sem alteração do limite de 240 tentativas/24h; geração automática continua ligada. O primeiro envio do resumo financeiro automático ocorrerá no próximo ciclo aplicável; nenhum resumo real foi disparado antecipadamente.
+
+### Recuperação local consultável
+
+Foi acrescentada uma opção offline ao utilitário existente de recuperação para reconstruir a cópia operacional em SQLite, independente da disponibilidade do projeto remoto. Use Node.js 22.13+ (recomendado 24 LTS) em um computador privado. Não há instalação de dependências nem conexão de rede.
+
+```sh
+node scripts/pintart-backup-recover.cjs --sqlite arquivo.pintart copia-recuperada.sqlite
+node scripts/pintart-backup-recover.cjs --verify-sqlite copia-recuperada.sqlite
+```
+
+A senha do arquivo criptografado é solicitada no terminal sem eco; nunca forneça senha como argumento, por mensagem ou em arquivo. O destino deve ser novo; não existe sobrescrita. O SQLite recuperado contém todos os campos da cópia: `recovery_payload` guarda as seções de gestão, `recovery_groups` o inventário e `recovery_rows` os registros na ordem original; `recovery_meta` contém cabeçalho e hash do conteúdo reconstruído. Uma consulta após a gravação reconstitui o registro e compara seu hash ao original, valida a integridade SQLite e a quantidade por grupo; cópia incompleta é removida. O modo antigo de saída JSON continua disponível.
+
+**Atenção:** SQLite e JSON de recuperação não são criptografados. Restringir acesso ao computador e à pasta (fora de sincronização compartilhada), não enviar a terceiros e remover a cópia após uso. O hash local identifica perda ou alteração acidental, não constitui assinatura independente de um arquivo alterado maliciosamente. O arquivo criptografado original permanece a fonte confiável.
+
+**Validação:** 193 testes JavaScript aprovados, dos quais seis novos cobrem restauração isolada de um arquivo criptografado v10 com 37 grupos, valores, ordem das linhas, bytes de comprovante, grupos vazios e identificadores grandes; detecção de adulteração/inventário incompleto, proteção contra sobrescrita, compatibilidade gerencial/legada e conferência sem exibir conteúdo pessoal. Somente dados sintéticos foram usados. Esta é recuperação local do conteúdo do arquivo, não restauração integral da instância Supabase: sessões, segredos, infra, políticas, metadados excluídos e anexos fora do escopo precisam de um plano separado e validação numa instância de recuperação. Nenhum dado real, arquivo recuperado ou senha integra o commit.
