@@ -236,7 +236,7 @@
    academyBindCert(c);
  }
  function academyCertMarkup(c){
-   return c.certificate?'<div class="callout"><strong>Seu certificado está disponível!</strong><p>Baixe o PDF emitido em seu nome.</p><button class="btn primary" data-academy-certificate>Baixar certificado PDF</button></div>':'<p class="small muted">Certificado liberado ao concluir '+e(c.threshold)+'% das aulas obrigatórias.</p>';
+   return c.certificate?'<div class="callout"><strong>Seu certificado está disponível!</strong><p>Baixe o PDF emitido em seu nome. O e-mail é enviado aos endereços cadastrados com autorização de notificações.</p><p>Código de validação: <strong>'+e(c.certificate.code)+'</strong></p><button class="btn primary" data-academy-certificate>Baixar certificado PDF</button></div>':'<p class="small muted">Certificado e código de validação liberados somente após concluir 100% das aulas obrigatórias.</p>';
  }
  function academyBindCert(c){
    const target=root.querySelector("[data-academy-certificate]");
@@ -256,7 +256,7 @@
    target.querySelector("[data-academy-complete]").onclick=()=>academyWork(async()=>{
      const r=await api.academy("complete",{course:c.id,lesson:l.id});
      const fresh=await api.academy("detail",{course:c.id});activeAcademy=fresh;academyCourseMarkup(fresh);await academyShowLesson(l.id);
-     msg(r.certificate?"Parabéns! Seu certificado está disponível.":"Aula concluída. Progresso salvo.");
+     msg(r.certificate?"Parabéns! Você concluiu o curso. Seu certificado está disponível.":"Aula concluída. Progresso salvo.");
    });
    target.querySelectorAll("[data-academy-download]").forEach(b=>b.onclick=()=>academyWork(async()=>{
      const r=await api.academy("download",{course:c.id,lesson:l.id,id:b.dataset.academyDownload});window.StudioAcademy.download(window.StudioAcademy.pdfBytes(r.pdf),r.title);

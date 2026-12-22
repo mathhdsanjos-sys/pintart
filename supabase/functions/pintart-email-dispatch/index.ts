@@ -28,7 +28,7 @@ Deno.serve(async (req: Request) => {
     const raw=new Uint8Array(count);let pos=0;for(const chunk of chunks){raw.set(chunk,pos);pos+=chunk.length;}
     const body=JSON.parse(new TextDecoder().decode(raw));
     if (!body || Object.keys(body).length!==1 || !/^[a-f0-9]{64}$/.test(body.challenge||"")) return json(400,{ok:false});
-    const claim=await rpc("claim",{challenge:body.challenge,configured,receipt_pdf:true,attachment_test:true,attachment_pdf:true,attachment_combined:true,daily_pdf:true});
+    const claim=await rpc("claim",{challenge:body.challenge,configured,receipt_pdf:true,attachment_test:true,attachment_pdf:true,attachment_combined:true,daily_pdf:true,certificate_pdf:true});
     if (!claim.authorized) return json(403,{ok:false});
     if (!configured || !Array.isArray(claim.ids)) return json(200,{ok:true});
     for(const id of claim.ids.slice(0,10)){

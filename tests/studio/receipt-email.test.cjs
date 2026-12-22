@@ -58,3 +58,20 @@ test('daily summary uses one combined PDF and only the authorized official inbox
  assert.throws(()=>prepareEmailPayload({payload:{...payload,tags:['pintart-resumo-diario']},daily_pdf:snapshot}),/Daily summary requires PDF/);
  assert.throws(()=>prepareEmailPayload({payload,daily_pdf:{...snapshot,payload:{...snapshot.payload,appointments:[]}}}),/Invalid daily PDF/);
 });
+
+test('certificate email contains the same completed-course PDF as the portal and no other attachments',async()=>{
+ const {prepareEmailPayload}=await load();
+ const Academy=require(path.join(web,'academy.js'));
+ const cert={student:'Aluna Fictícia',course:'Curso de teste',instructor:'Instrutora Fictícia',hours:2,certificate_text:'Concluiu todas as aulas obrigatórias.',issued_on:'2026-12-22',code:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'};
+ const payload={...p,tags:['pintart-notificacao','academy_certificate'],textContent:'Código: '+cert.code};
+ const mail=prepareEmailPayload({payload,certificate_pdf:cert});
+ assert.equal(mail.attachment.length,1);
+ assert.equal(mail.attachment[0].name,'pintart-certificado-'+cert.code+'.pdf');
+ assert.deepEqual(Buffer.from(mail.attachment[0].content,'base64'),Buffer.from(Academy.certificate(cert)));
+ assert.equal(mail.to,payload.to);
+ for(const invalid of [null,{}, {...cert,code:'PTA-AABBCCDDEEFF11223344'}, {...cert,hours:0}, {...cert,student:''}, {...cert,issued_on:'bad'}])assert.throws(()=>prepareEmailPayload({payload,certificate_pdf:invalid}),/Invalid certificate/);
+ for(const invalid of [{...payload,to:[...payload.to,...payload.to]},{...payload,bcc:[]},{...payload,attachment:[{url:'https://example.invalid/file'}]}])assert.throws(()=>prepareEmailPayload({payload:invalid,certificate_pdf:cert}),/Invalid certificate/);
+ assert.throws(()=>prepareEmailPayload({payload}),/Invalid certificate/);
+ assert.throws(()=>prepareEmailPayload({payload:p,certificate_pdf:cert}),/Unexpected certificate/);
+ assert.equal(fs.readFileSync(path.join(worker,'academy-renderer.mjs'),'utf8'),fs.readFileSync(path.join(web,'academy.js'),'utf8')+'\nexport default globalThis.StudioAcademy;\n');
+});

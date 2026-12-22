@@ -89,3 +89,13 @@ test("área da aluna tem acesso dedicado e preserva a autenticação do cadastro
  assert.match(admin,/Copiar código/);assert.match(admin,/Copiar convite completo/);
  assert.equal((admin.match(/'Ordem de exibição'/g)||[]).length,3);
 });
+
+test("certificado e código de validação somente após conclusão integral; administração acompanha o envio",()=>{
+ const js=load("cliente.js"),admin=load("app.js");
+ assert.match(js,/Certificado e código de validação liberados somente após concluir 100% das aulas obrigatórias/);
+ assert.match(admin,/name="threshold" value="100"/);
+ assert.doesNotMatch(admin,/Percentual mínimo para certificado/);
+ assert.match(admin,/admin_certificate_email/);
+ assert.match(admin,/Copiar código de validação/);
+ assert.match(admin,/x\.certificate_status/);
+});
