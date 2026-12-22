@@ -404,3 +404,16 @@ test("NFS-e distingue emissão oficial, ambiente restrito e integração não ha
  assert.match(html,/não está habilitada/);
  assert.match(html,/noopener noreferrer/);
 });
+
+test("resumo diário informa saúde, limite e falhas das rotinas sem confundir aceite com entrega",()=>{
+ const {run}=sandbox(),html=run(`dailyReportData={enabled:true,email_enabled:true,today_pending:0,today_completed:0,rows:[],health:{
+  transport_enabled:true,global_email_enabled:true,provider_configured:true,last_checked_at:new Date().toISOString(),attempted_24h:240,daily_cap:240,
+  jobs:{'pintart-relationship-daily-report':{active:true,last_status:'failed',last_run_at:new Date().toISOString(),succeeded_24h:140,failed_24h:1},'pintart-email-notifications':{active:true,last_status:'succeeded',last_run_at:new Date().toISOString(),succeeded_24h:144,failed_24h:0}}
+ }};dailyReportPanel()`);
+ assert.match(html,/Nenhum atendimento concluído hoje/);
+ assert.match(html,/Acompanhamento do envio/);assert.match(html,/Limite preventivo/);assert.match(html,/240 \/ 240/);
+ assert.match(html,/Geração dos resumos: 1 falha/);assert.match(html,/Verificado recentemente/);assert.match(html,/não comprova recebimento/);
+ assert.match(run(`dailyReportData.health.provider_configured=false;dailyReportData.health.jobs={};dailyReportPanel()`),/Provedor de e-mail não configurado/);
+ assert.match(run(`dailyReportPanel()`),/rotina inativa/);
+ assert.doesNotMatch(run(`dailyReportData.health=null;dailyReportPanel()`),/Acompanhamento do envio/);
+});

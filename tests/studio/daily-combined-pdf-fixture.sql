@@ -2,7 +2,7 @@
 begin;
 do $fixture$
 declare actor uuid; sess uuid; claims text; p jsonb; z jsonb; v int; d date:=(now() at time zone 'America/Sao_Paulo')::date;
- rid uuid; eid uuid; pdf jsonb; archived jsonb; frozen jsonb; challenge text:=repeat('b',64); official constant text:='pintartesmalteriaa@gmail.com';
+ rid uuid; eid uuid; unrelated uuid; confirmation uuid; pdf jsonb; archived jsonb; frozen jsonb; challenge text:=repeat('b',64); official constant text:='pintartesmalteriaa@gmail.com';
 begin
  if exists(select 1 from pintart_core.clients) or exists(select 1 from pintart_core.appointments)
  or exists(select 1 from pintart_private.email_test_outbox) or exists(select 1 from cron.job where active)
@@ -57,6 +57,36 @@ begin
  or pdf::text like '%DO_NOT_EXPORT%' or pdf::text like '%daily-fixture@example.invalid%' or (pdf->>'version')::int<>v
  then raise exception 'Unexpected projection';end if;
  select id into strict eid from pintart_private.email_test_outbox where report_id=rid;
+ if (select expires_at from pintart_private.email_test_outbox where id=eid) is distinct from (d+2)::timestamp at time zone 'America/Sao_Paulo' then raise exception 'Daily reservation expiry not based on local calendar';end if;
+ -- Admin MFA only; never expose underlying cron logs, hashes or SQL commands.
+ z:=public.pintart_relationship_admin('daily_list','{}');
+ if z#>'{health,transport_enabled}' is distinct from 'true'::jsonb or z#>'{health,provider_configured}' is distinct from 'true'::jsonb or z#>>'{health,daily_cap}' is distinct from '240' or z#>'{health,jobs}' is distinct from '{}'::jsonb
+ or z->'health' ? 'token_hash' or z->'health' ? 'command'
+ then raise exception 'Daily monitoring payload is invalid';end if;
+ if has_function_privilege('anon','pintart_private.daily_report_health()','EXECUTE') or has_function_privilege('authenticated','pintart_private.daily_report_health()','EXECUTE') then raise exception 'Direct diagnostic access';end if;
+ perform set_config('request.jwt.claims',jsonb_set(claims::jsonb,'{aal}','"aal1"'::jsonb)::text,true);
+ begin
+  perform public.pintart_relationship_admin('daily_list','{}');
+  raise exception 'Diagnostic requires MFA';
+ exception when insufficient_privilege then null;end;
+ perform set_config('request.jwt.claims',claims,true);
+ -- Isolate a synthetic report preparation fault. The subtransaction rolls back
+ -- the injected routine and unrelated queue. Neither mail leaves the database.
+ begin
+  execute $inject$create or replace function pintart_private.relationship_daily_tick() returns integer language plpgsql set search_path to '' as $body$ begin raise exception 'Synthetic preparation fault' using errcode='22023';end $body$$inject$;
+  insert into pintart_private.email_test_outbox(kind,recipient,requested_by,expires_at)
+   values('test','unrelated-fixture@example.invalid',actor,now()+interval '1 hour') returning id into unrelated;
+  insert into pintart_private.email_outbox(event_key,kind,client_id,recipient_hash,appointment_id,scheduled_at,expires_at,status)
+   values('health-fixture-confirmation','confirmation','test_daily_c',repeat('a',64),'test_daily_a',now(),now()+interval '1 hour','queued') returning id into confirmation;
+  perform set_config('request.jwt.claims','{"role":"service_role"}',true);
+  update pintart_private.email_transport_state set token_hash=sha256(convert_to(challenge,'UTF8')),expires_at=now()+interval '5 minutes',consumed_at=null where id=1;
+  z:=pintart_private.email_transport_service('claim',jsonb_build_object('challenge',challenge,'configured',true,'daily_pdf',true));
+  if z->'authorized' is distinct from 'true'::jsonb or z->'ids' @> jsonb_build_array(eid) or not (z->'ids' @> jsonb_build_array(unrelated)) or not (z->'ids' @> jsonb_build_array(confirmation))
+    or (select status from pintart_private.email_test_outbox where id=eid)<>'queued' then raise exception 'Fault blocked unrelated sending or claimed daily report';end if;
+  raise exception 'Rollback intentional fault rehearsal' using errcode='PZ123';
+ exception when sqlstate 'PZ123' then null;end;
+ perform set_config('request.jwt.claims',claims,true);
+
  begin
   insert into pintart_private.email_test_outbox(kind,recipient,requested_by,report_id) values('daily_summary','other-fixture@example.invalid',actor,rid);
   raise exception 'External queue accepted';
@@ -91,7 +121,7 @@ begin
  z:=pintart_private.email_transport_service('payload',jsonb_build_object('id',eid));
  if z#>>'{payload,to,0,email}' is distinct from official
  or jsonb_array_length(z#>'{daily_pdf,payload,appointments}')<>3 or (z#>>'{daily_pdf,version}')::int<>v
- or z#>>'{daily_pdf,payload,appointments,2,time}' is distinct from '21:00' or z::text like '%DO_NOT_EXPORT%' then raise exception 'Invalid refreshed mail';end if;
+ or z#>>'{daily_pdf,payload,appointments,2,time}' is distinct from '21:00' or z::text like '%DO_NOT_EXPORT%' or z#>>'{payload,textContent}' not like '%após o encerramento dos atendimentos%' then raise exception 'Invalid refreshed mail';end if;
  perform pintart_private.email_transport_service('finish',jsonb_build_object('id',eid,'outcome','accepted','status_code',201));
  if (select status from pintart_private.email_test_outbox where id=eid)<>'accepted' or pintart_private.relationship_daily_tick()<>0
  or (select count(*) from pintart_private.email_test_outbox where report_id=rid)<>1 then raise exception 'Duplicate or missing result';end if;
