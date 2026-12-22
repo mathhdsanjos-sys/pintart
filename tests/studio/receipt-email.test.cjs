@@ -37,3 +37,23 @@ test('server renderer and logo cannot drift from the official browser assets',as
  const {default:logo}=await import(path.join(worker,'receipt-logo.mjs'));
  assert.deepEqual(Buffer.from(logo,'base64'),fs.readFileSync(path.join(web,'logo-pintart-pdf.jpg')));
 });
+
+test('daily summary uses one combined PDF and only the authorized official inbox',async()=>{
+ const {prepareEmailPayload}=await load();
+ const Report=require(path.join(web,'attendance-report.js'));
+ const payload={...p,to:[{email:'pintartesmalteriaa@gmail.com'}],tags:['pintart-resumo-diario','pintart-resumo-diario-pdf']};
+ const snapshot={format:'attendance_pdf',from:'2026-12-21',to:'2026-12-21',version:1,payload:{appointments:[],ledger:[],receipts:[{receipt_no:'12',payment_date:'2026-12-21',client_name:'Cliente Fictícia',service_name:'Manutenção',amount:90,payment_method:'Pix',voided:false}]}};
+ const result=prepareEmailPayload({payload,daily_pdf:snapshot});
+ assert.equal(result.attachment.length,1);
+ assert.equal(result.attachment[0].name,'pintart-resumo-diario-2026-12-21.pdf');
+ assert.deepEqual(Buffer.from(result.attachment[0].content,'base64'),Buffer.from(Report.build(snapshot)));
+ for(const input of [
+   {...payload,to:[{email:'cliente@example.invalid'}]},
+   {...payload,bcc:[{email:'outro@example.invalid'}]},
+   {...payload,to:[...payload.to,...payload.to]},
+   {...payload,attachment:[{url:'https://example.invalid/doc'}]},
+ ])assert.throws(()=>prepareEmailPayload({payload:input,daily_pdf:snapshot}),/Invalid daily PDF/);
+ assert.throws(()=>prepareEmailPayload({payload,daily_pdf:{...snapshot,to:'2026-12-22'}}),/Invalid daily PDF/);
+ assert.throws(()=>prepareEmailPayload({payload}),/Invalid daily PDF/);
+ assert.throws(()=>prepareEmailPayload({payload:{...payload,tags:['pintart-resumo-diario']},daily_pdf:snapshot}),/Unexpected daily PDF/);
+});

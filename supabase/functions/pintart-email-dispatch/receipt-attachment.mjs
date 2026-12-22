@@ -1,4 +1,5 @@
 import Receipt from './receipt-renderer.mjs';
+import Report from './attendance-report.mjs';
 import logoBase64 from './receipt-logo.mjs';
 const logo=Uint8Array.from(atob(logoBase64),c=>c.charCodeAt(0));
 
@@ -7,6 +8,18 @@ export function prepareEmailPayload(item){
  const p=item?.payload, r=item?.receipt_pdf;
  if(!p||typeof p!=='object'||Array.isArray(p))throw Error('Invalid mail payload');
  const isReceipt=Array.isArray(p.tags)&&p.tags.includes('pintart-recibo');
+ const isDaily=Array.isArray(p.tags)&&p.tags.includes('pintart-resumo-diario-pdf');
+ if(isDaily){
+   const snapshot=item.daily_pdf;
+   if(isReceipt||r!==undefined||p.attachment!==undefined||p.to?.length!==1||p.to[0]?.email!=='pintartesmalteriaa@gmail.com'||
+      p.cc!==undefined||p.bcc!==undefined||snapshot?.format!=='attendance_pdf'||snapshot.from!==snapshot.to||
+      !Array.isArray(snapshot.payload?.receipts)||!Number.isSafeInteger(snapshot.version)||snapshot.version<0)throw Error('Invalid daily PDF snapshot');
+   const bytes=Report.build(snapshot);
+   if(bytes.length<100||bytes.length>3*1024*1024)throw Error('Invalid daily PDF size');
+   let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
+   return {...p,attachment:[{name:'pintart-resumo-diario-'+snapshot.from+'.pdf',content:btoa(binary)}]};
+ }
+ if(item.daily_pdf!==undefined)throw Error('Unexpected daily PDF');
  if(!isReceipt){
    if(r!==undefined||p.attachment!==undefined)throw Error('Unexpected attachment');
    return p;
