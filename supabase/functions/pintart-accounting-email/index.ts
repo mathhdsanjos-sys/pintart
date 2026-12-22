@@ -1,4 +1,4 @@
-import {sendPackage,PackageError} from "./send-package.mjs";
+import {sendReport,PackageError} from "./send-report.mjs";
 const endpoint=Deno.env.get("SUPABASE_URL");
 const serviceKey=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
 const providerKey=Deno.env.get("PINTART_BREVO_API_KEY");
@@ -53,21 +53,9 @@ Deno.serve(async(req:Request)=>{
      const result=await rpc("pintart_accounting_email","status",{month:input.month});
      return json(200,result);
    }
-   const result=await sendPackage(input,{
+   const result=await sendReport(input,{
      account:(action:string,args:Record<string,unknown>)=>rpc("pintart_accounting_email",action,args),
      finance:(action:string,args:Record<string,unknown>)=>rpc("pintart_finance_accounting",action,args),
-     // The archive builder verifies metadata, file size, magic bytes and SHA-256.
-     read:async(row:{object_key:string,file_size:number})=>{
-       if(!/^evidence\/[a-f0-9-]{36}\.(pdf|jpg|png)$/.test(row.object_key))throw Error("Invalid object");
-       const res=await fetch(endpoint+"/storage/v1/object/authenticated/pintart-finance-evidence/"+row.object_key,{headers:{apikey:clientKey!,Authorization:authorization!},signal:AbortSignal.timeout(15000),cache:"no-store"});
-       if(!res.ok)throw Error("Missing object");
-       const len=res.headers.get("content-length");if(len&&Number(len)!==row.file_size){await res.body?.cancel();throw Error("Invalid object size");}
-       const reader=res.body?.getReader();if(!reader)throw Error("Missing content");
-       const bytes=new Uint8Array(row.file_size);let offset=0;
-       while(true){const part=await reader.read();if(part.done)break;if(offset+part.value.length>bytes.length){await reader.cancel();throw Error("Invalid object size");}bytes.set(part.value,offset);offset+=part.value.length;}
-       if(offset!==bytes.length)throw Error("Incomplete object");
-       return bytes;
-     },
      send:async(payload:Record<string,unknown>)=>{
        const res=await fetch("https://api.brevo.com/v3/smtp/email",{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/json","api-key":providerKey!},body:JSON.stringify(payload),signal:AbortSignal.timeout(12000)});
        const status=res.status;await res.body?.cancel();return {status};

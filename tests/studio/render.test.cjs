@@ -7,7 +7,7 @@ function sandbox(){
   const nodes=new Map(),node=()=>({innerHTML:"",textContent:"",classList:{add(){},remove(){}},querySelector(){return null},querySelectorAll(){return []}});
   const ctx={document:{getElementById(k){if(!nodes.has(k))nodes.set(k,node());return nodes.get(k)},addEventListener(){},querySelector(){return null}},location:{hash:"",pathname:"/studio/index.html",search:""},history:{replaceState(){}},StudioCloud:{configured:true,subscribe(){},isBlocked:()=>false,hasSession:()=>true,hasPending:()=>false},Date,Intl,Math,JSON,Set,Map,URL,TextEncoder,Uint8Array,console};
   ctx.window=ctx;ctx.addEventListener=()=>{};vm.createContext(ctx);
-  vm.runInContext(load("rules.js"),ctx);vm.runInContext(load("fiscal.js"),ctx);vm.runInContext(load("directory.js"),ctx);vm.runInContext(load("phone.js"),ctx);vm.runInContext(load("recurring.js"),ctx);vm.runInContext(load("care.js"),ctx);vm.runInContext(load("accounting.js"),ctx);vm.runInContext(load("finance-period.js"),ctx);vm.runInContext(load("app.js"),ctx);
+  vm.runInContext(load("rules.js"),ctx);vm.runInContext(load("fiscal.js"),ctx);vm.runInContext(load("directory.js"),ctx);vm.runInContext(load("phone.js"),ctx);vm.runInContext(load("recurring.js"),ctx);vm.runInContext(load("care.js"),ctx);vm.runInContext(load("accounting.js"),ctx);vm.runInContext(load("finance-period.js"),ctx);vm.runInContext(load("attendance-report.js"),ctx);vm.runInContext(load("app.js"),ctx);
   vm.runInContext("state=hydrate({});",ctx);
   return {ctx,nodes,run:code=>vm.runInContext(code,ctx)};
 }
@@ -349,3 +349,11 @@ test("documentos e auditoria têm controles privados, vínculo histórico e esca
  assert.match(html,/&lt;Arquivo&gt;/);assert.match(html,/&lt;Registro&gt;/);assert.match(html,/financeDocDownload:d1/);assert.match(html,/financeDocVoid:d1/);assert.match(html,/Lançamento alterado/);
 });
 
+
+ test("resumo de atendimentos apresenta dados escapados e resultado, sem recuperar ZIP na ação rotineira",()=>{
+ const {run}=sandbox();
+ const html=run(`attendancePreviewMarkup({format:'attendance_pdf',from:'2026-12-01',to:'2026-12-31',payload:{ledger:[{date:'2026-12-01',type:'Saída',status:'Pago',amount:20}],appointments:[{id:'a',date:'2026-12-01',completedAt:'2026-12-01',time:'10:00',price:50,client_name:'<script>cliente</script>',service_name:'<serviço>',payments:[{id:'l',date:'2026-12-01',amount:50,status:'Pago',type:'Entrada',method:'Pix'}]}]}})`);
+ assert.match(html,/&lt;script&gt;cliente/);assert.match(html,/&lt;serviço&gt;/);assert.match(html,/Pix/);assert.match(html,/class="negative"/);
+ assert.match(run("tab='documents';finance()"),/Consultar e baixar PDF/);
+ assert.match(run("tab='documents';finance()"),/Exportação completa \(opcional\)/);
+ });

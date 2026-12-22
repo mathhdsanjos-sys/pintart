@@ -39,7 +39,7 @@
  function base64(bytes){let b="";for(let i=0;i<bytes.length;i+=16384)b+=String.fromCharCode(...bytes.subarray(i,i+16384));return btoa(b)}
  function fromBase64(value){if(typeof value!=="string"||value.length%4||!/^[A-Za-z0-9+/]*={0,2}$/.test(value))throw Error("Conteúdo de comprovante inválido.");return Uint8Array.from(atob(value),x=>x.charCodeAt(0))}
  const statusLabel=s=>({ready:"Disponível",void:"Invalidado",pending:"Envio pendente",abandoned:"Reserva descartada"})[s]||"Desconhecido";
- const formatLabel=s=>({xlsx:"Excel",monthly_csv:"Relatório CSV",ledger_csv:"Lançamentos CSV",print:"Impressão / PDF",package:"Pacote contábil ZIP"})[s]||s;
+ const formatLabel=s=>({xlsx:"Excel",monthly_csv:"Relatório CSV",ledger_csv:"Lançamentos CSV",print:"Impressão / PDF",package:"Pacote contábil ZIP",attendance_pdf:"Resumo de atendimentos PDF"})[s]||s;
  const eventLabel=s=>({prepared:"Preparado no servidor",generated:"Arquivo gerado",print_requested:"Impressão solicitada",failed:"Falha na geração"})[s]||s;
  const csv=(rows,safe)=>"\uFEFF"+rows.map(row=>row.map(safe).join(";")).join("\r\n");
  const dec=n=>Number.isFinite(Number(n))&&n!==null&&n!==undefined&&n!==""?Number(n).toFixed(2).replace(".",","):"";

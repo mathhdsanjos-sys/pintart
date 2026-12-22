@@ -4,7 +4,7 @@ begin;
 do $fixture$
 declare actor uuid:=gen_random_uuid(); outsider uuid:=gen_random_uuid();
  target text:=gen_random_uuid()::text||'@example.com'; claims text; month text:='2001-01'; m date:=date '2001-01-01';
- ver integer; exp uuid:=gen_random_uuid(); generated uuid:=gen_random_uuid(); other_exp uuid:=gen_random_uuid(); other_event uuid:=gen_random_uuid();
+ ver integer; exp uuid:=gen_random_uuid(); generated uuid:=gen_random_uuid(); other_exp uuid:=gen_random_uuid(); other_event uuid:=gen_random_uuid(); legacy_event uuid:=gen_random_uuid();
  snap text:=encode(extensions.digest(convert_to(gen_random_uuid()::text,'UTF8'),'sha256'),'hex'); other_snap text:=encode(extensions.digest(convert_to(gen_random_uuid()::text,'UTF8'),'sha256'),'hex');
  hash text:=repeat('b',64); request jsonb; result jsonb; eid uuid;
 begin
@@ -24,15 +24,25 @@ begin
  result:=public.pintart_accounting_email('configure',jsonb_build_object('month',month,'enabled',true,'recipient',target,'repeat',target,'confirmed',true));
  if result->>'recipient'<>target then raise exception 'recipient setup failed';end if;
  request:=jsonb_build_object('month',month,'expected_email',target,'confirmed',true,'version',ver);
+ result:=public.pintart_finance_accounting('prepare',jsonb_build_object('format','attendance_pdf','month',month,'version',ver));
+ if result->>'format'<>'attendance_pdf' or result->'attachments'<>'[]'::jsonb or result->'events'<>'[]'::jsonb
+  or result->'payload' ? 'settings' or result->'payload' ? 'clients'
+  or jsonb_typeof(result#>'{payload,appointments}')<>'array' then raise exception 'summary projection invalid';end if;
+ result:=public.pintart_finance_accounting('prepare',jsonb_build_object('format','attendance_pdf','from','2001-01-03','to','2001-01-05','version',ver));
+ if result->>'from'<>'2001-01-03' or result->>'to'<>'2001-01-05' then raise exception 'custom period failed';end if;
  result:=public.pintart_accounting_email('authorize',request);
  if result->'ok' is distinct from 'true'::jsonb then raise exception 'authorized status failed';end if;
  begin perform public.pintart_accounting_email('authorize',request||jsonb_build_object('expected_email','wrong@example.com'));raise exception 'wrong recipient accepted';exception when invalid_parameter_value then null;end;
  begin perform public.pintart_accounting_email('authorize',request||jsonb_build_object('version',ver+1));raise exception 'stale version accepted';exception when serialization_failure then null;end;
  begin perform public.pintart_accounting_email('reserve',request||jsonb_build_object('event_id',generated,'sha256',hash,'size',100));raise exception 'unaudited file accepted';exception when invalid_parameter_value then null;end;
  insert into pintart_private.finance_export_events(id,export_id,action,actor,actor_email,format,period_from,period_to,state_version,snapshot_hash,metadata) values
- (gen_random_uuid(),exp,'prepared',actor,'fixture@example.invalid','package',m,(m+interval '1 month - 1 day')::date,ver,snap,'{}'),
- (generated,exp,'generated',actor,'fixture@example.invalid','package',m,(m+interval '1 month - 1 day')::date,ver,snap,jsonb_build_object('artifact_sha256',hash,'artifact_bytes',100));
+ (gen_random_uuid(),exp,'prepared',actor,'fixture@example.invalid','attendance_pdf',m,(m+interval '1 month - 1 day')::date,ver,snap,'{}'),
+ (generated,exp,'generated',actor,'fixture@example.invalid','attendance_pdf',m,(m+interval '1 month - 1 day')::date,ver,snap,jsonb_build_object('artifact_sha256',hash,'artifact_bytes',100));
  request:=request||jsonb_build_object('event_id',generated,'sha256',hash,'size',100);
+ -- Old ZIP prepared/generated artifacts cannot be sent anymore.
+ insert into pintart_private.finance_export_events(id,export_id,action,actor,actor_email,format,period_from,period_to,state_version,snapshot_hash,metadata) values
+ (legacy_event,gen_random_uuid(),'generated',actor,'fixture@example.invalid','package',m,(m+interval '1 month - 1 day')::date,ver,repeat('9',64),jsonb_build_object('artifact_sha256',hash,'artifact_bytes',100));
+ begin perform public.pintart_accounting_email('reserve',request||jsonb_build_object('event_id',legacy_event));raise exception 'ZIP send accepted';exception when invalid_parameter_value then null;end;
  begin perform public.pintart_accounting_email('reserve',request||jsonb_build_object('sha256',repeat('c',64)));raise exception 'changed hash accepted';exception when invalid_parameter_value then null;end;
  result:=public.pintart_accounting_email('reserve',request);eid:=(result->>'id')::uuid;
  if result->'send' is distinct from 'true'::jsonb or result->>'recipient'<>target or eid is null then raise exception 'reservation failed';end if;
@@ -51,8 +61,8 @@ begin
  if result->'send' is distinct from 'false'::jsonb or result->>'status'<>'accepted' then raise exception 'accepted snapshot resent';end if;
  -- New snapshot: verify the preventive limit across all mail.
  insert into pintart_private.finance_export_events(id,export_id,action,actor,actor_email,format,period_from,period_to,state_version,snapshot_hash,metadata) values
- (gen_random_uuid(),other_exp,'prepared',actor,'fixture@example.invalid','package',m,(m+interval '1 month - 1 day')::date,ver,other_snap,'{}'),
- (other_event,other_exp,'generated',actor,'fixture@example.invalid','package',m,(m+interval '1 month - 1 day')::date,ver,other_snap,jsonb_build_object('artifact_sha256',hash,'artifact_bytes',100));
+ (gen_random_uuid(),other_exp,'prepared',actor,'fixture@example.invalid','attendance_pdf',m,(m+interval '1 month - 1 day')::date,ver,other_snap,'{}'),
+ (other_event,other_exp,'generated',actor,'fixture@example.invalid','attendance_pdf',m,(m+interval '1 month - 1 day')::date,ver,other_snap,jsonb_build_object('artifact_sha256',hash,'artifact_bytes',100));
  insert into pintart_private.email_test_outbox(recipient,requested_by,status,attempted_at,completed_at)
  select 'quota-fixture@example.invalid',actor,'accepted',now(),now() from generate_series(1,240);
  begin perform public.pintart_accounting_email('reserve',request||jsonb_build_object('event_id',other_event));raise exception 'daily limit exceeded';exception when invalid_parameter_value then null;end;

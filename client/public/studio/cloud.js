@@ -221,7 +221,7 @@
    try{
      await validateSession();
      const endpoint=action!=="configure"?"/functions/v1/pintart-accounting-email":"/rest/v1/rpc/pintart_accounting_email";
-     const body=action==="send"?{month:args.month,expected_email:args.expected_email,confirmed:true,version}:action==="status"?{action,month:args.month}:{action,args};
+     const body=action==="send"?{month:args.month,expected_email:args.expected_email,confirmed:true,format:"attendance_pdf",version}:action==="status"?{action,month:args.month}:{action,args};
      const result=await http(endpoint,{method:"POST",body:JSON.stringify(body)},true);
      if(action==="send"){
        if(!uuid(result?.id)||!["sending","accepted","failed","unknown"].includes(result.status))throw Error("Resultado indisponível. Confira o histórico antes de repetir.");
