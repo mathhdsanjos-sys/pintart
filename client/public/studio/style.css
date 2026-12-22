@@ -118,3 +118,8 @@ h1{font-weight:700;line-height:1.2}h2{font-weight:700;line-height:1.3}h3{font-fa
 .academy-row{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:9px 0;border-bottom:1px solid #e9e4dd}
 .academy-row:last-child{border-bottom:0}
 .academy-comment{padding:12px 0;border-top:1px solid #e9e4dd;white-space:pre-wrap;overflow-wrap:anywhere}
+
+.finance-period-controls{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px;margin:0}
+.finance-period-controls .field{margin:0;min-width:140px;flex:0 1 auto}
+.finance-period-controls .field>span{font-size:.8rem;font-weight:600}
+.finance-period-controls input,.finance-period-controls select{min-height:39px;max-width:100%}

@@ -7,7 +7,7 @@ function sandbox(){
   const nodes=new Map(),node=()=>({innerHTML:"",textContent:"",classList:{add(){},remove(){}},querySelector(){return null},querySelectorAll(){return []}});
   const ctx={document:{getElementById(k){if(!nodes.has(k))nodes.set(k,node());return nodes.get(k)},addEventListener(){},querySelector(){return null}},location:{hash:"",pathname:"/studio/index.html",search:""},history:{replaceState(){}},StudioCloud:{configured:true,subscribe(){},isBlocked:()=>false,hasSession:()=>true,hasPending:()=>false},Date,Intl,Math,JSON,Set,Map,URL,TextEncoder,Uint8Array,console};
   ctx.window=ctx;ctx.addEventListener=()=>{};vm.createContext(ctx);
-  vm.runInContext(load("rules.js"),ctx);vm.runInContext(load("fiscal.js"),ctx);vm.runInContext(load("directory.js"),ctx);vm.runInContext(load("phone.js"),ctx);vm.runInContext(load("recurring.js"),ctx);vm.runInContext(load("care.js"),ctx);vm.runInContext(load("accounting.js"),ctx);vm.runInContext(load("app.js"),ctx);
+  vm.runInContext(load("rules.js"),ctx);vm.runInContext(load("fiscal.js"),ctx);vm.runInContext(load("directory.js"),ctx);vm.runInContext(load("phone.js"),ctx);vm.runInContext(load("recurring.js"),ctx);vm.runInContext(load("care.js"),ctx);vm.runInContext(load("accounting.js"),ctx);vm.runInContext(load("finance-period.js"),ctx);vm.runInContext(load("app.js"),ctx);
   vm.runInContext("state=hydrate({});",ctx);
   return {ctx,nodes,run:code=>vm.runInContext(code,ctx)};
 }
@@ -324,7 +324,7 @@ test("financeiro de cursos mostra recebimento, saldo, recibo e bloqueia edição
 });
 test("filtro de origem e forma inclui recebimento misto da venda e exclui serviço",()=>{
  const {run}=sandbox();
- const result=run(`state.ledger=[{id:'course',date:today,courseSaleId:'s',type:'Entrada',method:'Misto',payments:[{method:'Pix',amount:20},{method:'Dinheiro',amount:10}]},{id:'service',date:today,appointmentId:'a',type:'Entrada',method:'Pix'}];period='all';ledgerOrigin='courses';ledgerMethod='Pix';visibleLedger().map(x=>x.id).join(',')`);
+ const result=run(`state.ledger=[{id:'course',date:today,courseSaleId:'s',type:'Entrada',amount:30,status:'Pago',method:'Misto',payments:[{method:'Pix',amount:20},{method:'Dinheiro',amount:10}]},{id:'service',date:today,appointmentId:'a',type:'Entrada',amount:50,status:'Pago',method:'Pix'}];period='all';ledgerOrigin='courses';ledgerMethod='Pix';visibleLedger().map(x=>x.id).join(',')`);
  assert.equal(result,"course");
  assert.match(run("tab='';finance()"),/id="ledgerOrigin"/);
 });
@@ -348,3 +348,4 @@ test("documentos e auditoria têm controles privados, vínculo histórico e esca
  const html=run(`financeDocsData={month:reportMonth,rows:[{id:'d1',file_name:'<Arquivo>',file_size:50,category:'Comprovante',status:'ready',sha256:'a'.repeat(64),ledger_snapshot:{desc:'<Registro>',amount:50},ledger_date:today,current_status:'alterado',object_present:true}],used_bytes:50,used_files:1,max_files:80,max_bytes:20971520};finance()`);
  assert.match(html,/&lt;Arquivo&gt;/);assert.match(html,/&lt;Registro&gt;/);assert.match(html,/financeDocDownload:d1/);assert.match(html,/financeDocVoid:d1/);assert.match(html,/Lançamento alterado/);
 });
+
