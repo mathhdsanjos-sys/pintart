@@ -16,10 +16,12 @@
  function lock(form,fn){
    if(busy)return;
    busy=true;form.querySelectorAll("button, input, select, textarea").forEach(x=>x.disabled=true);
-   Promise.resolve().then(fn).catch(err=>msg(err.message)).finally(()=>{
+   Promise.resolve().then(fn).catch(err=>{const box=form.querySelector("#pin-box");if(box&&err.message.startsWith("Se os dados")){box.hidden=false;form.querySelector('[type="submit"]').textContent="Confirmar código"}msg(err.message)}).finally(()=>{
      busy=false;form.querySelectorAll("button, input, select, textarea").forEach(x=>x.disabled=false);
    });
  }
+ function cpfField(){return '<div class="field"><label for="cpf-login">CPF</label><input id="cpf-login" name="cpf" inputmode="numeric" maxlength="14" pattern="[0-9]{11}|[0-9]{3}\\.[0-9]{3}\\.[0-9]{3}\\x2d[0-9]{2}" placeholder="000.000.000-00" required></div>'}
+ function pinField(){return '<div class="field" id="pin-box" hidden><label for="pin">Código do primeiro acesso</label><input id="pin" name="pin" autocomplete="one-time-code" inputmode="numeric" maxlength="6" pattern="[0-9]{6}"></div>'}
  function phoneField(){return '<div class="field"><label for="phone">WhatsApp com código do país e DDD</label><input type="tel" id="phone" name="phone" autocomplete="tel" inputmode="tel" value="+55" placeholder="+55 (47) 99999-9999" maxlength="30" required><small class="muted">Brasil: +55 · informe o DDD da sua região e o número.</small></div>'}
  function phoneInput(form){form.elements.phone?.addEventListener("blur",()=>{try{form.elements.phone.value=window.PintartPhone.normalize(form.elements.phone.value,true)}catch{}})}
  // Use explicit day/month/year selections so the browser locale cannot invert a date.
@@ -40,11 +42,11 @@
  function loginPage(message=""){
    studentMode=false;
    imageObserver?.disconnect();productObserver?.disconnect();productSeen.clear();catalog=null;quote=null;factors=[];activeAcademy=null;
-   root.innerHTML='<div class="auth-wrap"><section class="auth-card"><img class="official-login-logo" src="./logo-pintart.webp" alt="Pintart Esmalteria"><h1>Área da cliente</h1><p class="muted">'+(receiptKey?'<strong>Entre para acessar seu recibo de pagamento.</strong>':'Entre com o telefone e a data de nascimento cadastrados no estúdio.')+'</p><form id="customer-login">'+phoneField()+birthFields()+'<div id="customer-message" role="status" class="auth-message">'+e(message)+'</div><button class="btn primary" type="submit">Entrar</button></form><div class="auth-register"><p class="small muted">Ainda não tem cadastro? Crie seu perfil sem precisar agendar.</p><button class="btn" id="create-profile" type="button">Criar meu perfil</button>'+(receiptKey?'':'<button class="btn" id="student-entry" type="button">Área da aluna</button>')+'</div></section></div>';
+   root.innerHTML='<div class="auth-wrap"><section class="auth-card"><img class="official-login-logo" src="./logo-pintart.webp" alt="Pintart Esmalteria"><h1>Área da cliente</h1><p class="muted">'+(receiptKey?'<strong>Entre para acessar seu recibo de pagamento.</strong>':'Entre com o CPF e a data de nascimento cadastrados no estúdio. Só no primeiro acesso, confirme o código por e-mail.')+'</p><form id="customer-login">'+cpfField()+birthFields()+pinField()+'<div id="customer-message" role="status" class="auth-message">'+e(message)+'</div><button class="btn primary" type="submit">Entrar</button></form><div class="auth-register"><p class="small muted">Ainda não tem cadastro? Crie seu perfil sem precisar agendar.</p><button class="btn" id="create-profile" type="button">Criar meu perfil</button>'+(receiptKey?'':'<button class="btn" id="student-entry" type="button">Área da aluna</button>')+'</div></section></div>';
    const form=root.querySelector("form");phoneInput(form);root.querySelector("#create-profile").onclick=()=>registrationPage();
    const studentEntry=root.querySelector("#student-entry");if(studentEntry)studentEntry.onclick=()=>openStudentLogin();
    form.onsubmit=ev=>{ev.preventDefault();const f=new FormData(form);lock(form,async()=>{
-     catalog=await api.loginPhone(f.get("phone"),birthValue(f));await showPage()
+     catalog=await api.loginPhone(f.get("cpf"),birthValue(f),f.get("pin"));await showPage()
    })};
  }
 
@@ -56,13 +58,13 @@
  }
  function studentLoginPage(message=""){
    studentMode=true;imageObserver?.disconnect();productObserver?.disconnect();productSeen.clear();catalog=null;quote=null;factors=[];activeAcademy=null;
-   root.innerHTML='<div class="auth-wrap"><section class="auth-card"><img class="official-login-logo" src="./logo-pintart.webp" alt="Pintart Esmalteria"><h1>Área da aluna</h1><p class="muted">Acesse os cursos que a Raquel liberou para você. Use o código de aluna recebido no convite e os dados cadastrados no estúdio.</p><form id="student-login"><div class="field"><label for="student-code">Código de aluna</label><input id="student-code" name="code" type="text" placeholder="PTA-…" maxlength="40" autocomplete="off" spellcheck="false" autocapitalize="characters" required><small class="muted">Copie o código do convite. Não é o código de validação de certificado.</small></div>'+phoneField()+birthFields()+'<div id="customer-message" role="status" class="auth-message">'+e(message)+'</div><button class="btn primary" type="submit">Entrar na Área da aluna</button><button class="btn" type="button" id="student-back">Voltar à área da cliente</button></form></section></div>';
+   root.innerHTML='<div class="auth-wrap"><section class="auth-card"><img class="official-login-logo" src="./logo-pintart.webp" alt="Pintart Esmalteria"><h1>Área da aluna</h1><p class="muted">Acesse os cursos que a Raquel liberou para você. Use o código de aluna recebido no convite e os dados cadastrados no estúdio.</p><form id="student-login"><div class="field"><label for="student-code">Código de aluna</label><input id="student-code" name="code" type="text" placeholder="PTA-…" maxlength="40" autocomplete="off" spellcheck="false" autocapitalize="characters" required><small class="muted">Copie o código do convite. Não é o código de validação de certificado.</small></div>'+cpfField()+birthFields()+pinField()+'<div id="customer-message" role="status" class="auth-message">'+e(message)+'</div><button class="btn primary" type="submit">Entrar na Área da aluna</button><button class="btn" type="button" id="student-back">Voltar à área da cliente</button></form></section></div>';
    const form=root.querySelector("#student-login");phoneInput(form);
    root.querySelector("#student-back").onclick=()=>openCustomerLogin();
    form.onsubmit=ev=>{ev.preventDefault();const f=new FormData(form);lock(form,async()=>{
      const code=String(f.get("code")||"").trim().toUpperCase();
      if(!/^PTA-[0-9A-F]{20}$/.test(code))throw Error("Confira o código de aluna. Copie e cole o código PTA enviado pela Raquel.");
-     catalog=await api.loginStudent(f.get("phone"),birthValue(f),code);await showPage();
+     catalog=await api.loginStudent(f.get("cpf"),birthValue(f),code,f.get("pin"));await showPage();
    })};
  }
  const acceptanceItems=items=>(items||[]).map(x=>({kind:x.kind,id:x.id,version:x.version}));
@@ -72,10 +74,10 @@
   root.innerHTML='<div class="auth-wrap"><section class="auth-card"><p>Carregando termo de compromisso…</p></section></div>';
   let terms;
   try{terms=await api.publicTerms();if(!Array.isArray(terms))throw Error("Termo indisponível.")}catch(err){busy=false;loginPage("Não foi possível carregar o termo. Tente novamente.");return}finally{busy=false;}
-  root.innerHTML='<div class="auth-wrap"><section class="auth-card"><img class="official-login-logo" src="./logo-pintart.webp" alt="Pintart Esmalteria"><h1>Crie seu perfil</h1><p class="muted">Cadastre-se mesmo sem agendar um atendimento. Você entrará com o telefone e a data de nascimento.</p><form id="customer-registration"><div class="field"><label for="signup-name">Nome completo</label><input id="signup-name" name="name" type="text" autocomplete="name" maxlength="120" minlength="3" required></div>'+phoneField()+birthFields()+'<div class="field"><label for="signup-email">E-mail (opcional)</label><input id="signup-email" name="email" type="email" autocomplete="email" maxlength="254"></div><label class="customer-consent"><input type="checkbox" name="accept" required><span>Confirmo que os dados são meus e autorizo seu uso pelo estúdio para manter meu cadastro e os atendimentos.</span></label>'+requirementsFields(terms)+'<div id="customer-message" role="status" class="auth-message"></div><button type="submit" class="btn primary">Criar perfil</button><button id="back-login" type="button" class="btn">Já tenho cadastro</button></form></section></div>';
+  root.innerHTML='<div class="auth-wrap"><section class="auth-card"><img class="official-login-logo" src="./logo-pintart.webp" alt="Pintart Esmalteria"><h1>Crie seu perfil</h1><p class="muted">Cadastre-se mesmo sem agendar um atendimento. Confirme seu e-mail uma única vez. Depois, entre com CPF e data de nascimento.</p><form id="customer-registration"><div class="field"><label for="signup-name">Nome completo</label><input id="signup-name" name="name" type="text" autocomplete="name" maxlength="120" minlength="3" required></div>'+phoneField()+cpfField()+birthFields()+pinField()+'<div class="field"><label for="signup-email">E-mail</label><input id="signup-email" name="email" type="email" autocomplete="email" maxlength="254" required></div><label class="customer-consent"><input type="checkbox" name="accept" required><span>Confirmo que os dados são meus e autorizo seu uso pelo estúdio para manter meu cadastro e os atendimentos.</span></label>'+requirementsFields(terms)+'<div id="customer-message" role="status" class="auth-message"></div><button type="submit" class="btn primary">Criar perfil</button><button id="back-login" type="button" class="btn">Já tenho cadastro</button></form></section></div>';
   const form=root.querySelector("form");phoneInput(form);
   root.querySelector("#back-login").onclick=()=>loginPage();
-  form.onsubmit=ev=>{ev.preventDefault();const v=new FormData(form);lock(form,async()=>{catalog=await api.registerPhone({name:v.get("name"),phone:v.get("phone"),birth:birthValue(v),email:v.get("email"),accept:v.get("accept")==="on",terms:acceptanceItems(terms)});await showPage()})};
+  form.onsubmit=ev=>{ev.preventDefault();const v=new FormData(form);lock(form,async()=>{catalog=await api.registerPhone({cpf:v.get("cpf"),pin:v.get("pin"),name:v.get("name"),phone:v.get("phone"),birth:birthValue(v),email:v.get("email"),accept:v.get("accept")==="on",terms:acceptanceItems(terms)});await showPage()})};
  }
  function mfaPage(){
    root.innerHTML='<div class="auth-wrap"><section class="auth-card"><img class="official-login-logo" src="./logo-pintart.webp" alt="Pintart Esmalteria"><h1>Confirme seu acesso</h1><form><div class="field"><label for="factor">Autenticador</label><select id="factor" name="factor">'+factors.map(f=>'<option value="'+e(f.id)+'">'+e(f.name)+'</option>').join("")+'</select></div><div class="field"><label for="code">Código de seis dígitos</label><input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></div><div id="customer-message" role="status"></div><button class="btn primary" type="submit">Verificar</button><button class="btn" type="button" id="back">Voltar</button></form></section></div>';
@@ -457,6 +459,6 @@
      loginPage("E-mail confirmado. Após a liberação do cadastro pelo estúdio, entre com seu telefone e data de nascimento.");
    }catch(err){loginPage(err.message)}
  }
- if(inviteTokens)invitePage(inviteTokens);else if(new URLSearchParams(location.search).get("certificado")==="1")academyVerifyPage();else if(!receiptKey&&new URLSearchParams(location.search).get("aluna")==="1")studentLoginPage();else loginPage(fragment.has("error")?"Link inválido ou expirado. Solicite outro ao estúdio.":"");
+ if(inviteTokens)invitePage(inviteTokens);else if(new URLSearchParams(location.search).get("certificado")==="1")academyVerifyPage();else if(!receiptKey&&new URLSearchParams(location.search).get("aluna")==="1")studentLoginPage();else if(!receiptKey&&!fragment.has("error")&&performance.getEntriesByType("navigation")[0]?.type==="reload"&&api.resume)api.resume().then(data=>{if(!data)return loginPage();catalog=data;return showPage()}).catch(()=>loginPage());else loginPage(fragment.has("error")?"Link inválido ou expirado. Solicite outro ao estúdio.":"");
 })();
 
