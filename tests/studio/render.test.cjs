@@ -13,7 +13,7 @@ function sandbox(){
 }
 test("cada tela administrativa abre com estado inicial sem depender de dados fictícios",()=>{
   const {run}=sandbox();
-  for(const view of ["dashboard","agenda","clients","services","finance","inventory","suppliers","tax","gallery","store","courses","automations","notices","settings","profile","portalEditor"]) {
+  for(const view of ["dashboard","agenda","clients","services","finance","inventory","costControl","suppliers","tax","gallery","store","courses","automations","notices","settings","profile","portalEditor"]) {
     const html=run(view+"()");
     assert.equal(typeof html,"string");assert.ok(html.includes("<"),view);assert.ok(!html.includes("NaN"),view);
   }
@@ -434,4 +434,34 @@ test("preparação considera fechamento, exceção e bloqueios sobrepostos",()=>
  run("state.settings.agendaBlocks.push({date:day(2),start:'09:00',end:'14:00'})");
  assert.match(run("launch()"),/reservas — 0 min/);
  assert.match(run("launch()"),/Guia da Raquel/);
+});
+
+test("controle de custos fica no painel administrativo, fora das políticas e do portal",()=>{
+ const {run,nodes}=sandbox();
+ const html=run("costControl()");
+ assert.match(html,/Consumo e custos/);assert.match(html,/Registrar consumo/);assert.match(html,/não alteram estoque físico, pagamentos, agenda ou o caixa/);
+ assert.match(run("JSON.stringify(navs)"),/costControl/);
+ run("settingsForm('policy')");
+ assert.doesNotMatch(nodes.get("modal").innerHTML,/name="(?:stockWeeks|stockVisits|weekly)"/);
+ assert.doesNotMatch(run("settingsFields()"),/Autonomia mínima/);
+ assert.doesNotMatch(load("cliente.js"),/costControl|costVisitForm|costLotForm/);
+});
+test("controle privado renderiza o rendimento real de um gel e escapa o nome cadastrado",()=>{
+ const {run}=sandbox();
+ const html=run("state.costControl={lots:[{id:'gel',name:'<img> Gel',brand:'Nails 21',category:'Produto profissional',qty:34,cost:79.9,unit:'g',acquiredOn:today,closedOn:today,totalVisits:20}],visits:[]};costControl()");
+ assert.match(html,/&lt;img&gt;/);assert.match(html,/2,35/);assert.match(html,/4,00/);assert.match(html,/1,7/);
+});
+test("cadastro de produto começa vazio; lote, marca, cor, validade e fornecedor são opcionais",()=>{
+ const {run,nodes}=sandbox();run("costLotForm()");
+ const html=nodes.get("modal").innerHTML;
+ for(const field of ["brand","color","batch","supplier","expiry","qty","cost"])assert.match(html,new RegExp('name="'+field+'"[^>]*value=""'));
+ assert.match(html,/Número do lote \(opcional\)/);assert.doesNotMatch(html,/Nails 21|value="34"|value="79.9"/);
+});
+test("ficha técnica exibe etapas selecionáveis, lotes cadastrados e cortesias privadas",()=>{
+ const {run,nodes}=sandbox();run("state.clients=[{id:'c',name:'Ana'}];state.services=[{id:'s',name:'Manutenção'}];state.appointments=[{id:'a',client:'c',service:'s',date:'2026-12-01',time:'10:00',status:'Concluído',price:100}];state.costControl.lots=[{id:'l',name:'<Gel>',brand:'Minha marca',batch:'L01'}];careExam('a')");
+ let html=nodes.get("modal").innerHTML;
+ for(const label of ["Preparação e procedimento","Desidratador","Preparador","Adesivador","Capa base","Removeu a goma","Tipo de gel","Descolamento observado","Cortesia / café / lanche","Brinde / lembrancinha","&lt;Gel&gt;","Lote L01"])assert.ok(html.includes(label),label);
+ assert.match(html,/name="protocol_removal"/);assert.match(html,/name="tech_lot_0"/);assert.match(html,/name="tech_qty_0"/);
+ html=run("state.exam=[{appointment:'a',protocol:{items:[{lotId:'l',qty:null,stage:'Gel'}]}}];tab='costVisits';costControl()");
+ assert.match(html,/Ficha técnica/);assert.match(html,/exam:a/);assert.match(html,/a apurar/);assert.doesNotMatch(html,/NaN/);
 });

@@ -324,53 +324,9 @@
     if(remaining===0&&advance>0)method="Pix";
     if(price===0&&discount(a)>0)method="Cashback";
     else if(method==="Cashback")throw Error("Cashback não é uma forma de receber dinheiro.");
-    const recipe=parseRecipe(s.recipe,draft.stock);
-    const extras=number(a.extras??0,"Reparos",0,10,true);
-    if(extras){
-      if(!s.repairStock||!draft.stock.some(p=>p.id===s.repairStock))throw Error("Configure o insumo utilizado nos reparos do serviço antes de concluir.");
-      const additional=quantity(number(s.repairConsumption,"Consumo por reparo",0.000001)*extras);
-      const existing=recipe.find(r=>r.pid===s.repairStock);
-      if(existing)existing.q=quantity(existing.q+additional);
-      else recipe.push({pid:s.repairStock,q:additional});
-    }
-    for(const add of a.addons||[]){
-      for(const r of parseRecipe(add.recipe,draft.stock)){
-        const found=recipe.find(x=>x.pid===r.pid),q=quantity(r.q*add.qty);
-        if(found)found.q=quantity(found.q+q);else recipe.push({pid:r.pid,q});
-      }
-    }
-    let cost=0;
-    for(const add of a.addons||[])if(add.kit){
-      const k=draft.kits.find(x=>x.id===add.kit);if(!k)throw Error("Kit descartável do adicional não encontrado.");
-      for(const i of k.items||[])cost+=add.qty*number(i.cost,"Preço do kit")/number(i.qty,"Quantidade do kit",0.000001)*number(i.consume,"Consumo do kit");
-    }
-    if(s.kit){
-      const k=draft.kits.find(x=>x.id===s.kit);
-      if(!k)throw Error("Kit descartável não encontrado.");
-      for(const i of k.items||[])cost+=number(i.cost,"Preço do kit")/number(i.qty,"Quantidade do kit",0.000001)*number(i.consume,"Consumo do kit");
-    }
-    for(const {pid,q} of recipe){
-      const p=draft.stock.find(x=>x.id===pid);
-      if(p.trackPackages){if(usableStock(draft,p,today)<q)throw Error("Saldo válido insuficiente de "+p.name+".");continue;}
-      const pack=number(p.pack,"Embalagem",0.000001),sealed=number(p.sealed,"Embalagens lacradas",0,1000000,true),open=number(p.open,"Saldo aberto",0,pack);
-      if(quantity(open+sealed*pack)<q)throw Error("Saldo insuficiente de "+p.name+". Registre uma compra antes de concluir.");
-      cost+=q*number(p.cost,"Custo da embalagem")/pack;
-    }
-    for(const {pid,q} of recipe){
-      const p=draft.stock.find(x=>x.id===pid);
-      if(p.trackPackages){cost+=consumeTracked(draft,p,q,{today,id,aid,clientName:c.name});continue;}
-      if(q<=p.open)p.open=quantity(p.open-q);
-      else {
-        const need=quantity(q-p.open);
-        const opened=Math.ceil((need-1e-9)/p.pack);
-        if(opened>p.sealed)throw Error("Saldo insuficiente de "+p.name+".");
-        p.sealed-=opened;
-        p.open=quantity(Math.max(0,opened*p.pack-need));
-        draft.movements.push({id:id(),date:today,product:p.id,type:"Abertura",qty:quantity(opened*p.pack),note:"Abertura de "+opened+" embalagem(ns) por atendimento",appointmentId:aid});
-      }
-      draft.movements.push({id:id(),date:today,product:p.id,type:"Baixa",qty:q,note:"Atendimento "+c.name,appointmentId:aid});
-    }
-    a.cost=roundMoney(cost);a.status="Concluído";a.completedAt=today;a.paymentMethod=method;
+    // Cost is required by the legacy schema. Materials are recorded separately.
+    // The agenda never reads or changes stock, packages, recipes or the cost book.
+    a.cost=0;a.status="Concluído";a.completedAt=today;a.paymentMethod=method;
     if(!s.secondary&&s.maintenance>0&&(!c.last||a.date>c.last))c.last=a.date;
     if(draft.settings.loyalty)c.cashback=roundMoney(number(c.cashback??0,"Cashback")+price*number(draft.settings.cashback,"Percentual",0,100)/100);
     draft.ledger.push({id:id(),date:today,type:"Entrada",desc:(advance>0?"Saldo: ":"")+s.name+" · "+c.name,cat:"Serviços",amount:remaining,status:"Pago",method,appointmentId:aid});
@@ -611,5 +567,133 @@
     const followUp=(state.clients||[]).filter(c=>recurring.has(c.id)&&!future.has(c.id));
     return {valid,capacity,occupied,recurrent,occupation:capacity?Math.round(100*occupied/capacity):0,recurringOccupation:capacity?Math.round(100*recurrent/capacity):0,scheduled:appointments.length,followUp};
   }
-  return {dayNames,periodsOf,weeklyHours,workHours,fitsWorkPeriod,normalizeWorkDay,normalizeWeeklyHours,blocksOn,blocked,validateBlock,dayCapacity,expenseCategories,paymentDetails,fixedDue,fixedOccurrences,fixedReminders,centers,costCenter,adjustableReceipt,adjustmentBalance,addFinanceAdjustment,recurringClients,agendaMetrics,methods,discount,netPrice,number,isDate,minutes,roundMoney,effectivePrice,parseRecipe,bookingQuote,compatibleAddons,addonLines,addonTotals,noteExtraMinutes,paymentAttention,overdueClientEntries,checkSlot,adminSlotWarnings,pixAdvance,recordPixAdvance,refundPixAdvance,changeStatus,completeAppointment,registerPurchase,safeCsvCell,validMonth,monthlyFinance,monthlyFinanceCSV,packageRows,usablePackage,usableStock,stockValue,activateTracking,openTrackedPackage,discardPackage};
+  // Management-only costing. No appointment, stock or payment mutations.
+  const costBook=state=>({lots:Array.isArray(state.costControl?.lots)?state.costControl.lots:[],visits:Array.isArray(state.costControl?.visits)?state.costControl.visits:[]});
+  // The technical sheet is the source of truth for actual appointment consumption.
+  // Derive the record, instead of copying it into a second mutable ledger.
+  function effectiveCostVisits(state){
+    const book=costBook(state), visits=book.visits.slice(), seen=new Set();
+    const appointments=new Map((state.appointments||[]).map(a=>[a.id,a]));
+    for(const r of state.exam||[]){
+      const a=appointments.get(r.appointment);
+      if(!a||a.status!=="Concluído"||seen.has(a.id)||!Array.isArray(r.protocol?.items))continue;
+      seen.add(a.id);
+      const grouped=new Map();
+      for(const row of r.protocol.items){
+        if(!row.lotId)continue;
+        const qty=Number.isFinite(row.qty)&&row.qty>0?row.qty:null;
+        const item=grouped.get(row.lotId);
+        if(!item)grouped.set(row.lotId,{lotId:row.lotId,qty,occurrence:row.occurrence||"",stage:row.stage||""});
+        else {
+          item.qty=item.qty===null||qty===null?null:item.qty+qty;
+          item.occurrence=[item.occurrence,row.occurrence].filter(Boolean).join(" · ");
+          item.stage=[item.stage,row.stage].filter(Boolean).join(" · ");
+        }
+      }
+      if(!grouped.size)continue;
+      const c=(state.clients||[]).find(x=>x.id===a.client),s=(state.services||[]).find(x=>x.id===a.service);
+      visits.push({id:"technical-"+a.id,appointment:a.id,source:"technical",client:c?.name||"Cliente removida",procedure:s?.name||"Procedimento",date:a.date,charge:typeof a.price==="number"?netPrice(a):null,notes:r.notes||"",items:[...grouped.values()]});
+    }
+    return visits;
+  }
+  function costDate(value,today,label){
+    if(!isDate(value)||value>today)throw Error(label+" inválida ou futura.");
+    return value;
+  }
+  function costText(value,label,max,required=false){
+    const t=String(value||"").trim();
+    if((required&&!t)||t.length>max)throw Error(label+" inválido.");
+    return t;
+  }
+  function costLotStats(state,lot){
+    const uses=effectiveCostVisits(state).flatMap(v=>v.items.filter(i=>i.lotId===lot.id).map(i=>({visit:v,item:i})));
+    const measured=uses.filter(x=>x.item.qty!==null);
+    const measuredQty=measured.reduce((sum,x)=>sum+x.item.qty,0);
+    const visits=lot.closedOn?lot.totalVisits:uses.length;
+    const review=(lot.qty!=null&&measuredQty>lot.qty+1e-8)||(lot.closedOn&&uses.length>lot.totalVisits)||uses.some(x=>(lot.acquiredOn&&x.visit.date<lot.acquiredOn)||(lot.closedOn&&x.visit.date>lot.closedOn));
+    const unit=lot.cost!=null&&lot.qty!=null&&lot.qty>0?lot.cost/lot.qty:null;
+    const unmeasuredCount=visits-measured.length;
+    const remainingCost=lot.cost!=null&&(!measured.length||unit!==null)?Math.max(0,lot.cost-measuredQty*(unit??0)):null;
+    const estimatedUse=!review&&lot.closedOn&&unmeasuredCount>0&&remainingCost!==null?remainingCost/unmeasuredCount:null;
+    return {uses:uses.length,measuredQty,visits,unit,review,average:!review&&lot.closedOn&&visits>0&&lot.cost!=null?lot.cost/visits:null,averageQty:!review&&lot.closedOn&&visits>0&&lot.qty!=null?lot.qty/visits:null,estimatedUse};
+  }
+  function traceCostLot(state,lotId){
+    const book=costBook(state),lot=book.lots.find(x=>x.id===lotId);
+    if(!lot)return {lot:null,lots:[],uses:[]};
+    const normalized=v=>String(v||"").trim().toLocaleLowerCase("pt-BR");
+    const matches=lot.batch?book.lots.filter(x=>["batch","name","brand","color"].every(k=>normalized(x[k])===normalized(lot[k]))):[lot];
+    const ids=new Set(matches.map(x=>x.id));
+    const uses=effectiveCostVisits(state).flatMap(visit=>visit.items.filter(item=>ids.has(item.lotId)).map(item=>({visit,item,lot:matches.find(x=>x.id===item.lotId)})));
+    return {lot,lots:matches,uses};
+  }
+  function validateCostBook(state){
+    const book=costBook(state);
+    for(const lot of book.lots){
+      const stats=costLotStats({...state,exam:[]},lot);
+      if(lot.qty!=null&&stats.measuredQty>lot.qty+1e-8)throw Error("Consumo medido acima da quantidade cadastrada em "+lot.name+".");
+      if(lot.closedOn&&stats.uses>lot.totalVisits)throw Error("O rendimento total de "+lot.name+" é menor que os registros de consumo.");
+    }
+    for(const visit of book.visits)for(const item of visit.items){
+      const lot=book.lots.find(x=>x.id===item.lotId);
+      if(!lot||(lot.acquiredOn&&visit.date<lot.acquiredOn)||(lot.closedOn&&visit.date>lot.closedOn))throw Error("A data de uso precisa estar dentro do período da embalagem.");
+    }
+    return state;
+  }
+  function saveCostLot(state,input,{id,today,lotId=""}){
+    const draft=clone(state),book=draft.costControl=costBook(draft);
+    const old=book.lots.find(x=>x.id===lotId);
+    if(lotId&&!old)throw Error("Embalagem não encontrada.");
+    const name=costText(input.name,"Nome do produto",150,true),brand=costText(input.brand,"Marca",100);
+    const unit=costText(input.unit,"Unidade",40),category=costText(input.category,"Categoria",100);
+    const color=costText(input.color,"Cor / referência",100),batch=costText(input.batch,"Lote",100),supplier=costText(input.supplier,"Fornecedor",150);
+    const qty=String(input.qty??"").trim()===""?null:number(input.qty,"Quantidade total",0.000001,1000000,unit==="un");
+    const cost=String(input.cost??"").trim()===""?null:roundMoney(number(input.cost,"Valor pago",0,1000000));
+    const acquiredOn=input.acquiredOn?costDate(input.acquiredOn,today,"Data da compra"):"";
+    const openedOn=input.openedOn?costDate(input.openedOn,today,"Data de abertura"):"",expiry=input.expiry||"";
+    if(expiry&&!isDate(expiry))throw Error("Validade inválida.");
+    if(acquiredOn&&openedOn&&openedOn<acquiredOn)throw Error("Abertura anterior à compra.");
+    if(old?.closedOn&&((acquiredOn&&acquiredOn>old.closedOn)||(openedOn&&openedOn>old.closedOn)))throw Error("Data posterior ao encerramento.");
+    const notes=costText(input.notes,"Observações do produto",500);
+    const lot={...old,id:old?.id||id(),name,brand,category,color,batch,supplier,unit,qty,cost,acquiredOn,openedOn,expiry,notes};
+    if(old)book.lots[book.lots.indexOf(old)]=lot;else book.lots.push(lot);
+    return validateCostBook(draft);
+  }
+  function closeCostLot(state,lotId,input,{today}){
+    const draft=clone(state),book=draft.costControl=costBook(draft),lot=book.lots.find(x=>x.id===lotId);
+    if(!lot)throw Error("Embalagem não encontrada.");
+    lot.closedOn=costDate(input.closedOn,today,"Data de encerramento");
+    if((lot.acquiredOn&&lot.closedOn<lot.acquiredOn)||(lot.openedOn&&lot.closedOn<lot.openedOn))throw Error("Encerramento anterior à compra.");
+    lot.totalVisits=number(input.totalVisits,"Total real de atendimentos",1,1000000,true);
+    return validateCostBook(draft);
+  }
+  function costVisitDetails(state,visit){
+    const book=costBook(state);
+    const rows=visit.items.map(item=>{
+      const lot=book.lots.find(x=>x.id===item.lotId);
+      if(!lot)return {...item,name:"Embalagem indisponível",cost:null};
+      const stats=costLotStats(state,lot);
+      return {...item,name:lot.name,brand:lot.brand,color:lot.color,batch:lot.batch,category:lot.category,unit:lot.unit,cost:stats.review?null:item.qty!==null?(stats.unit===null?null:item.qty*stats.unit):stats.estimatedUse};
+    });
+    const known=roundMoney(rows.reduce((sum,x)=>sum+(x.cost??0),0)),pending=rows.filter(x=>x.cost===null).length;
+    return {rows,known,pending,total:pending?null:known,balance:!pending&&visit.charge!==null?roundMoney(visit.charge-known):null};
+  }
+  function saveCostVisit(state,input,{id,today,visitId=""}){
+    const draft=clone(state),book=draft.costControl=costBook(draft),old=book.visits.find(x=>x.id===visitId);
+    if(visitId&&!old)throw Error("Registro de consumo não encontrado.");
+    const date=costDate(input.date,today,"Data do atendimento");
+    const client=costText(input.client,"Referência da cliente",150),procedure=costText(input.procedure,"Procedimento",150),notes=costText(input.notes,"Observação",500);
+    const charge=String(input.charge??"").trim()===""?null:roundMoney(number(input.charge,"Valor cobrado",0,1000000));
+    if(!Array.isArray(input.items)||input.items.length<1||input.items.length>100)throw Error("Informe ao menos um produto utilizado.");
+    const seen=new Set();
+    const items=input.items.map(item=>{
+      const lot=book.lots.find(x=>x.id===item.lotId);
+      if(!lot||seen.has(item.lotId))throw Error("Selecione cada embalagem uma única vez por registro.");
+      seen.add(item.lotId);
+      return {lotId:lot.id,qty:String(item.qty??"").trim()===""?null:number(item.qty,"Quantidade utilizada",0.000001,1000000,lot.unit==="un"),occurrence:costText(item.occurrence,"Ocorrência observada",500)};
+    });
+    const visit={id:old?.id||id(),date,client,procedure,charge,notes,items};
+    if(old)book.visits[book.visits.indexOf(old)]=visit;else book.visits.push(visit);
+    return validateCostBook(draft);
+  }
+  return {costBook,effectiveCostVisits,costLotStats,traceCostLot,saveCostLot,closeCostLot,costVisitDetails,saveCostVisit,dayNames,periodsOf,weeklyHours,workHours,fitsWorkPeriod,normalizeWorkDay,normalizeWeeklyHours,blocksOn,blocked,validateBlock,dayCapacity,expenseCategories,paymentDetails,fixedDue,fixedOccurrences,fixedReminders,centers,costCenter,adjustableReceipt,adjustmentBalance,addFinanceAdjustment,recurringClients,agendaMetrics,methods,discount,netPrice,number,isDate,minutes,roundMoney,effectivePrice,parseRecipe,bookingQuote,compatibleAddons,addonLines,addonTotals,noteExtraMinutes,paymentAttention,overdueClientEntries,checkSlot,adminSlotWarnings,pixAdvance,recordPixAdvance,refundPixAdvance,changeStatus,completeAppointment,registerPurchase,safeCsvCell,validMonth,monthlyFinance,monthlyFinanceCSV,packageRows,usablePackage,usableStock,stockValue,activateTracking,openTrackedPackage,discardPackage};
 });
