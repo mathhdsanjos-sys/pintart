@@ -292,3 +292,71 @@
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{scroll-behavior:auto!important;transition:none!important}
 }
+
+/* Service catalog and editorial media: show the full image, never crop thumbnails. */
+@media screen{
+  .itemcard>.photo,#customer-app .editorial-image,#customer-app .portal-cover{
+    display:block;object-fit:contain!important;object-position:center;
+    background:#f5f2ee;max-width:100%;border-radius:var(--pt-r)!important;
+  }
+  .itemcard>.photo,#customer-app .editorial-image{
+    width:100%;height:auto;aspect-ratio:4/3;max-height:340px;
+  }
+  #customer-app .reference-photo{height:auto;aspect-ratio:4/3;max-height:340px}
+  #customer-app .editorial-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr));gap:18px}
+  #customer-app .editorial-item{display:flex;flex-direction:column;gap:7px}
+  #customer-app .editorial-item h3{margin:0;font-size:17px;line-height:1.35;overflow-wrap:anywhere}
+  #customer-app .editorial-item p{margin:0;overflow-wrap:anywhere}
+  #customer-app .editorial-actions,#customer-app .service-actions,#customer-app .chosen-reference{
+    display:flex;flex-wrap:wrap;gap:12px;align-items:center;
+  }
+  #customer-app .editorial-actions{margin-top:auto;padding-top:10px}
+  #customer-app .editorial-actions>.btn,#customer-app .service-actions>.btn{
+    margin:0;min-height:44px;white-space:normal;max-width:100%;
+  }
+  #customer-app .editorial-item>.btn+.btn{margin-inline-start:10px}
+  #customer-app .service-intro{margin:0 0 20px;max-width:72ch;line-height:1.6}
+  #customer-app .service-catalog{
+    display:grid;grid-template-columns:repeat(auto-fill,minmax(min(360px,100%),1fr));gap:20px;align-items:start;
+  }
+  #customer-app .service-catalog-card{
+    display:flex;flex-direction:column;gap:14px;min-width:0;
+    border:1px solid var(--pt-border);border-radius:var(--pt-r-card);
+    padding:18px;background:#fff;
+  }
+  #customer-app .service-card-heading{display:flex;align-items:start;justify-content:space-between;flex-wrap:wrap;gap:12px}
+  #customer-app .service-card-heading>div:first-child{flex:1 1 150px;min-width:0}
+  #customer-app .service-card-heading h3{font-size:20px;margin:0;line-height:1.3;overflow-wrap:anywhere}
+  #customer-app .service-category{margin:0 0 4px}
+  #customer-app .service-price{display:grid;gap:4px;text-align:right;white-space:nowrap;flex:0 0 auto}
+  #customer-app .service-price strong{font-size:18px;color:var(--pt-navy)}
+  #customer-app .service-catalog-card>.editorial-copy{margin:0}
+  #customer-app .service-photo-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  #customer-app .service-photo-grid.single-photo{grid-template-columns:minmax(0,1fr)}
+  #customer-app .service-photo-card{display:flex;flex-direction:column;gap:8px;margin:0;min-width:0}
+  #customer-app .service-photo-card .editorial-image{margin:0}
+  #customer-app .service-photo-card figcaption{font-size:13px;line-height:1.4;overflow-wrap:anywhere}
+  #customer-app .service-photo-card .btn{width:100%;margin-top:auto;min-height:44px;white-space:normal}
+  #customer-app .service-card-footer{display:flex;flex-direction:column;gap:12px;border-top:1px solid var(--pt-border);padding-top:12px}
+  #customer-app .service-card-footer .service-book-button{width:100%}
+  #customer-app .service-actions{align-items:stretch}
+  #customer-app .booking-examples-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0}
+  #customer-app .booking-examples-grid:has(>.booking-example:only-child){grid-template-columns:minmax(0,1fr)}
+  #customer-app .booking-example{display:flex;flex-direction:column;gap:8px;align-items:stretch;justify-content:start;padding:8px;min-width:0;text-align:left;white-space:normal}
+  #customer-app .booking-example .editorial-image{margin:0;max-height:260px}
+  #customer-app .booking-example[aria-pressed="true"]{border:2px solid var(--pt-navy);background:#f5f0ea}
+  #customer-app .booking-example small{overflow-wrap:anywhere}
+  #customer-app .chosen-reference{background:var(--pt-cream);border-radius:var(--pt-r);padding:12px;margin:12px 0}
+  #customer-app .chosen-reference span{flex:1 1 145px;min-width:0;overflow-wrap:anywhere}
+}
+@media screen and (max-width:600px){
+  #customer-app .editorial-grid,#customer-app .service-catalog{grid-template-columns:minmax(0,1fr)}
+  #customer-app .service-catalog-card{padding:14px}
+  #customer-app .service-photo-grid{grid-template-columns:minmax(0,1fr)}
+  #customer-app .editorial-actions>.btn{flex:1 1 100%;width:100%}
+  #customer-app .service-price{text-align:left}
+}
+@media screen{
+  #customer-app .service-photo-actions{display:flex;flex-direction:column;align-items:stretch;gap:12px;margin-top:auto}
+  #customer-app .service-photo-actions>.btn{width:100%;min-height:44px;margin:0;white-space:normal;max-width:100%}
+}
