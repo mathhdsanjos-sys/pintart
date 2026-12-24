@@ -457,3 +457,11 @@ test("cadastro de produto começa vazio; lote, marca, cor, validade e fornecedor
  for(const field of ["brand","color","batch","supplier","expiry","qty","cost"])assert.match(html,new RegExp('name="'+field+'"[^>]*value=""'));
  assert.match(html,/Número do lote \(opcional\)/);assert.doesNotMatch(html,/Nails 21|value="34"|value="79.9"/);
 });
+test("ficha técnica exibe etapas selecionáveis, lotes cadastrados e cortesias privadas",()=>{
+ const {run,nodes}=sandbox();run("state.clients=[{id:'c',name:'Ana'}];state.services=[{id:'s',name:'Manutenção'}];state.appointments=[{id:'a',client:'c',service:'s',date:'2026-12-01',time:'10:00',status:'Concluído',price:100}];state.costControl.lots=[{id:'l',name:'<Gel>',brand:'Minha marca',batch:'L01'}];careExam('a')");
+ let html=nodes.get("modal").innerHTML;
+ for(const label of ["Preparação e procedimento","Desidratador","Preparador","Adesivador","Capa base","Removeu a goma","Tipo de gel","Descolamento observado","Cortesia / café / lanche","Brinde / lembrancinha","&lt;Gel&gt;","Lote L01"])assert.ok(html.includes(label),label);
+ assert.match(html,/name="protocol_removal"/);assert.match(html,/name="tech_lot_0"/);assert.match(html,/name="tech_qty_0"/);
+ html=run("state.exam=[{appointment:'a',protocol:{items:[{lotId:'l',qty:null,stage:'Gel'}]}}];tab='costVisits';costControl()");
+ assert.match(html,/Ficha técnica/);assert.match(html,/exam:a/);assert.match(html,/a apurar/);assert.doesNotMatch(html,/NaN/);
+});

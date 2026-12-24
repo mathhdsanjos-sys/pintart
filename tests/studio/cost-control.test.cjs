@@ -55,3 +55,34 @@ test("rastreabilidade agrupa embalagens do mesmo produto, cor e lote; ocorrênci
  const t=R.traceCostLot(s,p1.id);
  assert.equal(t.lots.length,2);assert.equal(t.uses.length,2);assert.deepEqual(t.uses.map(x=>x.visit.client),["Ana","Beatriz"]);assert.equal(t.uses[0].item.occurrence,"Descolamento relatado");
 });
+const C=require("../../client/public/studio/care.js");
+const techValues=()=>Object.fromEntries(C.digits.flatMap(k=>[[k+"_status","Não avaliada"],[k+"_detachment",""]]).concat([["tech",""],["professional","Raquel"],["protocol_removal","80"],["protocol_dehydrator","Sim"],["protocol_gum","Não"],["protocol_changed","Sim"],["protocol_gelType","Estrutural"],["L1_detachment","Sim"]]));
+test("ficha técnica opcional, preparação e descolamento selecionáveis, sem produtos predefinidos",()=>{
+ const s=base(),v=techValues(),r=C.record(s.appointments[0],null,v,today,"exam1");
+ assert.equal(r.protocol.removal,80);assert.equal(r.protocol.steps.dehydrator,"Sim");assert.equal(r.protocol.gum,"Não");assert.equal(r.protocol.changed,"Sim");assert.equal(r.protocol.gelType,"Estrutural");assert.equal(r.nailsMap.L1.detachment,"Sim");assert.deepEqual(r.protocol.items,[]);
+ assert.equal(r.tech,"Outra / não se aplica");assert.equal(R.effectiveCostVisits({...s,exam:[r]}).length,0);
+});
+test("ficha conta uso somente após conclusão, agrega lotes por atendimento, atualiza sem duplicar e não altera o caixa",()=>{
+ let s=lot(base());s=lot(s,{name:"Café",unit:"un",qty:10,cost:20});const [gel,cafe]=R.costBook(s).lots;
+ const values={...techValues(),tech_lot_0:gel.id,tech_qty_0:"1",tech_stage_0:"Gel",tech_lot_1:gel.id,tech_qty_1:"0.5",tech_occ_1:"Descolamento avaliado",tech_lot_2:cafe.id,tech_qty_2:"1",tech_stage_2:"Cortesia / café / lanche"};
+ const r=C.record(s.appointments[0],null,values,today,"ex");s={...s,exam:[r]};
+ assert.equal(R.effectiveCostVisits(s).length,0);
+ const done=R.completeAppointment(s,"a",{today,id,method:"Pix"});const visits=R.effectiveCostVisits(done);assert.equal(visits.length,1);assert.equal(visits[0].items.length,2);assert.equal(visits[0].items[0].qty,1.5);
+ assert.equal(R.costLotStats(done,gel).uses,1);assert.equal(R.costVisitDetails(done,visits[0]).total,5.53);assert.equal(R.traceCostLot(done,gel.id).uses[0].item.occurrence,"Descolamento avaliado");
+ assert.deepEqual(done.costControl,s.costControl);assert.deepEqual(done.stock,s.stock);assert.equal(done.ledger[0].amount,100);
+ const updated=C.record(done.appointments[0],r,{...values,tech_qty_0:"2"},today,"newid");const changed={...done,exam:[updated]};
+ assert.equal(R.effectiveCostVisits(changed).length,1);assert.equal(R.effectiveCostVisits(changed)[0].items[0].qty,2.5);
+ assert.equal(C.repairHistory(changed,"c").L1.count,1);
+});
+test("uso sem medição a apurar e inconsistência não bloqueiam ficha nem finalização",()=>{
+ let s=lot(base());const l=R.costBook(s).lots[0];
+ const r=C.record(s.appointments[0],null,{...techValues(),tech_lot_0:l.id,tech_qty_0:"40"},today,"ex");
+ s={...s,exam:[r]};const done=R.completeAppointment(s,"a",{today,id,method:"Pix"});
+ const stats=R.costLotStats(done,l);assert.equal(stats.review,true);
+ assert.equal(R.costVisitDetails(done,R.effectiveCostVisits(done)[0]).total,null);
+ assert.equal(done.appointments[0].status,"Concluído");
+ const pending={...done,exam:[C.record(done.appointments[0],r,{...techValues(),tech_lot_0:l.id,tech_qty_0:""},today,"ex")]};
+ assert.equal(R.costVisitDetails(pending,R.effectiveCostVisits(pending)[0]).total,null);
+ const closed=R.closeCostLot(pending,l.id,{closedOn:today,totalVisits:20},{today});
+ assert.equal(R.costVisitDetails(closed,R.effectiveCostVisits(closed)[0]).total,4);
+});

@@ -569,6 +569,33 @@
   }
   // Management-only costing. No appointment, stock or payment mutations.
   const costBook=state=>({lots:Array.isArray(state.costControl?.lots)?state.costControl.lots:[],visits:Array.isArray(state.costControl?.visits)?state.costControl.visits:[]});
+  // The technical sheet is the source of truth for actual appointment consumption.
+  // Derive the record, instead of copying it into a second mutable ledger.
+  function effectiveCostVisits(state){
+    const book=costBook(state), visits=book.visits.slice(), seen=new Set();
+    const appointments=new Map((state.appointments||[]).map(a=>[a.id,a]));
+    for(const r of state.exam||[]){
+      const a=appointments.get(r.appointment);
+      if(!a||a.status!=="Concluído"||seen.has(a.id)||!Array.isArray(r.protocol?.items))continue;
+      seen.add(a.id);
+      const grouped=new Map();
+      for(const row of r.protocol.items){
+        if(!row.lotId)continue;
+        const qty=Number.isFinite(row.qty)&&row.qty>0?row.qty:null;
+        const item=grouped.get(row.lotId);
+        if(!item)grouped.set(row.lotId,{lotId:row.lotId,qty,occurrence:row.occurrence||"",stage:row.stage||""});
+        else {
+          item.qty=item.qty===null||qty===null?null:item.qty+qty;
+          item.occurrence=[item.occurrence,row.occurrence].filter(Boolean).join(" · ");
+          item.stage=[item.stage,row.stage].filter(Boolean).join(" · ");
+        }
+      }
+      if(!grouped.size)continue;
+      const c=(state.clients||[]).find(x=>x.id===a.client),s=(state.services||[]).find(x=>x.id===a.service);
+      visits.push({id:"technical-"+a.id,appointment:a.id,source:"technical",client:c?.name||"Cliente removida",procedure:s?.name||"Procedimento",date:a.date,charge:typeof a.price==="number"?netPrice(a):null,notes:r.notes||"",items:[...grouped.values()]});
+    }
+    return visits;
+  }
   function costDate(value,today,label){
     if(!isDate(value)||value>today)throw Error(label+" inválida ou futura.");
     return value;
@@ -579,15 +606,16 @@
     return t;
   }
   function costLotStats(state,lot){
-    const uses=costBook(state).visits.flatMap(v=>v.items.filter(i=>i.lotId===lot.id).map(i=>({visit:v,item:i})));
+    const uses=effectiveCostVisits(state).flatMap(v=>v.items.filter(i=>i.lotId===lot.id).map(i=>({visit:v,item:i})));
     const measured=uses.filter(x=>x.item.qty!==null);
     const measuredQty=measured.reduce((sum,x)=>sum+x.item.qty,0);
     const visits=lot.closedOn?lot.totalVisits:uses.length;
+    const review=(lot.qty!=null&&measuredQty>lot.qty+1e-8)||(lot.closedOn&&uses.length>lot.totalVisits)||uses.some(x=>(lot.acquiredOn&&x.visit.date<lot.acquiredOn)||(lot.closedOn&&x.visit.date>lot.closedOn));
     const unit=lot.cost!=null&&lot.qty!=null&&lot.qty>0?lot.cost/lot.qty:null;
     const unmeasuredCount=visits-measured.length;
     const remainingCost=lot.cost!=null&&(!measured.length||unit!==null)?Math.max(0,lot.cost-measuredQty*(unit??0)):null;
-    const estimatedUse=lot.closedOn&&unmeasuredCount>0&&remainingCost!==null?remainingCost/unmeasuredCount:null;
-    return {uses:uses.length,measuredQty,visits,unit,average:lot.closedOn&&visits>0&&lot.cost!=null?lot.cost/visits:null,averageQty:lot.closedOn&&visits>0&&lot.qty!=null?lot.qty/visits:null,estimatedUse};
+    const estimatedUse=!review&&lot.closedOn&&unmeasuredCount>0&&remainingCost!==null?remainingCost/unmeasuredCount:null;
+    return {uses:uses.length,measuredQty,visits,unit,review,average:!review&&lot.closedOn&&visits>0&&lot.cost!=null?lot.cost/visits:null,averageQty:!review&&lot.closedOn&&visits>0&&lot.qty!=null?lot.qty/visits:null,estimatedUse};
   }
   function traceCostLot(state,lotId){
     const book=costBook(state),lot=book.lots.find(x=>x.id===lotId);
@@ -595,13 +623,13 @@
     const normalized=v=>String(v||"").trim().toLocaleLowerCase("pt-BR");
     const matches=lot.batch?book.lots.filter(x=>["batch","name","brand","color"].every(k=>normalized(x[k])===normalized(lot[k]))):[lot];
     const ids=new Set(matches.map(x=>x.id));
-    const uses=book.visits.flatMap(visit=>visit.items.filter(item=>ids.has(item.lotId)).map(item=>({visit,item,lot:matches.find(x=>x.id===item.lotId)})));
+    const uses=effectiveCostVisits(state).flatMap(visit=>visit.items.filter(item=>ids.has(item.lotId)).map(item=>({visit,item,lot:matches.find(x=>x.id===item.lotId)})));
     return {lot,lots:matches,uses};
   }
   function validateCostBook(state){
     const book=costBook(state);
     for(const lot of book.lots){
-      const stats=costLotStats(state,lot);
+      const stats=costLotStats({...state,exam:[]},lot);
       if(lot.qty!=null&&stats.measuredQty>lot.qty+1e-8)throw Error("Consumo medido acima da quantidade cadastrada em "+lot.name+".");
       if(lot.closedOn&&stats.uses>lot.totalVisits)throw Error("O rendimento total de "+lot.name+" é menor que os registros de consumo.");
     }
@@ -644,7 +672,7 @@
       const lot=book.lots.find(x=>x.id===item.lotId);
       if(!lot)return {...item,name:"Embalagem indisponível",cost:null};
       const stats=costLotStats(state,lot);
-      return {...item,name:lot.name,brand:lot.brand,color:lot.color,batch:lot.batch,category:lot.category,unit:lot.unit,cost:item.qty!==null?(stats.unit===null?null:item.qty*stats.unit):stats.estimatedUse};
+      return {...item,name:lot.name,brand:lot.brand,color:lot.color,batch:lot.batch,category:lot.category,unit:lot.unit,cost:stats.review?null:item.qty!==null?(stats.unit===null?null:item.qty*stats.unit):stats.estimatedUse};
     });
     const known=roundMoney(rows.reduce((sum,x)=>sum+(x.cost??0),0)),pending=rows.filter(x=>x.cost===null).length;
     return {rows,known,pending,total:pending?null:known,balance:!pending&&visit.charge!==null?roundMoney(visit.charge-known):null};
@@ -667,5 +695,5 @@
     if(old)book.visits[book.visits.indexOf(old)]=visit;else book.visits.push(visit);
     return validateCostBook(draft);
   }
-  return {costBook,costLotStats,traceCostLot,saveCostLot,closeCostLot,costVisitDetails,saveCostVisit,dayNames,periodsOf,weeklyHours,workHours,fitsWorkPeriod,normalizeWorkDay,normalizeWeeklyHours,blocksOn,blocked,validateBlock,dayCapacity,expenseCategories,paymentDetails,fixedDue,fixedOccurrences,fixedReminders,centers,costCenter,adjustableReceipt,adjustmentBalance,addFinanceAdjustment,recurringClients,agendaMetrics,methods,discount,netPrice,number,isDate,minutes,roundMoney,effectivePrice,parseRecipe,bookingQuote,compatibleAddons,addonLines,addonTotals,noteExtraMinutes,paymentAttention,overdueClientEntries,checkSlot,adminSlotWarnings,pixAdvance,recordPixAdvance,refundPixAdvance,changeStatus,completeAppointment,registerPurchase,safeCsvCell,validMonth,monthlyFinance,monthlyFinanceCSV,packageRows,usablePackage,usableStock,stockValue,activateTracking,openTrackedPackage,discardPackage};
+  return {costBook,effectiveCostVisits,costLotStats,traceCostLot,saveCostLot,closeCostLot,costVisitDetails,saveCostVisit,dayNames,periodsOf,weeklyHours,workHours,fitsWorkPeriod,normalizeWorkDay,normalizeWeeklyHours,blocksOn,blocked,validateBlock,dayCapacity,expenseCategories,paymentDetails,fixedDue,fixedOccurrences,fixedReminders,centers,costCenter,adjustableReceipt,adjustmentBalance,addFinanceAdjustment,recurringClients,agendaMetrics,methods,discount,netPrice,number,isDate,minutes,roundMoney,effectivePrice,parseRecipe,bookingQuote,compatibleAddons,addonLines,addonTotals,noteExtraMinutes,paymentAttention,overdueClientEntries,checkSlot,adminSlotWarnings,pixAdvance,recordPixAdvance,refundPixAdvance,changeStatus,completeAppointment,registerPurchase,safeCsvCell,validMonth,monthlyFinance,monthlyFinanceCSV,packageRows,usablePackage,usableStock,stockValue,activateTracking,openTrackedPackage,discardPackage};
 });
