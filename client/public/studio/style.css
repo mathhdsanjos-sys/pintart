@@ -183,3 +183,21 @@ button:disabled,select:disabled,input:disabled,textarea:disabled{cursor:not-allo
  .table-actions{display:inline-block;min-width:0!important;max-width:none;width:auto}
  .table-action-head{min-width:0}
 }
+
+/* Multiple working periods per day. */
+.weekly-hours .workday-editor,.workday-editor{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;border:1px solid var(--line);border-radius:16px;padding:16px;margin:0;background:#fff}
+.workday-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.workday-heading .weekday-enable{display:flex;align-items:center;gap:8px;font-weight:700;margin:0}
+.workday-body{display:grid;gap:12px;min-width:0}
+.workday-body[hidden]{display:none!important}
+.work-periods{display:grid;gap:12px}
+.work-period{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:10px;align-items:end}
+.work-period+.work-period{border-top:1px solid var(--line);padding-top:12px}
+.work-period .field{margin:0;min-width:0}
+.work-period input[type=time]{width:100%;min-width:0;min-height:44px;border-radius:12px}
+.work-period-remove{align-self:end;min-height:44px}
+.work-period-remove:disabled{opacity:.40;cursor:not-allowed}
+.work-period-add{justify-self:start;min-height:40px}
+.schedule-break{min-height:42px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;border:1px dashed var(--line);padding:12px 14px;border-radius:12px;background:#f7f3ec;color:var(--muted)}
+.schedule-break span{margin-left:auto}
+@media(max-width:520px){.weekly-hours .workday-editor,.workday-editor{padding:12px}.work-period{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.work-period-remove{grid-column:1/-1;justify-self:end;min-height:36px}.work-period-remove:disabled{display:none}.work-period input[type=time]{font-size:14px}}
