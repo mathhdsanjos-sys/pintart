@@ -324,7 +324,7 @@
  }
  async function relationship(action,args={}){
    if(!authorized()||blocked||pending||portalBusy||aal()!=="aal2")throw Error("Aguarde a sincronização e confirme o segundo fator.");
-   if(!["list","refresh","preview","sent","dismiss","daily_list","daily_config","daily_generate"].includes(action))throw Error("Operação inválida.");
+   if(!["list","refresh","preview","sent","dismiss","daily_list","daily_config","daily_generate","slot_alert"].includes(action))throw Error("Operação inválida.");
    if(["preview","sent","dismiss"].includes(action)&&!uuid(args.id))throw Error("Contato inválido.");
    await validateSession();
    return http("/rest/v1/rpc/pintart_relationship_admin",{method:"POST",body:JSON.stringify({action,args})},true);
