@@ -63,14 +63,35 @@
   function overdueClientEntries(state,cid,today){
     return (state.ledger||[]).filter(x=>x.clientId===cid&&x.type==="Entrada"&&x.status==="Pendente"&&isDate(x.date)&&x.date<today&&Number(x.amount)>0);
   }
-  function bookingQuote(state,clientId,serviceId,date,extras){
+  function compatibleAddons(state,serviceId){
+    const primary=state.services.find(x=>x.id===serviceId&&x.active&&!x.addonOnly);
+    if(!primary)return [];
+    const ids=Array.isArray(primary.allowedAddons)?primary.allowedAddons:[];
+    return state.services.filter(x=>x.active&&!x.archivedAt&&x.addonOnly===true&&ids.includes(x.id)&&x.id!==serviceId);
+  }
+  function addonLines(state,serviceId,date,selection=[]){
+    if(!Array.isArray(selection)||selection.length>30)throw Error("Lista de adicionais inválida.");
+    const eligible=compatibleAddons(state,serviceId),seen=new Set();
+    return selection.map(row=>{
+      const a=eligible.find(x=>x.id===row.id);
+      if(!a||seen.has(a.id))throw Error("Adicional não compatível com o procedimento.");
+      seen.add(a.id);
+      const qty=number(row.qty,"Quantidade do adicional",1,number(a.addonMax||1,"Limite de quantidade",1,20,true),true);
+      return {id:a.id,name:a.name,qty,unitPrice:roundMoney(effectivePrice(state,a,date)),unitDuration:number(a.duration,"Duração do adicional",5,1440,true),recipe:a.recipe||"",kit:a.kit||""};
+    }).sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
+  }
+  function addonTotals(lines){
+    return {price:roundMoney(lines.reduce((sum,x)=>sum+Number(x.unitPrice)*Number(x.qty),0)),duration:lines.reduce((sum,x)=>sum+Number(x.unitDuration)*Number(x.qty),0)};
+  }
+  function bookingQuote(state,clientId,serviceId,date,extras,selection=[]){
     if(!isDate(date))throw Error("Data inválida.");
-    const client=state.clients.find(c=>c.id===clientId),service=state.services.find(s=>s.id===serviceId&&s.active);
+    const client=state.clients.find(c=>c.id===clientId),service=state.services.find(s=>s.id===serviceId&&s.active&&!s.addonOnly);
     if(!client||!service)throw Error("Selecione uma cliente e um serviço ativo.");
     extras=number(extras,"Reparos",0,10,true);
-    const duration=number(client.custom?.[service.id]??(Number(service.duration)+noteExtraMinutes(client.notes,service.name)),"Duração",5,1440,true)+10*extras;
+    const addons=addonLines(state,serviceId,date,selection),additional=addonTotals(addons);
+    const duration=number(client.custom?.[service.id]??(Number(service.duration)+noteExtraMinutes(client.notes,service.name)),"Duração",5,1440,true)+10*extras+additional.duration;
     if(duration>1440)throw Error("Duração excede um dia.");
-    return {duration, price:roundMoney(effectivePrice(state,service,date)+20*extras)};
+    return {duration, price:roundMoney(effectivePrice(state,service,date)+20*extras+additional.price),...(selection.length?{addons}: {})};
   }
   const dayNames=["Domingo","Segunda","Terça","Quarta","Quinta","Sexta","Sábado"];
   const normalizedDay=v=>String(v||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/-feira/g,"").trim();
@@ -289,7 +310,17 @@
       if(existing)existing.q=quantity(existing.q+additional);
       else recipe.push({pid:s.repairStock,q:additional});
     }
+    for(const add of a.addons||[]){
+      for(const r of parseRecipe(add.recipe,draft.stock)){
+        const found=recipe.find(x=>x.pid===r.pid),q=quantity(r.q*add.qty);
+        if(found)found.q=quantity(found.q+q);else recipe.push({pid:r.pid,q});
+      }
+    }
     let cost=0;
+    for(const add of a.addons||[])if(add.kit){
+      const k=draft.kits.find(x=>x.id===add.kit);if(!k)throw Error("Kit descartável do adicional não encontrado.");
+      for(const i of k.items||[])cost+=add.qty*number(i.cost,"Preço do kit")/number(i.qty,"Quantidade do kit",0.000001)*number(i.consume,"Consumo do kit");
+    }
     if(s.kit){
       const k=draft.kits.find(x=>x.id===s.kit);
       if(!k)throw Error("Kit descartável não encontrado.");
@@ -546,5 +577,5 @@
     const followUp=(state.clients||[]).filter(c=>recurring.has(c.id)&&!future.has(c.id));
     return {valid,capacity,occupied,recurrent,occupation:capacity?Math.round(100*occupied/capacity):0,recurringOccupation:capacity?Math.round(100*recurrent/capacity):0,scheduled:appointments.length,followUp};
   }
-  return {dayNames,weeklyHours,workHours,normalizeWeeklyHours,blocksOn,blocked,validateBlock,dayCapacity,expenseCategories,paymentDetails,fixedDue,fixedOccurrences,fixedReminders,centers,costCenter,adjustableReceipt,adjustmentBalance,addFinanceAdjustment,recurringClients,agendaMetrics,methods,discount,netPrice,number,isDate,minutes,roundMoney,effectivePrice,parseRecipe,bookingQuote,noteExtraMinutes,paymentAttention,overdueClientEntries,checkSlot,pixAdvance,recordPixAdvance,refundPixAdvance,changeStatus,completeAppointment,registerPurchase,safeCsvCell,validMonth,monthlyFinance,monthlyFinanceCSV,packageRows,usablePackage,usableStock,stockValue,activateTracking,openTrackedPackage,discardPackage};
+  return {dayNames,weeklyHours,workHours,normalizeWeeklyHours,blocksOn,blocked,validateBlock,dayCapacity,expenseCategories,paymentDetails,fixedDue,fixedOccurrences,fixedReminders,centers,costCenter,adjustableReceipt,adjustmentBalance,addFinanceAdjustment,recurringClients,agendaMetrics,methods,discount,netPrice,number,isDate,minutes,roundMoney,effectivePrice,parseRecipe,bookingQuote,compatibleAddons,addonLines,addonTotals,noteExtraMinutes,paymentAttention,overdueClientEntries,checkSlot,pixAdvance,recordPixAdvance,refundPixAdvance,changeStatus,completeAppointment,registerPurchase,safeCsvCell,validMonth,monthlyFinance,monthlyFinanceCSV,packageRows,usablePackage,usableStock,stockValue,activateTracking,openTrackedPackage,discardPackage};
 });
