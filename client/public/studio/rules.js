@@ -99,25 +99,37 @@
     const names=String(cfg.days||"").replace(/\s+e\s+/gi,",").split(",").map(normalizedDay);
     return names.length&&names.every(n=>dayNames.map(normalizedDay).includes(n))?names:null;
   }
+  function periodsOf(row){
+    return Array.isArray(row?.periods)&&row.periods.length?row.periods.map(x=>({start:x.start,end:x.end})):[{start:row?.start||"09:00",end:row?.end||"18:00"}];
+  }
+  function normalizeWorkDay(row,label="dia"){
+    if(typeof row?.enabled!=="boolean")throw Error("Confira o funcionamento de "+label+".");
+    const periods=Array.isArray(row.periods)?row.periods.map(x=>({start:x.start,end:x.end})):periodsOf(row);
+    if(!periods.length||periods.length>8)throw Error("Configure de um a oito períodos em "+label+".");
+    for(const r of periods)if(minutes(r.end)<=minutes(r.start))throw Error("O encerramento deve ser depois da abertura em "+label+".");
+    periods.sort((a,b)=>a.start.localeCompare(b.start));
+    for(let i=1;i<periods.length;i++)if(periods[i].start<=periods[i-1].end)throw Error("Os períodos de "+label+" se sobrepõem ou são consecutivos. Use horários separados ou combine em um período.");
+    return {enabled:row.enabled,start:periods[0].start,end:periods.at(-1).end,periods};
+  }
   function weeklyHours(cfg){
     const legacy=legacyDays(cfg)||[];
-    return dayNames.map((name,i)=>cfg.weeklyHours?.[i]||{enabled:legacy.includes(normalizedDay(name)),start:cfg.start||"09:00",end:cfg.end||"18:00"});
+    return dayNames.map((name,i)=>{const row=cfg.weeklyHours?.[i]||{enabled:legacy.includes(normalizedDay(name)),start:cfg.start||"09:00",end:cfg.end||"18:00"};return {...row,periods:periodsOf(row)}});
   }
   function workHours(cfg,date,legacyManual=false){
     if(!isDate(date))throw Error("Data inválida.");
     const exception=(cfg.agendaExceptions||[]).find(x=>x.date===date);
-    if(exception)return exception.enabled?{start:exception.start,end:exception.end}:null;
-    if(!cfg.weeklyHours&&legacyManual)return {start:cfg.start,end:cfg.end};
+    if(exception)return exception.enabled?{start:exception.start,end:exception.end,periods:periodsOf(exception)}:null;
+    if(!cfg.weeklyHours&&legacyManual)return {start:cfg.start,end:cfg.end,periods:periodsOf(cfg)};
     const x=weeklyHours(cfg)[new Date(date+"T12:00:00Z").getUTCDay()];
-    return x.enabled?{start:x.start,end:x.end}:null;
+    return x.enabled?{start:x.start,end:x.end,periods:periodsOf(x)}:null;
+  }
+  function fitsWorkPeriod(cfg,date,start,duration,legacyManual=false){
+    const h=workHours(cfg,date,legacyManual);
+    return !!h&&h.periods.some(r=>start>=minutes(r.start)&&start+duration<=minutes(r.end));
   }
   function normalizeWeeklyHours(rows,cfg){
     if(!Array.isArray(rows)||rows.length!==7)throw Error("Configure os sete dias da semana.");
-    const result={};
-    rows.forEach((x,i)=>{
-      if(typeof x.enabled!=="boolean"||minutes(x.end)<=minutes(x.start))throw Error("Horário inválido em "+dayNames[i]+".");
-      result[i]={enabled:x.enabled,start:x.start,end:x.end};
-    });
+    const result={};rows.forEach((x,i)=>{result[i]=normalizeWorkDay(x,dayNames[i])});
     const open=Object.values(result).filter(x=>x.enabled);
     return {weeklyHours:result,days:dayNames.filter((_,i)=>result[i].enabled).join(", "),start:open.length?open.map(x=>x.start).sort()[0]:cfg.start,end:open.length?open.map(x=>x.end).sort().at(-1):cfg.end};
   }
@@ -138,14 +150,12 @@
   function dayCapacity(state,d){
     const h=workHours(state.settings,d);
     if(!h)return 0;
-    const start=minutes(h.start),end=minutes(h.end);
-    return Math.max(0,end-start-blocksOn(state,d).reduce((n,b)=>n+Math.max(0,Math.min(end,minutes(b.end))-Math.max(start,minutes(b.start))),0));
+    return h.periods.reduce((n,r)=>{const start=minutes(r.start),end=minutes(r.end);return n+Math.max(0,end-start-blocksOn(state,d).reduce((v,b)=>v+Math.max(0,Math.min(end,minutes(b.end))-Math.max(start,minutes(b.start))),0))},0);
   }
   function checkSlot(state,appointment,ignoreId,preserveExistingHours=false){
     const start=minutes(appointment.time),duration=number(appointment.duration,"Duração",5,1440,true);
     if(!isDate(appointment.date))throw Error("Data inválida.");
-    const hours=workHours(state.settings,appointment.date,true);
-    if(!preserveExistingHours&&(!hours||start<minutes(hours.start)||start+duration>minutes(hours.end)))throw Error("O procedimento não cabe no horário de atendimento deste dia.");
+    if(!preserveExistingHours&&!fitsWorkPeriod(state.settings,appointment.date,start,duration,true))throw Error("O procedimento não cabe no horário de atendimento deste dia. Ele precisa caber inteiro em um período, sem atravessar intervalos.");
     if(blocked(state,appointment.date,start,start+duration))throw Error("Horário bloqueado por compromisso pessoal.");
     if(state.appointments.some(a=>a.id!==ignoreId&&a.date===appointment.date&&activeStatuses.has(a.status)&&minutes(a.time)<start+duration&&minutes(a.time)+Number(a.duration)>start))throw Error("Conflito de horário. Escolha outra vaga.");
   }
@@ -567,8 +577,7 @@
     let occupied=0, recurrent=0;
     for(const a of appointments){
       if(!enabled.has(a.date))continue;
-      const h=workHours(cfg,a.date),start=minutes(h.start),end=minutes(h.end);
-      const t=minutes(a.time),used=Math.max(0,Math.min(end,t+Number(a.duration||0))-Math.max(start,t));
+      const h=workHours(cfg,a.date),t=minutes(a.time),used=h.periods.reduce((n,r)=>n+Math.max(0,Math.min(minutes(r.end),t+Number(a.duration||0))-Math.max(minutes(r.start),t)),0);
       occupied+=used;
       if(earliest.has(a.client)&&earliest.get(a.client)<a.date)recurrent+=used;
     }
@@ -577,5 +586,5 @@
     const followUp=(state.clients||[]).filter(c=>recurring.has(c.id)&&!future.has(c.id));
     return {valid,capacity,occupied,recurrent,occupation:capacity?Math.round(100*occupied/capacity):0,recurringOccupation:capacity?Math.round(100*recurrent/capacity):0,scheduled:appointments.length,followUp};
   }
-  return {dayNames,weeklyHours,workHours,normalizeWeeklyHours,blocksOn,blocked,validateBlock,dayCapacity,expenseCategories,paymentDetails,fixedDue,fixedOccurrences,fixedReminders,centers,costCenter,adjustableReceipt,adjustmentBalance,addFinanceAdjustment,recurringClients,agendaMetrics,methods,discount,netPrice,number,isDate,minutes,roundMoney,effectivePrice,parseRecipe,bookingQuote,compatibleAddons,addonLines,addonTotals,noteExtraMinutes,paymentAttention,overdueClientEntries,checkSlot,pixAdvance,recordPixAdvance,refundPixAdvance,changeStatus,completeAppointment,registerPurchase,safeCsvCell,validMonth,monthlyFinance,monthlyFinanceCSV,packageRows,usablePackage,usableStock,stockValue,activateTracking,openTrackedPackage,discardPackage};
+  return {dayNames,periodsOf,weeklyHours,workHours,fitsWorkPeriod,normalizeWorkDay,normalizeWeeklyHours,blocksOn,blocked,validateBlock,dayCapacity,expenseCategories,paymentDetails,fixedDue,fixedOccurrences,fixedReminders,centers,costCenter,adjustableReceipt,adjustmentBalance,addFinanceAdjustment,recurringClients,agendaMetrics,methods,discount,netPrice,number,isDate,minutes,roundMoney,effectivePrice,parseRecipe,bookingQuote,compatibleAddons,addonLines,addonTotals,noteExtraMinutes,paymentAttention,overdueClientEntries,checkSlot,pixAdvance,recordPixAdvance,refundPixAdvance,changeStatus,completeAppointment,registerPurchase,safeCsvCell,validMonth,monthlyFinance,monthlyFinanceCSV,packageRows,usablePackage,usableStock,stockValue,activateTracking,openTrackedPackage,discardPackage};
 });
