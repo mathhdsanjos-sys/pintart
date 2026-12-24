@@ -176,3 +176,22 @@ button:disabled,select:disabled,input:disabled,textarea:disabled{cursor:not-allo
 #customer-app .booking-addon-row label{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
 #customer-app .booking-addon-row label input{width:18px;height:18px;min-height:0;accent-color:var(--navy)}
 #customer-app .booking-addon-row label small{width:100%;padding-left:26px}
+
+/* Quantidades visíveis antes de consultar a agenda. */
+#customer-app .booking-addons-card h3{margin:0;font-size:19px;line-height:1.35}
+#customer-app .booking-addons-card>p{margin:0;line-height:1.5}
+#customer-app .booking-addon-row{padding:13px 0;border-top:1px solid var(--line);grid-template-columns:minmax(0,1fr) minmax(92px,116px);gap:12px}
+#customer-app .booking-addon-row label{display:grid;gap:5px;margin:0}
+#customer-app .booking-addon-row label small{padding:0;width:auto}
+#customer-app .booking-addon-row select{width:100%;min-height:44px;border-radius:12px;text-align:left;font-weight:600}
+#customer-app .booking-addon-total{display:grid;gap:4px;border-top:1px solid var(--line);padding-top:12px}
+#customer-app .booking-addon-total small{color:var(--muted);font-weight:400;line-height:1.45}
+#customer-app .repair-choice{border:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0;min-width:0}
+#customer-app .repair-choice legend{font-weight:600;margin:0 0 9px}
+#customer-app .repair-choice label{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:12px;background:#fff;padding:12px;min-height:44px;cursor:pointer;margin:0}
+#customer-app .repair-choice label:has(input:checked){border-color:var(--navy);background:#f0f3f5}
+#customer-app .repair-choice input{width:17px;height:17px;min-height:0;flex:none;accent-color:var(--navy);margin:0}
+#customer-app .repair-contact-note{display:grid;gap:12px;border-radius:12px;margin:0}
+#customer-app .repair-contact-note[hidden]{display:none!important}
+#customer-app .repair-contact-note p{margin:0}
+@media(max-width:380px){#customer-app .booking-addon-row{grid-template-columns:minmax(0,1fr) 94px}#customer-app .repair-choice{grid-template-columns:1fr}}
