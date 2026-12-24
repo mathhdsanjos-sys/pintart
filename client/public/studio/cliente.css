@@ -144,3 +144,26 @@ button:disabled,select:disabled,input:disabled,textarea:disabled{cursor:not-allo
 #customer-app .auth-card form{gap:12px}
 #customer-app .auth-register .btn{margin-top:10px}
 #customer-app .customer-tabs{margin-bottom:18px}
+
+/* Catalog hierarchy: the studio's own categories, no automatic classification. */
+#customer-app .service-category-list{display:grid;gap:16px;margin-top:18px}
+#customer-app .service-group,#customer-app .service-subgroup{border:1px solid var(--line);border-radius:18px;background:#fff;overflow:hidden}
+#customer-app .service-group>summary,#customer-app .service-subgroup>summary{cursor:pointer;padding:18px;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px;color:var(--navy);font-weight:700;overflow-wrap:anywhere}
+#customer-app .service-group>summary::-webkit-details-marker,#customer-app .service-subgroup>summary::-webkit-details-marker{display:none}
+#customer-app .service-group>summary{font-family:var(--font-display);font-size:20px;background:#f7f3ec}
+#customer-app .service-group-arrow{font:700 22px/1 var(--font-body,sans-serif);transition:transform .18s}
+#customer-app .service-group[open]>summary .service-group-arrow{transform:rotate(180deg)}
+#customer-app .service-group-body{display:grid;gap:12px;padding:14px}
+#customer-app .service-subgroup>summary::after{content:"+";font-size:21px;flex:none}
+#customer-app .service-subgroup[open]>summary::after{content:"−"}
+#customer-app .service-subgroup[open]>summary{border-bottom:1px solid var(--line)}
+#customer-app .service-subgroup>.service-catalog{padding:12px;margin:0}
+#customer-app .service-group>summary:focus-visible,#customer-app .service-subgroup>summary:focus-visible{outline:2px solid var(--pt-focus);outline-offset:-3px}
+@media(max-width:520px){#customer-app .service-group-body,#customer-app .service-subgroup>.service-catalog{padding:10px}#customer-app .service-group>summary,#customer-app .service-subgroup>summary{padding:14px}}
+
+#customer-app .booking-addons-card,#customer-app .booking-reminder{padding:16px;border:1px solid var(--line);border-radius:16px;margin:14px 0;background:#faf8f4;display:grid;gap:12px}
+#customer-app .booking-addon-row{display:grid;grid-template-columns:minmax(0,1fr) 84px;gap:12px;align-items:center}
+#customer-app .booking-addon-row label{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}
+#customer-app .booking-addon-row input{width:100%;text-align:center;min-height:44px}
+#customer-app .booking-addon-total{font-weight:700;color:var(--navy);margin:0}
+#customer-app .booking-reminder p{white-space:pre-wrap;margin:0;overflow-wrap:anywhere}
