@@ -112,3 +112,25 @@
 #customer-app .birth-parts{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.65fr) minmax(0,1.15fr);gap:8px}
 #customer-app .birth-parts label{display:flex;flex-direction:column;gap:4px;min-width:0;font-size:12px;color:var(--muted)}
 #customer-app .birth-parts select{width:100%;min-width:0;min-height:42px;padding:8px 5px;font-size:14px;border:1px solid var(--line);border-radius:8px;background:white;color:var(--navy)}
+
+
+/* Pintart · refined control system, shared by the studio and customer portal. */
+:root{--pt-control-radius:12px;--pt-card-radius:18px;--pt-focus:#aa865c}
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]):not([type="color"]),select,textarea{
+ border-radius:var(--pt-control-radius)!important;
+ border:1px solid #d9d9d6;box-sizing:border-box;max-width:100%;font:inherit;color:inherit;
+ min-height:42px;padding:10px 12px;background-color:#fff;
+ transition:border-color .16s ease,box-shadow .16s ease;
+}
+select{padding-right:30px;cursor:pointer;line-height:1.35;appearance:auto}
+textarea{min-height:90px;resize:vertical}
+input[type="file"]{height:auto;min-height:46px;padding:6px}
+input::file-selector-button{border:1px solid #d9d9d6;background:#f5eee6;color:#172b3c;border-radius:9px;padding:8px 12px;margin-right:8px;font:inherit;cursor:pointer}
+input[type="checkbox"],input[type="radio"]{accent-color:#203b50}
+button,.btn,.smallbtn,.iconbtn,.tab,.tabbar button,.segmented button,.slot,.time-slot,.date-option,.calendar-day,.navitem,.nav-link,.chip,.tag,.status,.badge,a.btn{border-radius:var(--pt-control-radius)!important}
+.card,.panel,.dialog,.auth-card,.itemcard,.summary,.callout,.tablewrap,.table-wrap,.report-controls,.customer-card,.portal-card,.service-card,.photo-card,.calendar,.empty{border-radius:var(--pt-card-radius)!important}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--pt-focus);outline-offset:3px}
+input:not([type="checkbox"]):not([type="radio"]):focus,textarea:focus,select:focus{border-color:var(--pt-focus);box-shadow:0 0 0 3px #aa865c20}
+button:disabled,select:disabled,input:disabled,textarea:disabled{cursor:not-allowed}
+@media(max-width:520px){select,input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),textarea{font-size:16px;min-width:0}}
+@media(prefers-reduced-motion:reduce){input,textarea,select,button{transition:none}}

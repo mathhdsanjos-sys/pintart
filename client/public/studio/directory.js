@@ -26,7 +26,7 @@ const StudioDirectory=(()=>{
  function comparison(state,product,today){
   const p=state.stock.find(x=>x.id===product);if(!p)return [];
   const latest=new Map();
-  for(const q of (state.supplierQuotes||[]).filter(q=>q.product===product&&q.date<=today&&(!q.validUntil||q.validUntil>=today)&&q.packSize===p.pack&&q.measure===(p.measure||"")&&state.suppliers.some(s=>s.id===q.supplier&&active(s))).sort((a,b)=>b.date.localeCompare(a.date)||b.id.localeCompare(a.id))){
+  for(const q of (state.supplierQuotes||[]).filter(q=>!q.archivedAt&&q.product===product&&q.date<=today&&(!q.validUntil||q.validUntil>=today)&&q.packSize===p.pack&&q.measure===(p.measure||"")&&state.suppliers.some(s=>s.id===q.supplier&&active(s))).sort((a,b)=>b.date.localeCompare(a.date)||b.id.localeCompare(a.id))){
    if(!latest.has(q.supplier))latest.set(q.supplier,q);
   }
   return [...latest.values()].sort((a,b)=>perPack(a)-perPack(b)||a.supplier.localeCompare(b.supplier));
