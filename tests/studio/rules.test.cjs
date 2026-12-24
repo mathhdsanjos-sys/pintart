@@ -7,18 +7,18 @@ const ruleModule={exports:{}};new Function("module","exports",source)(ruleModule
 const day="2026-12-20";
 const fixture=()=>({settings:{start:"09:00",end:"18:00",loyalty:true,cashback:5},clients:[{id:"c1",name:"Cliente fictícia",noshow:0,cashback:0,last:"",custom:{}}],services:[{id:"s1",name:"Teste",price:50,duration:60,maintenance:21,max:0,active:true,recipe:"p1:3,p1:2",kit:"k1"}],appointments:[{id:"a1",client:"c1",service:"s1",date:day,time:"09:00",duration:60,price:50,status:"Confirmado",extras:0}],stock:[{id:"p1",name:"Insumo fictício",pack:10,cost:20,sealed:1,open:2}],kits:[{id:"k1",items:[{cost:10,qty:5,consume:1}]}],revisions:[],ledger:[],movements:[],shopping:{}});
 let n=0; const id=()=>`fixture-${++n}`;
-test("repetição de insumo é consolidada e consumo abre embalagem sem saldo negativo",()=>{
+test("conclusão não consulta estoque, mantém caixa, pagamento e fidelidade",()=>{
   const old=fixture();const out=R.completeAppointment(old,"a1",{today:day,id,method:"Cartão"});
-  assert.equal(out.stock[0].open,7);assert.equal(out.stock[0].sealed,0);
-  assert.equal(out.appointments[0].cost,12);assert.equal(out.appointments[0].paymentMethod,"Cartão");
+  assert.deepEqual(out.stock,old.stock);assert.deepEqual(out.movements,old.movements);
+  assert.equal(out.appointments[0].cost,0);assert.equal(out.appointments[0].paymentMethod,"Cartão");
   assert.equal(out.ledger[0].method,"Cartão");assert.equal(out.ledger[0].amount,50);
   assert.equal(out.ledger[0].appointmentId,"a1");assert.equal(out.clients[0].cashback,2.5);
-  assert.equal(out.movements.filter(m=>m.type==="Baixa")[0].qty,5);
-  assert.equal(old.stock[0].open,2);assert.equal(old.ledger.length,0);
+  assert.equal(old.ledger.length,0);
 });
-test("saldo insuficiente em receita duplicada não gera receita nem baixa parcial",()=>{
-  const old=fixture();old.services[0].recipe="p1:8,p1:8";const before=JSON.stringify(old);
-  assert.throws(()=>R.completeAppointment(old,"a1",{today:day,id,method:"Pix"}),/Saldo insuficiente/);
+test("receita excedente ou inexistente não limita a agenda nem a conclusão",()=>{
+  const old=fixture();old.services[0].recipe="p1:8,p1:8,inexistente:1";const before=JSON.stringify(old);
+  const out=R.completeAppointment(old,"a1",{today:day,id,method:"Pix"});
+  assert.equal(out.appointments[0].status,"Concluído");assert.equal(out.ledger[0].amount,50);assert.deepEqual(out.stock,old.stock);assert.deepEqual(out.movements,[]);
   assert.equal(JSON.stringify(old),before);
 });
 test("não finaliza duas vezes nem permite mudar atendimento encerrado",()=>{
@@ -53,11 +53,10 @@ test("compra registra pagamento real, uma entrada de estoque e uma saída de cai
   assert.equal(x.movements[0].qty,20);
   assert.equal(old.stock[0].sealed,1);
 });
-test("reparos exigem configuração e agregam consumo ao insumo existente",()=>{
+test("reparos não exigem configuração de estoque para concluir e receber",()=>{
   const x=fixture();x.appointments[0].extras=2;
-  assert.throws(()=>R.completeAppointment(x,"a1",{today:day,id,method:"Pix"}),/Configure o insumo/);
-  x.services[0].repairStock="p1";x.services[0].repairConsumption=.3;
-  const out=R.completeAppointment(x,"a1",{today:day,id,method:"Pix"});assert.equal(out.movements.find(m=>m.type==="Baixa").qty,5.6);
+  const out=R.completeAppointment(x,"a1",{today:day,id,method:"Pix"});
+  assert.equal(out.appointments[0].status,"Concluído");assert.equal(out.ledger[0].amount,50);assert.deepEqual(out.stock,x.stock);assert.deepEqual(out.movements,[]);
 });
 test("compra e pagamento inválidos são rejeitados",()=>{
   assert.throws(()=>R.registerPurchase(fixture(),{product:"p1",qty:0,total:48,date:day},{id,method:"Pix"}),/inválido/);
