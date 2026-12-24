@@ -201,3 +201,5 @@ button:disabled,select:disabled,input:disabled,textarea:disabled{cursor:not-allo
 .schedule-break{min-height:42px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;border:1px dashed var(--line);padding:12px 14px;border-radius:12px;background:#f7f3ec;color:var(--muted)}
 .schedule-break span{margin-left:auto}
 @media(max-width:520px){.weekly-hours .workday-editor,.workday-editor{padding:12px}.work-period{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.work-period-remove{grid-column:1/-1;justify-self:end;min-height:36px}.work-period-remove:disabled{display:none}.work-period input[type=time]{font-size:14px}}
+
+.agenda-slot-stack{display:flex;flex-direction:column;gap:9px;min-width:0}.admin-override-slot{align-self:flex-start;border:1px dashed var(--line,#d3ccc6);border-radius:12px;background:transparent;color:var(--ink,#1b3440);padding:9px 14px;min-height:36px;display:inline-flex;align-items:center;gap:7px}.admin-override-slot:hover{background:var(--bg,#f6f2ee)}
