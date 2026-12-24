@@ -13,6 +13,7 @@ const files = [
   "cloud.js",
   "config.js",
   "directory.js",
+  "design-system.css",
   "finance-period.js",
   "finance-planning.js",
   "finance-xlsx.js",
