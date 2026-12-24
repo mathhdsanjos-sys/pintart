@@ -23,7 +23,7 @@
   .portal-requirements,.studio-pix-row input,.rec-slots,.empty{
     border-radius:var(--pt-r)!important;
   }
-  select,textarea,input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]){
+  select,textarea,input:not(.search input):not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]){
     border-radius:var(--pt-r)!important;
     border:1px solid var(--pt-border)!important;
     background-color:#fff;color:var(--pt-ink);box-sizing:border-box;
@@ -67,7 +67,7 @@
     border-color:var(--pt-focus)!important;box-shadow:0 0 0 3px #a481601c;
   }
   .search{display:flex;gap:10px;align-items:center;min-height:44px;min-width:min(230px,100%);max-width:100%;border-radius:var(--pt-r)!important;border:1px solid var(--pt-border)}
-  .search input,.search input:focus{border:0!important;box-shadow:none!important;outline:none!important;background:transparent!important;border-radius:0!important;padding:8px 0;min-height:42px;width:100%}
+  .search input,.search input:focus,.search>#search,.search>#search:focus{border:0!important;box-shadow:none!important;outline:none!important;background:transparent!important;border-radius:0!important;padding:8px 0;min-height:42px;width:100%}
   .search:focus-within{border-color:var(--pt-focus);box-shadow:0 0 0 3px #a481601c}
   .search .ico{flex:none}
   fieldset:not(.birth-fieldset){border-radius:var(--pt-r);min-width:0}
@@ -136,7 +136,7 @@
   .toolbar>.actions{margin-left:auto;justify-content:flex-end}
   /* Tables: preserve regular tables at wide widths; compact records become readable cards. */
   .tablecard{overflow:hidden;min-width:0;container:pintart-table/inline-size}
-  .tablewrap{max-width:100%;overflow:auto;border-radius:0!important;scrollbar-width:thin;scrollbar-color:#c9b9aa transparent;overscroll-behavior-x:contain}
+  .tablewrap{max-width:100%;overflow:auto;border-radius:var(--pt-r)!important;scrollbar-width:thin;scrollbar-color:#c9b9aa transparent;overscroll-behavior-x:contain}
   .tablewrap table{border-collapse:collapse;width:100%;font-size:13px;line-height:1.4}
   .tablewrap thead{background:#f5f3f0}
   .tablewrap th{font-size:11px;color:#62717c;font-weight:700;letter-spacing:.4px;white-space:normal;line-height:1.35}
@@ -219,6 +219,7 @@
   .compact-table .table-actions>.btn{min-height:42px}
   .wide-table .table-scroll-hint{display:block}
 }
+@container pintart-table (max-width:1000px){.wide-table .table-scroll-hint{display:block}}
 @media screen and (max-width:1250px) and (min-width:901px){
   .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
