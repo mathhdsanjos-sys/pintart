@@ -353,11 +353,11 @@
    await validateSession();
    return http("/rest/v1/rpc/pintart_portal",{method:"POST",body:JSON.stringify({action:refresh?"admin_wait_refresh":"admin_waitlist",args:{}})},true);
  }
- async function portalWaitAction(operation,id,times=[]){
+ async function portalWaitAction(operation,id,times=[],date=null){
    if(!authorized()||blocked||pending||portalBusy||aal()!=='aal2')throw Error('Aguarde a sincronização e confirme o segundo fator.');
    if(!['options','offer','decline'].includes(operation)||!uuid(id))throw Error('Operação inválida.');
    await validateSession();
-   return http('/rest/v1/rpc/pintart_portal',{method:'POST',body:JSON.stringify({action:'admin_waitlist',args:{operation,id,times}})},true);
+   return http('/rest/v1/rpc/pintart_portal',{method:'POST',body:JSON.stringify({action:'admin_waitlist',args:{operation,id,times,date}})},true);
  }
  async function portalReports(action,args={}){
    if(!authorized()||blocked||pending||portalBusy||aal()!=='aal2')throw Error('Aguarde a sincronização e confirme o segundo fator.');
