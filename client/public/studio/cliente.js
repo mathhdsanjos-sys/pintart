@@ -523,21 +523,40 @@
    await loadAcademy();
  }
  function customerAddonSelection(form){
-   return Array.from(form.querySelectorAll("[data-customer-addon]")).filter(el=>!el.disabled).map(el=>({id:el.dataset.customerAddon,qty:Number(el.value)})).filter(x=>x.qty>0);
+   return Array.from(form.querySelectorAll("[data-customer-addon]")).filter(el=>!el.disabled).map(el=>({id:el.dataset.customerAddon,qty:Number(el.value)})).filter(x=>Number.isInteger(x.qty)&&x.qty>0);
+ }
+ const normalizedServiceText=value=>String(value||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+ const isMaintenanceService=service=>/\bmanutenc(?:ao|oes)\b/.test(normalizedServiceText([service.name,service.subcategory].join(" ")));
+ const isRepairAddon=addon=>/\b(?:reposicao|reposicoes|reparo|reparos|quebrad[ao]s?|cantos?|cantinhos?|descolad[ao]s?|roid[ao]s?)\b/.test(normalizedServiceText(addon.name));
+ function bookingRepairUnconfigured(form){
+   return form.querySelector('[name="repair_needed"]:checked')?.value==="yes";
+ }
+ function syncRepairFallback(form){
+   const note=form.querySelector("#repair-unconfigured-note");
+   if(note)note.hidden=!bookingRepairUnconfigured(form);
  }
  function renderBookingAddons(){
    const f=root.querySelector("#customer-booking"),target=root.querySelector("#booking-addons");if(!f||!target)return;
    const service=publicServices().find(s=>s.id===f.elements.service.value);
    if(!service){target.innerHTML="";return;}
-   const options=Array.isArray(service.addons)?service.addons:[];
-   target.innerHTML=(options.length?'<div class="booking-addons-card"><h3>Precisa de algum adicional?</h3><p class="small muted">Marque apenas o que precisa e informe a quantidade.</p>'+options.map(x=>'<div class="booking-addon-row"><label for="choose-addon-'+e(x.id)+'"><input id="choose-addon-'+e(x.id)+'" type="checkbox" data-addon-toggle="'+e(x.id)+'"> Precisa de '+e(x.name)+'?<small class="muted">'+e(money(x.price))+' / unidade</small></label><input id="qty-'+e(x.id)+'" aria-label="Quantidade de '+e(x.name)+'" type="number" min="1" max="'+e(x.max_qty)+'" step="1" value="0" hidden disabled required data-customer-addon="'+e(x.id)+'"></div>').join("")+'<p class="booking-addon-total" id="booking-addon-total"></p></div>':'')+(service.reminder?'<div class="booking-reminder"><p>'+e(service.reminder)+'</p><label class="customer-consent"><input type="checkbox" name="reminder_ack" value="true" required><span>Conferi as informações antes de continuar.</span></label></div>':'');
+   const options=Array.isArray(service.addons)?service.addons:[],repairPrompt=isMaintenanceService(service)||options.some(isRepairAddon);
+   const title=repairPrompt?"Você possui alguma unha quebrada ou cantinho descolado ou roído?":"Precisa de algum serviço adicional?";
+   const introduction=repairPrompt?"Caso haja reposição, selecione a quantidade de unhas e cantos a serem repostos. Assim, o tempo do atendimento será recalculado e aparecerão os horários disponíveis corretos.":"Informe a quantidade de cada adicional que deseja incluir. O valor e o tempo do atendimento serão recalculados.";
+   const quantityOptions=x=>Array.from({length:Math.min(20,Math.max(1,Number(x.max_qty)||1))+1},(_,i)=>'<option value="'+i+'">'+i+(i===0?' — Nenhuma':'')+'</option>').join("");
+   const contact=String(catalog.content?.phone||"").replace(/\D/g,"");
+   const contactLink=/^55\d{10,11}$/.test(contact)?'<a class="btn smallbtn" href="https://wa.me/'+e(contact)+'" target="_blank" rel="noopener noreferrer">Falar com o estúdio</a>':'<button type="button" class="btn smallbtn" id="repair-contact">Ver contato do estúdio</button>';
+   const fallback='<fieldset class="repair-choice"><legend>Precisa de reposição?</legend><label><input type="radio" name="repair_needed" value="no" required>Não, nenhuma</label><label><input type="radio" name="repair_needed" value="yes" required>Sim, preciso</label></fieldset><div id="repair-unconfigured-note" class="callout repair-contact-note" hidden><p>As reposições ainda não estão disponíveis para seleção neste serviço. Fale com o estúdio antes de agendar para reservar o tempo necessário.</p>'+contactLink+'</div>';
+   target.innerHTML=(options.length||repairPrompt?'<div class="booking-addons-card"><h3>'+e(title)+'</h3><p class="small muted">'+e(options.length?introduction:"Se houver alguma reposição, avise antes de agendar para que o tempo de manutenção seja reservado corretamente.")+'</p>'+(options.length?options.map(x=>'<div class="booking-addon-row"><label for="qty-'+e(x.id)+'"><strong>'+e(x.name)+'</strong><small class="muted">'+e(money(x.price))+' por unidade</small></label><select id="qty-'+e(x.id)+'" aria-label="Quantidade de '+e(x.name)+'" data-customer-addon="'+e(x.id)+'">'+quantityOptions(x)+'</select></div>').join("")+'<p class="small muted">Deixe a quantidade em 0 quando não precisar do adicional. Se precisar de algo que não está listado, consulte o estúdio antes de reservar.</p><div class="booking-addon-total" id="booking-addon-total" aria-live="polite"></div>':fallback)+'</div>':'')+(service.reminder?'<div class="booking-reminder"><p>'+e(service.reminder)+'</p><label class="customer-consent"><input type="checkbox" name="reminder_ack" value="true" required><span>Conferi as informações antes de continuar.</span></label></div>':'');
+   const contactButton=target.querySelector("#repair-contact");
+   if(contactButton)contactButton.onclick=()=>root.querySelector('[data-customer-tab="about"]')?.click();
    updateBookingAddonTotal();
  }
  function updateBookingAddonTotal(){
    const f=root.querySelector("#customer-booking"),target=root.querySelector("#booking-addon-total");if(!f||!target)return;
    const service=publicServices().find(s=>s.id===f.elements.service.value);if(!service)return;
    const rows=customerAddonSelection(f),extra=rows.reduce((sum,row)=>sum+Number((service.addons||[]).find(x=>x.id===row.id)?.price||0)*row.qty,0);
-   target.textContent="Estimativa: "+money(Number(service.price)+extra)+" (valor confirmado na data escolhida)";
+   const minutes=rows.reduce((sum,row)=>sum+Number((service.addons||[]).find(x=>x.id===row.id)?.duration||0)*row.qty,0);
+   target.innerHTML='<strong>Estimativa: '+e(money(Number(service.price)+extra))+'</strong><small>Tempo previsto: '+e(Number(service.duration)+minutes)+' min · o valor e o tempo finais serão confirmados na data escolhida.</small>';
  }
  function renderServiceExamples(){
   const f=root.querySelector("#customer-booking"),target=root.querySelector("#service-examples");if(!f||!target)return;
@@ -574,23 +593,19 @@
      if(period)period.onchange=()=>{exact.hidden=period.value!=="exact"};
      const add=root.querySelector("#wait-add-time"),timeList=root.querySelector("#wait-time-list");
      if(add)add.onclick=()=>{if(timeList.querySelectorAll('input').length>=12)return msg("Você pode selecionar até 12 horários.");const holder=document.createElement("div");holder.className="actions";holder.style.marginTop="6px";const input=document.createElement("input");input.type="time";input.name="desired_time";input.step="60";input.setAttribute("aria-label","Horário adicional");const remove=document.createElement("button");remove.type="button";remove.className="btn smallbtn";remove.textContent="Remover";remove.onclick=()=>holder.remove();holder.append(input,remove);timeList.append(holder);input.focus();};
-     if(join)join.onclick=()=>{if(!f.reportValidity())return;const data=new FormData(f),chosenAddons=customerAddonSelection(f),specific=data.get("period")==="exact",times=specific?[...new Set(data.getAll("desired_time").filter(Boolean))].sort():[];if(specific&&!times.length)return msg("Selecione pelo menos um horário desejado.");lock(f,async()=>{const res=await api.rpc("wait_join",{service_id:data.get("service"),date:data.get("date"),period:specific?"any":data.get("period"),desired_times:times,desired_dates:[...new Set([data.get("date"),...data.getAll("extra_date").filter(Boolean)])],note:String(data.get("wait_note")||""),inspiration_id:selectedInspiration,addons:chosenAddons,reminder_ack:data.get("reminder_ack")==="true"});await refreshCustomerHistory();msg(res.status==="Ofertada"?"Há uma oferta disponível na sua lista de espera.":"Você entrou na fila. Acompanhe os avisos em Minha lista de espera.")})};
+     if(join)join.onclick=()=>{if(!f.reportValidity()||bookingRepairUnconfigured(f))return;const data=new FormData(f),chosenAddons=customerAddonSelection(f),specific=data.get("period")==="exact",times=specific?[...new Set(data.getAll("desired_time").filter(Boolean))].sort():[];if(specific&&!times.length)return msg("Selecione pelo menos um horário desejado.");lock(f,async()=>{const res=await api.rpc("wait_join",{service_id:data.get("service"),date:data.get("date"),period:specific?"any":data.get("period"),desired_times:times,desired_dates:[...new Set([data.get("date"),...data.getAll("extra_date").filter(Boolean)])],note:String(data.get("wait_note")||""),inspiration_id:selectedInspiration,addons:chosenAddons,reminder_ack:data.get("reminder_ack")==="true"});await refreshCustomerHistory();msg(res.status==="Ofertada"?"Há uma oferta disponível na sua lista de espera.":"Você entrou na fila. Acompanhe os avisos em Minha lista de espera.")})};
      let slotTimer=null;
      const waitPanel=root.querySelector("#wait-alternative"),resetQuote=()=>{quote=null;root.querySelector("#customer-slots").innerHTML="";if(waitPanel)waitPanel.hidden=true;};
-     const autoSlots=()=>{clearTimeout(slotTimer);if(f.elements.service.value&&f.elements.date.value&&f.checkValidity())slotTimer=setTimeout(()=>{if(!busy&&f.isConnected&&f.checkValidity())f.requestSubmit()},250);};
+     const autoSlots=()=>{clearTimeout(slotTimer);if(f.elements.service.value&&f.elements.date.value&&!bookingRepairUnconfigured(f)&&f.checkValidity())slotTimer=setTimeout(()=>{if(!busy&&f.isConnected&&!bookingRepairUnconfigured(f)&&f.checkValidity())f.requestSubmit()},250);};
      f.onchange=ev=>{
        if(ev.target.closest?.("#wait-alternative"))return;
        resetQuote();
        if(ev.target===f.elements.category){syncBookingCategory(f);keepReferenceForService("");renderServiceExamples();renderBookingAddons()}
        else if(!ev.target||ev.target===f||ev.target===f.elements.service){keepReferenceForService(f.elements.service.value);renderServiceExamples();renderBookingAddons()}
-       else if(ev.target.matches?.("[data-addon-toggle]")){
-         const input=Array.from(f.querySelectorAll("[data-customer-addon]")).find(el=>el.dataset.customerAddon===ev.target.dataset.addonToggle);
-         if(input){input.hidden=!ev.target.checked;input.disabled=!ev.target.checked;input.value=ev.target.checked?"1":"0";}
-       }
-       updateBookingAddonTotal();autoSlots();
+       syncRepairFallback(f);updateBookingAddonTotal();autoSlots();
      };
      f.addEventListener("input",ev=>{if(ev.target.matches?.("[data-customer-addon]")){resetQuote();updateBookingAddonTotal();autoSlots()}});
-     f.onsubmit=ev=>{ev.preventDefault();const v=new FormData(f),chosenAddons=customerAddonSelection(f);lock(f,async()=>{
+     f.onsubmit=ev=>{ev.preventDefault();if(bookingRepairUnconfigured(f)){syncRepairFallback(f);msg("Fale com o estúdio para incluir as reposições antes de reservar.");return;}const v=new FormData(f),chosenAddons=customerAddonSelection(f);lock(f,async()=>{
        resetQuote();
        const args={service_id:v.get("service"),date:v.get("date"),addons:chosenAddons,reminder_ack:v.get("reminder_ack")==="true"};
        const q=await api.rpc("slots",args);
