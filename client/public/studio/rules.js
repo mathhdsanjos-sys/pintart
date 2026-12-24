@@ -152,9 +152,22 @@
     if(!h)return 0;
     return h.periods.reduce((n,r)=>{const start=minutes(r.start),end=minutes(r.end);return n+Math.max(0,end-start-blocksOn(state,d).reduce((v,b)=>v+Math.max(0,Math.min(end,minutes(b.end))-Math.max(start,minutes(b.start))),0))},0);
   }
+  // Administrative-only preflight: the server separately verifies MFA and authorization.
+  function adminSlotWarnings(state,appointment,ignoreId){
+    const start=minutes(appointment.time),duration=number(appointment.duration,"Duração",5,1440,true);
+    if(!isDate(appointment.date))throw Error("Data inválida.");
+    if(start+duration>1440)throw Error("O atendimento deve terminar no mesmo dia.");
+    if(blocked(state,appointment.date,start,start+duration))throw Error("Horário bloqueado por compromisso pessoal. Altere o bloqueio para prosseguir.");
+    const warnings=[];
+    if(!fitsWorkPeriod(state.settings,appointment.date,start,duration,false))warnings.push("Fora do expediente ou durante um intervalo.");
+    const conflicts=state.appointments.filter(a=>a.id!==ignoreId&&a.date===appointment.date&&activeStatuses.has(a.status)&&minutes(a.time)<start+duration&&minutes(a.time)+Number(a.duration)>start);
+    if(conflicts.length)warnings.push("Sobreposição com "+conflicts.length+" atendimento(s) já reservado(s).");
+    return warnings;
+  }
   function checkSlot(state,appointment,ignoreId,preserveExistingHours=false){
     const start=minutes(appointment.time),duration=number(appointment.duration,"Duração",5,1440,true);
     if(!isDate(appointment.date))throw Error("Data inválida.");
+    if(start+duration>1440)throw Error("O atendimento deve terminar no mesmo dia.");
     if(!preserveExistingHours&&!fitsWorkPeriod(state.settings,appointment.date,start,duration,true))throw Error("O procedimento não cabe no horário de atendimento deste dia. Ele precisa caber inteiro em um período, sem atravessar intervalos.");
     if(blocked(state,appointment.date,start,start+duration))throw Error("Horário bloqueado por compromisso pessoal.");
     if(state.appointments.some(a=>a.id!==ignoreId&&a.date===appointment.date&&activeStatuses.has(a.status)&&minutes(a.time)<start+duration&&minutes(a.time)+Number(a.duration)>start))throw Error("Conflito de horário. Escolha outra vaga.");
@@ -202,7 +215,7 @@
     if(!["Confirmado","Cancelado","No show"].includes(target))throw Error("Status inválido.");
     if(target==="Confirmado"){
       if(Number(a.portalSignalRequired||0)>pixAdvance(draft,aid).received)throw Error("Confirme o recebimento do sinal exigido antes de confirmar.");
-      checkSlot(draft,a,aid,!!draft.settings.weeklyHours);
+      adminSlotWarnings(draft,a,aid); // A pre-booked slot already occupies the agenda.
     }
     if(["Cancelado","No show"].includes(target)&&pixAdvance(draft,aid).received>0)throw Error("Existe sinal recebido. Registre o estorno integral após conferência no banco antes de cancelar ou marcar falta.");
     if(["Cancelado","No show"].includes(target)&&discount(a)>0){
@@ -574,17 +587,29 @@
     const historical=(state.appointments||[]).filter(a=>a.status==="Concluído"&&isDate(a.completedAt)&&a.completedAt<=today&&isDate(a.date)&&a.date<=today);
     const earliest=new Map();
     for(const a of historical){const visit=a.date>a.completedAt?a.date:a.completedAt;if(!earliest.has(a.client)||visit<earliest.get(a.client))earliest.set(a.client,visit)}
-    let occupied=0, recurrent=0;
-    for(const a of appointments){
-      if(!enabled.has(a.date))continue;
-      const h=workHours(cfg,a.date),t=minutes(a.time),used=h.periods.reduce((n,r)=>n+Math.max(0,Math.min(minutes(r.end),t+Number(a.duration||0))-Math.max(minutes(r.start),t)),0);
-      occupied+=used;
-      if(earliest.has(a.client)&&earliest.get(a.client)<a.date)recurrent+=used;
+    // Merge overlapping intervals before counting occupied minutes.
+    const unionMinutes=slots=>{
+      const sorted=slots.filter(x=>x[1]>x[0]).sort((a,b)=>a[0]-b[0]);let total=0,start=-1,end=-1;
+      for(const [a,b] of sorted){if(a>end){total+=Math.max(0,end-start);start=a;end=b;}else end=Math.max(end,b);}
+      return total+Math.max(0,end-start);
+    };
+    let occupied=0,recurrent=0;
+    for(const d of enabled){
+      const h=workHours(cfg,d),all=[],repeat=[];
+      for(const a of appointments.filter(a=>a.date===d)){
+        const t=minutes(a.time);
+        for(const r of h.periods){
+          const span=[Math.max(minutes(r.start),t),Math.min(minutes(r.end),t+Number(a.duration||0))];
+          all.push(span);
+          if(earliest.has(a.client)&&earliest.get(a.client)<a.date)repeat.push(span);
+        }
+      }
+      occupied+=unionMinutes(all);recurrent+=unionMinutes(repeat);
     }
     const capacity=week.reduce((n,d)=>n+dayCapacity(state,d),0);
     const future=new Set((state.appointments||[]).filter(a=>a.date>=today&&["Pendente","Confirmado"].includes(a.status)).map(a=>a.client));
     const followUp=(state.clients||[]).filter(c=>recurring.has(c.id)&&!future.has(c.id));
     return {valid,capacity,occupied,recurrent,occupation:capacity?Math.round(100*occupied/capacity):0,recurringOccupation:capacity?Math.round(100*recurrent/capacity):0,scheduled:appointments.length,followUp};
   }
-  return {dayNames,periodsOf,weeklyHours,workHours,fitsWorkPeriod,normalizeWorkDay,normalizeWeeklyHours,blocksOn,blocked,validateBlock,dayCapacity,expenseCategories,paymentDetails,fixedDue,fixedOccurrences,fixedReminders,centers,costCenter,adjustableReceipt,adjustmentBalance,addFinanceAdjustment,recurringClients,agendaMetrics,methods,discount,netPrice,number,isDate,minutes,roundMoney,effectivePrice,parseRecipe,bookingQuote,compatibleAddons,addonLines,addonTotals,noteExtraMinutes,paymentAttention,overdueClientEntries,checkSlot,pixAdvance,recordPixAdvance,refundPixAdvance,changeStatus,completeAppointment,registerPurchase,safeCsvCell,validMonth,monthlyFinance,monthlyFinanceCSV,packageRows,usablePackage,usableStock,stockValue,activateTracking,openTrackedPackage,discardPackage};
+  return {dayNames,periodsOf,weeklyHours,workHours,fitsWorkPeriod,normalizeWorkDay,normalizeWeeklyHours,blocksOn,blocked,validateBlock,dayCapacity,expenseCategories,paymentDetails,fixedDue,fixedOccurrences,fixedReminders,centers,costCenter,adjustableReceipt,adjustmentBalance,addFinanceAdjustment,recurringClients,agendaMetrics,methods,discount,netPrice,number,isDate,minutes,roundMoney,effectivePrice,parseRecipe,bookingQuote,compatibleAddons,addonLines,addonTotals,noteExtraMinutes,paymentAttention,overdueClientEntries,checkSlot,adminSlotWarnings,pixAdvance,recordPixAdvance,refundPixAdvance,changeStatus,completeAppointment,registerPurchase,safeCsvCell,validMonth,monthlyFinance,monthlyFinanceCSV,packageRows,usablePackage,usableStock,stockValue,activateTracking,openTrackedPackage,discardPackage};
 });
