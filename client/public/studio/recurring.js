@@ -34,7 +34,7 @@
        const old=row.existingId?appointments.get(row.existingId):null;
        if(row.existingId&&(!old||!active(old)||old.client!==config.client||old.service!==config.service||!blocked.has(old.id)))throw Error("Atendimento original alterado.");
        ({duration,price}=old?{duration:old.duration,price:old.price}:rules.bookingQuote(state,config.client,config.service,row.date,0));
-       const t=minutes(row.time),hours=rules.workHours(cfg,row.date,true);if(!hours||t<minutes(hours.start)||t+duration>minutes(hours.end))issues.push("Fora do horário de atendimento.");
+       const t=minutes(row.time);if(!rules.fitsWorkPeriod(cfg,row.date,t,duration,true))issues.push("Fora do horário de atendimento ou atravessa um intervalo.");
        if(rules.blocked(state,row.date,t,t+duration))issues.push("Conflito com compromisso pessoal.");
        if(valid(row.date)&&outside.some(a=>a.date===row.date&&minutes(a.time)<t+duration&&minutes(a.time)+a.duration>t))issues.push("Conflito com outro atendimento na agenda.");
      }catch(err){issues.push(err.message)}
