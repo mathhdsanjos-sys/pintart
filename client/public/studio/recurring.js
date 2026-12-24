@@ -34,17 +34,17 @@
        const old=row.existingId?appointments.get(row.existingId):null;
        if(row.existingId&&(!old||!active(old)||old.client!==config.client||old.service!==config.service||!blocked.has(old.id)))throw Error("Atendimento original alterado.");
        ({duration,price}=old?{duration:old.duration,price:old.price}:rules.bookingQuote(state,config.client,config.service,row.date,0));
-       const t=minutes(row.time);if(!rules.fitsWorkPeriod(cfg,row.date,t,duration,true))issues.push("Fora do horário de atendimento ou atravessa um intervalo.");
+       const t=minutes(row.time);if(t+duration>1440)issues.push("O atendimento deve terminar no mesmo dia.");if(!rules.fitsWorkPeriod(cfg,row.date,t,duration,false))warnings.push("Encaixe: fora do expediente ou durante um intervalo.");
        if(rules.blocked(state,row.date,t,t+duration))issues.push("Conflito com compromisso pessoal.");
-       if(valid(row.date)&&outside.some(a=>a.date===row.date&&minutes(a.time)<t+duration&&minutes(a.time)+a.duration>t))issues.push("Conflito com outro atendimento na agenda.");
+       if(valid(row.date)&&outside.some(a=>a.date===row.date&&minutes(a.time)<t+duration&&minutes(a.time)+a.duration>t))warnings.push("Encaixe: sobreposição com outro atendimento na agenda.");
      }catch(err){issues.push(err.message)}
      return {...row,duration,price,issues,warnings};
    });
    for(let i=0;i<reviewed.length;i++)for(let j=i+1;j<reviewed.length;j++){
      const a=reviewed[i],b=reviewed[j];if(a.date!==b.date||!a.duration||!b.duration)continue;
      try{if(minutes(a.time)<minutes(b.time)+b.duration&&minutes(a.time)+a.duration>minutes(b.time)){
-       if(!a.issues.includes("Conflito dentro da sequência."))a.issues.push("Conflito dentro da sequência.");
-       if(!b.issues.includes("Conflito dentro da sequência."))b.issues.push("Conflito dentro da sequência.");
+       if(!a.warnings.includes("Encaixe: sobreposição dentro da sequência."))a.warnings.push("Encaixe: sobreposição dentro da sequência.");
+       if(!b.warnings.includes("Encaixe: sobreposição dentro da sequência."))b.warnings.push("Encaixe: sobreposição dentro da sequência.");
      }}catch{}
    }
    const names=["domingo","segunda","terca","quarta","quinta","sexta","sabado"];
