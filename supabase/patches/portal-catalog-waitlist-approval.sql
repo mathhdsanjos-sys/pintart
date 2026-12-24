@@ -72,7 +72,7 @@ begin
   on conflict(id) do update set version=excluded.version,payload=excluded.payload,original_updated_at=excluded.original_updated_at,
    original_updated_by=excluded.original_updated_by,captured_at=excluded.captured_at;
  perform pintart_core.sync_state(p,v+1);
- perform pintart_core.sync_pix_document(p);
+ -- Financial ledger is unchanged; do not invoke the admin-only Pix write path.
  perform pintart_core.sync_document_metadata(p);
  perform pintart_private.enqueue_care(p,prior);
  if not pintart_core.snapshot_integrity() or pintart_core.reconstruct_state() is distinct from p then
