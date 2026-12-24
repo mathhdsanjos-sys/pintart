@@ -134,3 +134,13 @@ input:not([type="checkbox"]):not([type="radio"]):focus,textarea:focus,select:foc
 button:disabled,select:disabled,input:disabled,textarea:disabled{cursor:not-allowed}
 @media(max-width:520px){select,input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),textarea{font-size:16px;min-width:0}}
 @media(prefers-reduced-motion:reduce){input,textarea,select,button{transition:none}}
+
+/* The customer portal uses the same generous control spacing. */
+#customer-app .actions,#customer-app .customer-tabs,#customer-app .slot-options{gap:10px}
+#customer-app .customer-record{gap:12px;padding-bottom:14px}
+#customer-app .customer-record .actions{row-gap:10px;column-gap:10px}
+#customer-app .customer-tabs>.btn{min-height:42px}
+#customer-app .slot-options label{min-height:42px;border-radius:12px;padding:9px 12px}
+#customer-app .auth-card form{gap:12px}
+#customer-app .auth-register .btn{margin-top:10px}
+#customer-app .customer-tabs{margin-bottom:18px}
