@@ -12,7 +12,7 @@ permissions:
   contents: read
 jobs:
   responsive:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
@@ -21,8 +21,11 @@ jobs:
           node-version: '22'
       - name: Install Playwright (test only)
         run: |
-          npm install --no-save --no-package-lock playwright@1.58.2
-          npx playwright install --with-deps chromium
+          test_deps="$RUNNER_TEMP/pintart-responsive-deps"
+          mkdir -p "$test_deps"
+          npm install --prefix "$test_deps" --no-save --no-package-lock playwright@1.58.2
+          "$test_deps/node_modules/.bin/playwright" install --with-deps chromium
+          echo "NODE_PATH=$test_deps/node_modules" >> "$GITHUB_ENV"
       - name: Audit layouts with synthetic fixtures
         run: node tests/pintart-responsive.cjs
       - name: Summary
