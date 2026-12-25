@@ -1,0 +1,30 @@
+name: Pintart · visão geral da cliente
+on:
+  push:
+    branches: [pintart/customer-overview]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  overview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install browser test dependencies
+        run: |
+          test_deps="$RUNNER_TEMP/pintart-overview-deps"
+          npm install --prefix "$test_deps" --no-save --no-package-lock playwright@1.58.2
+          "$test_deps/node_modules/.bin/playwright" install --with-deps chromium
+          echo "NODE_PATH=$test_deps/node_modules" >> "$GITHUB_ENV"
+      - name: Validate customer overview
+        run: node tests/pintart-customer-overview.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: customer-overview-screenshots
+          path: /tmp/pintart-overview-*.png
+          if-no-files-found: ignore
