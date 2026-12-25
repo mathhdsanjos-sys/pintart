@@ -257,3 +257,5 @@ button:disabled,select:disabled,input:disabled,textarea:disabled{cursor:not-allo
 }
 
 .svc-type-fields[hidden]{display:none!important}
+
+.svc-category:not([open])>.svc-category-content{display:none}
