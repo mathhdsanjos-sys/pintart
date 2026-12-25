@@ -351,10 +351,9 @@
  }
  const publicServices=()=> (catalog.services||[]).filter(s=>!s.addon_only);
  const categoryOf=s=>String(s.category||"").trim()||"Sem categoria";
- const subcategoryOf=s=>String(s.subcategory||"").trim();
  function serviceGroups(services){
    const groups=new Map();
-   for(const service of services){const category=categoryOf(service),sub=subcategoryOf(service);if(!groups.has(category))groups.set(category,new Map());const subgroups=groups.get(category);if(!subgroups.has(sub))subgroups.set(sub,[]);subgroups.get(sub).push(service);}
+   for(const service of services){const category=categoryOf(service);if(!groups.has(category))groups.set(category,[]);groups.get(category).push(service);}
    return groups;
  }
  function categoryOptions(groups,placeholder){return '<option value="">'+e(placeholder)+'</option>'+Array.from(groups.keys(),c=>'<option value="'+e(c)+'">'+e(c)+'</option>').join("");}
@@ -365,8 +364,8 @@
    const category=f.elements.category,service=f.elements.service;if(!category||!service)return;
    const chosen=publicServices().find(s=>s.id===serviceId),groups=serviceGroups(publicServices());
    if(reset)category.value="";else if(chosen)category.value=categoryOf(chosen);
-   const group=groups.get(category.value)||new Map(),options=Array.from(group.values()).flat();
-   service.innerHTML='<option value="">Escolha o serviço</option>'+Array.from(group,([sub,items])=>{const list=items.map(s=>'<option value="'+e(s.id)+'">'+e(s.name)+' · '+e(money(s.price))+'</option>').join("");return sub?'<optgroup label="'+e(sub)+'">'+list+'</optgroup>':list}).join("");
+   const options=groups.get(category.value)||[];
+   service.innerHTML='<option value="">Escolha o serviço</option>'+options.map(s=>'<option value="'+e(s.id)+'">'+e(s.name)+' · '+e(money(s.price))+'</option>').join("");
    service.disabled=!options.length;const wrapper=f.querySelector?.("#booking-service-field");if(wrapper)wrapper.hidden=!options.length;
    service.value=options.some(s=>s.id===serviceId)?serviceId:"";
  }
@@ -375,13 +374,13 @@
    const saveButton=p=>{const saved=serviceSaved?.has(p.id);return '<button type="button" class="btn service-save-button" data-save-service-photo="'+e(p.id)+'" data-save="'+(!saved)+'"'+(!serviceSaved?' disabled':'')+'>'+(saved?'Remover dos salvos':'Salvar no meu perfil')+'</button>'};
    const bookingButton=s=>catalog.open?'<button type="button" class="btn primary service-book-button" data-book-service="'+e(s.id)+'">Agendar serviço</button>':'';
    return '<h2>Serviços</h2><p class="muted service-intro">Conheça os procedimentos, valores e exemplos de cada serviço. '+(catalog.open?'Escolha o tipo de unha para ver os procedimentos correspondentes.':'A agenda online está fechada no momento.')+'</p>'+
-    (services.length?'<div class="service-category-list">'+Array.from(serviceGroups(services),([category,subs])=>'<details class="service-group"><summary><span>'+e(category)+'</span><span class="service-group-arrow" aria-hidden="true">⌄</span></summary><div class="service-group-body">'+Array.from(subs,([sub,items])=>'<section class="service-subgroup">'+(sub?'<h3 class="service-subheading">'+e(sub)+'</h3>':'')+'<div class="service-catalog">'+items.map(s=>{
+    (services.length?'<div class="service-category-list">'+Array.from(serviceGroups(services),([category,items])=>'<details class="service-group"><summary><span>'+e(category)+'</span><span class="service-group-arrow" aria-hidden="true">⌄</span></summary><div class="service-group-body">'+'<div class="service-catalog">'+items.map(s=>{
       const photos=servicePhotos(s);
       return '<article class="service-catalog-card"><div class="service-card-heading"><div>'+'<h3>'+e(s.name)+'</h3></div><div class="service-price"><strong>'+e(money(s.price))+'</strong></div></div>'+
         (s.description?'<p class="editorial-copy">'+e(s.description)+'</p>':'')+(s.maximum_days>0?'<p class="small muted">Manutenção até '+e(s.maximum_days)+' dias</p>':s.maintenance_days>0?'<p class="small muted">Prazo de manutenção: '+e(s.maintenance_days)+' dias</p>':'')+
         (photos.length?'<div class="service-photo-grid'+(photos.length===1?' single-photo':'')+'">'+photos.map(p=>'<figure class="service-photo-card">'+publicImage(p.image,p.title||s.name,'editorial-image service-photo')+'<figcaption>'+e(p.title||s.name)+'</figcaption>'+ '<div class="actions service-photo-actions">'+saveButton(p)+'</div></figure>').join('')+'</div>':'')+
         '<div class="service-card-footer"><small class="muted">Valor vigente. O preço é confirmado na data escolhida.</small>'+ (catalog.open?'<div class="actions service-actions">'+bookingButton(s)+'</div>':'')+'</div></article>';
-    }).join('')+'</div></section>').join('')+'</div></details>').join('')+'</div>':'<p class="muted">Nenhum serviço ativo no momento.</p>');
+    }).join('')+'</div></div></details>').join('')+'</div>':'<p class="muted">Nenhum serviço ativo no momento.</p>');
  }
  function clearBookingReference(){selectedInspiration=null;selectedEditorial=null;}
  function keepReferenceForService(serviceId){
@@ -526,7 +525,7 @@
    return Array.from(form.querySelectorAll("[data-customer-addon]")).filter(el=>!el.disabled).map(el=>({id:el.dataset.customerAddon,qty:Number(el.value)})).filter(x=>Number.isInteger(x.qty)&&x.qty>0);
  }
  const normalizedServiceText=value=>String(value||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
- const isMaintenanceService=service=>/\bmanutenc(?:ao|oes)\b/.test(normalizedServiceText([service.name,service.subcategory].join(" ")));
+ const isMaintenanceService=service=>/\bmanutenc(?:ao|oes)\b/.test(normalizedServiceText([service.name,service.category,service.subcategory].join(" ")));
  const isRepairAddon=addon=>/\b(?:reposicao|reposicoes|reparo|reparos|quebrad[ao]s?|cantos?|cantinhos?|descolad[ao]s?|roid[ao]s?)\b/.test(normalizedServiceText(addon.name));
  function bookingRepairUnconfigured(form){
    return form.querySelector('[name="repair_needed"]:checked')?.value==="yes";
@@ -546,7 +545,7 @@
    const contact=String(catalog.content?.phone||"").replace(/\D/g,"");
    const contactLink=/^55\d{10,11}$/.test(contact)?'<a class="btn smallbtn" href="https://wa.me/'+e(contact)+'" target="_blank" rel="noopener noreferrer">Falar com o estúdio</a>':'<button type="button" class="btn smallbtn" id="repair-contact">Ver contato do estúdio</button>';
    const fallback='<fieldset class="repair-choice"><legend>Precisa de reposição?</legend><label><input type="radio" name="repair_needed" value="no" required>Não, nenhuma</label><label><input type="radio" name="repair_needed" value="yes" required>Sim, preciso</label></fieldset><div id="repair-unconfigured-note" class="callout repair-contact-note" hidden><p>As reposições ainda não estão disponíveis para seleção neste serviço. Fale com o estúdio antes de agendar para reservar o tempo necessário.</p>'+contactLink+'</div>';
-   target.innerHTML=(options.length||repairPrompt?'<div class="booking-addons-card"><h3>'+e(title)+'</h3><p class="small muted">'+e(options.length?introduction:"Se houver alguma reposição, avise antes de agendar para que o tempo de manutenção seja reservado corretamente.")+'</p>'+(options.length?options.map(x=>'<div class="booking-addon-row"><label for="qty-'+e(x.id)+'"><strong>'+e(x.name)+'</strong><small class="muted">'+e(money(x.price))+' por unidade</small></label><select id="qty-'+e(x.id)+'" aria-label="Quantidade de '+e(x.name)+'" data-customer-addon="'+e(x.id)+'">'+quantityOptions(x)+'</select></div>').join("")+'<p class="small muted">Deixe a quantidade em 0 quando não precisar do adicional. Se precisar de algo que não está listado, consulte o estúdio antes de reservar.</p><div class="booking-addon-total" id="booking-addon-total" aria-live="polite"></div>':fallback)+'</div>':'')+(service.reminder?'<div class="booking-reminder"><p>'+e(service.reminder)+'</p><label class="customer-consent"><input type="checkbox" name="reminder_ack" value="true" required><span>Conferi as informações antes de continuar.</span></label></div>':'');
+   target.innerHTML=(options.length||repairPrompt?'<div class="booking-addons-card"><h3>'+e(title)+'</h3><p class="small muted">'+e(options.length?introduction:"Se houver alguma reposição, avise antes de agendar para que o tempo de manutenção seja reservado corretamente.")+'</p>'+(options.length?options.map(x=>'<div class="booking-addon-row"><label for="qty-'+e(x.id)+'"><strong>'+e(x.name)+'</strong><small class="muted">'+e(money(x.price))+' por unidade · '+e(x.duration)+' min</small></label><select id="qty-'+e(x.id)+'" aria-label="Quantidade de '+e(x.name)+'" data-customer-addon="'+e(x.id)+'">'+quantityOptions(x)+'</select></div>').join("")+'<p class="small muted">Deixe a quantidade em 0 quando não precisar do adicional. Se precisar de algo que não está listado, consulte o estúdio antes de reservar.</p><div class="booking-addon-total" id="booking-addon-total" aria-live="polite"></div>':fallback)+'</div>':'')+(service.reminder?'<div class="booking-reminder"><p>'+e(service.reminder)+'</p><label class="customer-consent"><input type="checkbox" name="reminder_ack" value="true" required><span>Conferi as informações antes de continuar.</span></label></div>':'');
    const contactButton=target.querySelector("#repair-contact");
    if(contactButton)contactButton.onclick=()=>root.querySelector('[data-customer-tab="about"]')?.click();
    updateBookingAddonTotal();

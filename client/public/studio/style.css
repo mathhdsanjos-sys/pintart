@@ -255,3 +255,5 @@ button:disabled,select:disabled,input:disabled,textarea:disabled{cursor:not-allo
   .svc-card{padding:12px}
  }
 }
+
+.svc-type-fields[hidden]{display:none!important}

@@ -51,16 +51,16 @@ test("catálogo separa categorias, fotos e adicionais; não transforma exemplo e
  const {views,ctx}=fixture();
  vm.runInContext(`views.setServices([{id:"m",name:"Manutenção básica",category:"Alongamento",subcategory:"Manutenções",price:100,duration:60,maximum_days:28,photos:[{id:"photo",image:"https://example.invalid/gel.jpg",title:"Gel branco"}]},{id:"b",name:"Blindagem",category:"Blindagem",price:90,duration:45},{id:"r",name:"Reposição",category:"Adicionais",addon_only:true,price:10}])`,ctx);
  const html=views.catalogServiceMarkup(),fields=views.bookingCategoryFields();
- assert.match(html,/Alongamento/);assert.match(html,/Manutenções/);assert.match(html,/Manutenção até 28 dias/);assert.match(html,/data-book-service="m"/);assert.match(html,/data-save-service-photo="photo"/);
+ assert.match(html,/Alongamento/);assert.doesNotMatch(html,/Manutenções/);assert.match(html,/Manutenção até 28 dias/);assert.match(html,/data-book-service="m"/);assert.match(html,/data-save-service-photo="photo"/);
  assert.doesNotMatch(html,/data-book-inspiration|data-book-service="r"|>Adicionais</);
  assert.match(fields,/Alongamento/);assert.match(fields,/Blindagem/);assert.doesNotMatch(fields,/Adicionais/);
 });
 test("reposição antes da busca de horários recalcula estimativa e bloqueia consulta sem adicional configurado",()=>{
- const {views,ctx,nodes}=fixture(),total={innerHTML:""},target={innerHTML:"",querySelector:()=>null},form={elements:{service:{value:"m"}},querySelectorAll:()=>[{dataset:{customerAddon:"r"},value:"2",disabled:false}],querySelector:()=>({value:"yes"})};
+ const {views,ctx,nodes}=fixture(),total={innerHTML:""},target={innerHTML:"",querySelector:()=>null},form={elements:{service:{value:"m"}},querySelectorAll:()=>[{dataset:{customerAddon:"r"},value:"3",disabled:false}],querySelector:()=>({value:"yes"})};
  nodes.set("#customer-booking",form);nodes.set("#booking-addons",target);nodes.set("#booking-addon-total",total);
  vm.runInContext(`views.setServices([{id:"m",name:"Manutenção básica",price:100,duration:60,addons:[{id:"r",name:"Reposição de unha",price:10,duration:15,max_qty:10}]}])`,ctx);
- views.renderBookingAddons();assert.match(target.innerHTML,/unha quebrada/);assert.match(target.innerHTML,/data-customer-addon="r"/);assert.match(total.innerHTML,/120,00/);assert.match(total.innerHTML,/90 min/);
- assert.deepEqual(JSON.parse(JSON.stringify(views.customerAddonSelection(form))),[{id:"r",qty:2}]);
+ views.renderBookingAddons();assert.match(target.innerHTML,/unha quebrada/);assert.match(target.innerHTML,/data-customer-addon="r"/);assert.match(total.innerHTML,/130,00/);assert.match(total.innerHTML,/105 min/);
+ assert.deepEqual(JSON.parse(JSON.stringify(views.customerAddonSelection(form))),[{id:"r",qty:3}]);
  views.setServices([{id:"m",name:"Manutenção básica",price:100,duration:60,addons:[]}]);views.renderBookingAddons();
  assert.match(target.innerHTML,/name="repair_needed"/);assert.match(target.innerHTML,/Fale com o estúdio antes de agendar/);assert.equal(views.bookingRepairUnconfigured(form),true);
 });
