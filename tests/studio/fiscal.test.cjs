@@ -31,3 +31,20 @@ test("simulação usa valor manual, dedução e base mensal; zero não divide",(
  assert.equal(F.simulate({rbt:100,rateA:10,deductA:11}).a.invalid,true);
  assert.equal(F.simulate({}).fixed,null);assert.throws(()=>F.simulate({base:-1}));assert.throws(()=>F.amount("0.001"));
 });
+
+test("chave nacional: evita vínculos duplicados inclusive em referências antigas",()=>{
+ const key="1".repeat(50),invoice={key,number:"1",competence:"2026-12-01",gross:50};
+ const old=[{id:"a",status:"A conferir",reference:"NFS"+key,note:""}];
+ assert.equal(F.referenceKey(old[0].reference),key);
+ assert.throws(()=>F.invoiceImportRecord(old,"b",invoice,"2026-12-25"),/outro atendimento/);
+ assert.throws(()=>F.invoiceImportRecord([{id:"a",status:"Emitida externamente",reference:"7"}],"a",invoice,"2026-12-25"),/já existe/i);
+ const row=F.invoiceImportRecord(old,"a",invoice,"2026-12-25");
+ assert.deepEqual(Object.keys(row),["id","status","reference","note","recordedAt"]);
+ assert.equal(row.reference,key);assert.equal(row.status,"Emitida externamente");
+ assert.match(row.note,/50,00/);
+ assert.throws(()=>F.invoiceImportRecord([{id:"a",status:"A conferir",note:"x".repeat(500)}],"a",invoice,"2026-12-25"),/observação/i);
+});
+test("XML perigoso, vazio ou grande é rejeitado antes de qualquer parsing",()=>{
+ const parser=class{constructor(){throw Error("parser não deveria ser executado")}};
+ for(const xml of ["","<!DOCTYPE NFSe []><NFSe/>","<!ENTITY x SYSTEM 'file:///a'>","x".repeat(F.maxXmlBytes+1)])assert.throws(()=>F.parseInvoiceXml(xml,parser),/XML vazio, excessivo ou com declaração não permitida/);
+});

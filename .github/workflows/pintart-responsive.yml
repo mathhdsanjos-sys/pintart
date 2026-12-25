@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - pintart/validacao-responsiva
+      - pintart/nfse-assistida
     paths:
       - 'client/public/studio/**'
       - 'tests/pintart-responsive.cjs'
@@ -19,12 +20,21 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Functional tests (synthetic data)
+        run: |
+          # Browser UMD scripts also expose CommonJS for Node tests; the root is ESM.
+          printf '%s\n' '{"type":"commonjs"}' > client/public/studio/package.json
+          node --test tests/studio/*.test.cjs tests/pintart-{portal-logic,portal-events,catalog-addons,split-work-periods,admin-schedule-overrides}.cjs
+          rm client/public/studio/package.json
       - name: Install Playwright (test only)
         run: |
           test_deps="$RUNNER_TEMP/pintart-responsive-deps"
           mkdir -p "$test_deps"
           npm install --prefix "$test_deps" --no-save --no-package-lock playwright@1.58.2
-          "$test_deps/node_modules/.bin/playwright" install --with-deps chromium
+          "$test_deps/node_modules/.bin/playwright" install chromium
+          if ! NODE_PATH="$test_deps/node_modules" node -e "require('playwright').chromium.launch().then(b=>b.close()).catch(e=>{console.error(e);process.exit(1)})"; then
+            "$test_deps/node_modules/.bin/playwright" install-deps chromium
+          fi
           echo "NODE_PATH=$test_deps/node_modules" >> "$GITHUB_ENV"
       - name: Audit layouts with synthetic fixtures
         run: node tests/pintart-responsive.cjs

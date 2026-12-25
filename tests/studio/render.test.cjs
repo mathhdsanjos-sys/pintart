@@ -542,3 +542,20 @@ test("grupos de ações e filtros de pós-venda têm afastamento, cantos arredon
  assert.match(css,/column-gap:12px;row-gap:12px/);assert.match(css,/\.tabs,\.care-filter\{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\);gap:12px/);
  for(const page of ['index.html','cliente.html'])assert.match(load(page),/design-system\.css\?v=20261225-responsive-r1/);
 });
+
+test("NFS-e: preparo e importação exigem conferência, sem emissão externa ou CPF no resumo",()=>{
+ const {run,nodes}=sandbox();
+ run('taxYear=today.slice(0,4);state.clients=[{id:"c",name:"Cliente fictícia"}];state.services=[{id:"s",name:"Manicure"}];state.appointments=[{id:"a",client:"c",service:"s",price:150,status:"Concluído",completedAt:today}];');
+ assert.match(run('taxInvoices()'),/taxInvoiceImport:a/);
+ run('taxInvoicePrepare("a")');
+ assert.match(nodes.get("modal").innerHTML,/Copiar resumo/);
+ assert.match(nodes.get("modal").innerHTML,/150,00/);
+ run('taxInvoiceImport("a")');
+ assert.match(nodes.get("modal").innerHTML,/type="file"/);
+ run('taxInvoiceReview("a",{key:"1".repeat(50),number:"1",competence:today,gross:150,issuerId:"00000000000000",issuerName:"<b>Empresa fictícia</b>",customerId:"",customerName:""})');
+ assert.match(nodes.get("modal").innerHTML,/&lt;b&gt;Empresa fictícia/);
+ assert.match(nodes.get("modal").innerHTML,/name="confirmed" value="yes" required/);
+ assert.throws(()=>run('handler({})'),/confirme/i);
+ assert.equal(run("state.fiscalInvoices.length"),0);
+ assert.equal(run("state.appointments[0].price"),150);
+});
