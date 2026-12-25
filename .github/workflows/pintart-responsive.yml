@@ -1,0 +1,34 @@
+name: Pintart · validação responsiva
+on:
+  push:
+    branches:
+      - pintart/validacao-responsiva
+    paths:
+      - 'client/public/studio/**'
+      - 'tests/pintart-responsive.cjs'
+      - '.github/workflows/pintart-responsive.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  responsive:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install Playwright (test only)
+        run: |
+          test_deps="$RUNNER_TEMP/pintart-responsive-deps"
+          mkdir -p "$test_deps"
+          npm install --prefix "$test_deps" --no-save --no-package-lock playwright@1.58.2
+          "$test_deps/node_modules/.bin/playwright" install --with-deps chromium
+          echo "NODE_PATH=$test_deps/node_modules" >> "$GITHUB_ENV"
+      - name: Audit layouts with synthetic fixtures
+        run: node tests/pintart-responsive.cjs
+      - name: Summary
+        if: always()
+        run: |
+          if test -f responsive-results/results.json; then cat responsive-results/results.json; fi

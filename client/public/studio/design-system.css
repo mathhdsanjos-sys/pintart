@@ -398,3 +398,30 @@
   #customer-app .customer-tabs{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
   #customer-app .customer-tabs > .btn{width:100%;min-height:44px}
 }
+
+/* Very narrow screens: shrink/wrap real content instead of hiding overflow. */
+@media screen {
+  .company-identity{display:flex;align-items:center;gap:16px;margin-bottom:18px;min-width:0}
+  .company-identity>img{width:70px;height:70px;flex:0 0 70px;object-fit:contain;border-radius:var(--pt-r);background:#f7f3ee}
+  .company-identity>div{flex:1 1 0;min-width:0}
+  .company-identity h2{font-size:clamp(22px,3vw,31px);line-height:1.2;white-space:normal;overflow-wrap:anywhere}
+  .company-identity p{overflow-wrap:anywhere}
+  .chart{grid-template-columns:minmax(0,46px) minmax(0,1fr);min-width:0}
+  .plot,.bars,.occupancy>div:not(.donut){min-width:0}
+  .chart-footer,.legend{flex-wrap:wrap}
+  .occupancy>div:not(.donut),.agenda-main small,.alertinfo{overflow-wrap:anywhere}
+}
+@media screen and (max-width:400px){
+  .company-identity{align-items:flex-start;gap:12px;flex-wrap:wrap}
+  .company-identity>div{flex:1 1 130px}
+  .company-detail-row{flex-wrap:wrap;align-items:flex-start}
+  .company-detail-row>span{max-width:100%;overflow-wrap:anywhere}
+  .company-detail-row>strong{max-width:100%;flex:1 1 120px;text-align:left}
+  .dashboard-row .chart{grid-template-columns:32px minmax(0,1fr);column-gap:5px}
+  .dashboard-row .plot{gap:4px}
+  .dashboard-row .bars{gap:2px;flex:1 1 0;min-width:0;width:auto}
+  .dashboard-row .bar-label{font-size:9px}
+  .dashboard-row .occupancy{flex-wrap:wrap;gap:12px}
+  .dashboard-row .occupancy>div:not(.donut){flex:1 1 130px!important}
+  .dashboard-row .agenda-item{gap:8px}
+}
