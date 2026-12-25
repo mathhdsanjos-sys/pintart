@@ -4,7 +4,7 @@
 const fs=require("node:fs"),path=require("node:path"),vm=require("node:vm"),assert=require("node:assert/strict");
 const dir=path.resolve(__dirname,"../client/public/studio");
 const read=n=>fs.readFileSync(path.join(dir,n),"utf8");
-const widths=[320,360,390,430,580,581,600,601,768,900,901,1024,1250,1280,1440,1920];
+const widths=[320,360,375,390,430,580,581,600,601,740,768,900,901,1024,1250,1280,1440,1920,2560];
 const modules=["rules.js","finance-planning.js","fiscal.js","directory.js","phone.js","recurring.js","care.js","accounting.js","finance-period.js","attendance-report.js","academy.js","receipt.js","pix.js"];
 function adminFixtures(){
  const nodes=new Map(),node=()=>({innerHTML:"",textContent:"",classList:{add(){},remove(){}},querySelector(){return null},querySelectorAll(){return []},addEventListener(){}});
@@ -56,7 +56,8 @@ async function measure(page,kind){
    for(let j=i+1;j<list.length;j++){const {e:f,r:s,label:l}=list[j];if(e.contains(f)||f.contains(e)||e.closest("label")&&e.closest("label")===f.closest("label"))continue;if(Math.min(r.right,s.right)-Math.max(r.left,s.left)>3&&Math.min(r.bottom,s.bottom)-Math.max(r.top,s.top)>3)overlaps.push(label+" / "+l)}
   }
   // Document horizontal scrolling is never intended; individual scrollable tables/calendars are.
-  return {viewport,body:document.documentElement.scrollWidth,overlap:[...new Set(overlaps)],overflow:[...new Set(overflow)],square:[...new Set(square)]};
+  const offenders=document.documentElement.scrollWidth>viewport+2?[...document.querySelectorAll("body *")].filter(e=>visible(e)&&!e.closest(".sidebar,.tablewrap")&&e.getBoundingClientRect().right>viewport+2).map(e=>({tag:e.tagName,class:String(e.className?.baseVal||e.className||"").slice(0,80),right:Math.round(e.getBoundingClientRect().right),width:Math.round(e.getBoundingClientRect().width)})).slice(0,16):[];
+  return {viewport,body:document.documentElement.scrollWidth,offenders,overlap:[...new Set(overlaps)],overflow:[...new Set(overflow)],square:[...new Set(square)]};
  },kind);
 }
 function wrapper(body,customer=false){return '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="fonts.css"><link rel="stylesheet" href="style.css">'+(customer?'<link rel="stylesheet" href="cliente.css">':'')+'<link rel="stylesheet" href="design-system.css"></head><body>'+body+'</body></html>'}
@@ -70,7 +71,7 @@ async function main(){
   const report=async (id,width,kind)=>{await page.evaluate(()=>document.fonts.ready);const result=await measure(page,kind);const bad=result.body>result.viewport+2||result.overlap.length||result.overflow.length||result.square.length;count++;if(bad){issues.push({screen:id,width,...result});console.log("ISSUE",JSON.stringify(issues.at(-1)));if(issues.length<=12)await page.screenshot({path:path.join(captures,id+"-"+width+".png"),fullPage:true})}if([320,390,768,1440,1920].includes(width)&&["admin-dashboard","admin-services","admin-modal-expediente","admin-automations","client-overview","client-services","client-booking","client-inspirations"].includes(id))await page.screenshot({path:path.join(captures,id+"-"+width+".png"),fullPage:true})};
   await page.goto("https://pintart.invalid/studio/admin-fixture");
   for(const width of widths){
-   await page.setViewportSize({width,height:width<600?844:900});
+   await page.setViewportSize({width,height:width===740?390:width<600?667:900});
    for(const f of fixtures){
     if(f.menu&&width>900)continue;
     await page.evaluate(f=>{document.querySelector("#app").innerHTML=f.html;const m=document.querySelector("#modal");m.innerHTML=f.modal||"";m.className="modal"+(f.modal?"":" hidden");window.scrollTo(0,0)},f);
@@ -80,18 +81,30 @@ async function main(){
   }
   await customerSetup(page);
   for(const width of widths){
-   await page.setViewportSize({width,height:width<600?844:900});
+   await page.setViewportSize({width,height:width===740?390:width<600?667:900});
    for(const key of ["overview","notifications","services","booking","inspirations","academy","products","profile","rules","about"]){
     await page.locator('[data-customer-tab="'+key+'"]').click();
     await page.evaluate(()=>window.scrollTo(0,0));
     if(key==="services"){await page.locator("#customer-services summary").evaluateAll(nodes=>nodes.forEach(n=>n.parentElement.open=true))}
     if(key==="booking"){await page.locator("#booking-category").selectOption({label:"Alongamento"});await page.locator("#service").selectOption("s");await page.locator("#qty-r").selectOption("2");await page.locator("#date").fill("2027-01-08");await page.locator("#customer-request").waitFor({state:"visible"});assert.match(await page.locator("#customer-slots").innerText(),/180,00/);}
     await report("client-"+key,width,"normal");
+    if(key==="booking"){
+      await page.evaluate(()=>{window.noSlots=true});
+      await page.locator("#customer-booking button[type=submit]").click();
+      await page.locator("#wait-alternative").waitFor({state:"visible"});
+      if(await page.locator("#wait-date-list input").count()===0)await page.locator("#wait-add-date").click();
+      await page.locator("#wait-period").selectOption("exact");
+      if(await page.locator("#wait-time-list input").count()===1)await page.locator("#wait-add-time").click();
+      await report("client-waitlist",width,"normal");
+      await page.evaluate(()=>{window.noSlots=false});
+      await page.locator("#customer-booking button[type=submit]").click();
+      await page.locator("#customer-request").waitFor({state:"visible"});
+    }
    }
    console.log("CLIENTE concluído",width);
   }
   await page.evaluate(()=>window.loginFixture());
-  for(const width of widths){await page.setViewportSize({width,height:844});await report("client-login",width,"normal")}
+  for(const width of widths){await page.setViewportSize({width,height:width===740?390:844});await report("client-login",width,"normal")}
  }finally{await browser.close();fs.writeFileSync(path.join(captures,"results.json"),JSON.stringify({checks:count,issues},null,2))}
  console.log(JSON.stringify({checks:count,issues:issues.length}));assert.equal(issues.length,0,"Falhas de layout; consulte os resultados do teste.");
 }

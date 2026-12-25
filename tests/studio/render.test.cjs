@@ -62,8 +62,8 @@ test("fila de WhatsApp exige consentimento, histórico e aviso ativo",()=>{
  assert.match(html,/relationshipPreview:a/);assert.match(html,/&lt;script&gt;/);assert.doesNotMatch(html,/relationshipPreview:[bcd]/);assert.match(html,/Envio manual registrado/);assert.match(html,/Sem consentimento/);
 });
 test("resumo diário preserva separação entre serviços, caixa e pagamentos",()=>{
- const {run}=sandbox(),html=run(`dailyReportData={time:'18:30',mode:'after_last_appointment',enabled:true,email_enabled:true,email_recipient:'pintartesmalteriaa@gmail.com',today_pending:2,today_completed:1,rows:[{id:'daily-one',report_date:'2026-12-21',generated_at:'2026-12-21T21:30:00Z',automatic:true,source_version:13,summary:{received:100,paid:30,balance:70,completed:1,gross:90,discount:10,net_services:80,course_received:20,methods:[{method:'Pix',received:60,paid:30},{method:'Dinheiro',received:40,paid:0}]}}]};dailyReportPanel()`);
- assert.doesNotMatch(html,/Ativa · 18:30/);assert.match(html,/último atendimento/);assert.match(html,/Aguardando 2 atendimento/);assert.match(html,/pintartesmalteriaa@gmail\.com/);assert.match(html,/Pix/);assert.match(html,/Dinheiro/);assert.match(html,/dailyDetail:daily-one/);assert.match(html,/já incluídos no caixa/);assert.doesNotMatch(html,/NaN/);
+ const {run}=sandbox(),html=run(`dailyReportData={time:'18:30',mode:'after_last_appointment',enabled:true,email_enabled:true,email_recipient:'studio-teste@example.invalid',today_pending:2,today_completed:1,rows:[{id:'daily-one',report_date:'2026-12-21',generated_at:'2026-12-21T21:30:00Z',automatic:true,source_version:13,summary:{received:100,paid:30,balance:70,completed:1,gross:90,discount:10,net_services:80,course_received:20,methods:[{method:'Pix',received:60,paid:30},{method:'Dinheiro',received:40,paid:0}]}}]};dailyReportPanel()`);
+ assert.doesNotMatch(html,/Ativa · 18:30/);assert.match(html,/último atendimento/);assert.match(html,/Aguardando 2 atendimento/);assert.match(html,/Envio do resumo por e-mail<\/span><strong>Ativo/);assert.match(html,/Pix/);assert.match(html,/Dinheiro/);assert.match(html,/dailyDetail:daily-one/);assert.match(html,/já incluídos no caixa/);assert.doesNotMatch(html,/NaN/);
 });
 test("e-mail só oferece ativação comercial após teste aceito",()=>{
  const {run}=sandbox();
@@ -540,5 +540,5 @@ test("grupos de ações e filtros de pós-venda têm afastamento, cantos arredon
  const css=load("design-system.css");
  assert.match(css,/\.control-stack\{[^}]*gap:14px/);
  assert.match(css,/column-gap:12px;row-gap:12px/);assert.match(css,/\.tabs,\.care-filter\{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\);gap:12px/);
- for(const page of ['index.html','cliente.html'])assert.match(load(page),/design-system\.css\?v=20261225-spacing-queue-r1/);
+ for(const page of ['index.html','cliente.html'])assert.match(load(page),/design-system\.css\?v=20261225-responsive-r1/);
 });
