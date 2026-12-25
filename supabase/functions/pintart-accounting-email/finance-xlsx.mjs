@@ -58,5 +58,4 @@
  return {workbook,report,zip};
 });
 
-
 export default globalThis.StudioFinanceXlsx;

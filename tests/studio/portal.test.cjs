@@ -3,7 +3,7 @@ const {test}=require("node:test");
 const assert=require("node:assert/strict"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const src=fs.readFileSync(path.join(__dirname,"../../client/public/studio/portal-cloud.js"),"utf8");
 const factor="aaaaaaaa-1111-4444-8888-aaaaaaaaaaaa";
-function sandbox({denied=false,mfa=false,studentCode="PTA-"+"A".repeat(20),studentExpired=false}={}){
+function sandbox({denied=false,mfa=false,studentCode="PTA-"+"A".repeat(20),studentExpired=false,firstAccessWaiting=false}={}){
  const calls=[];let user={id:"mock",email:"cliente@example.invalid",factors:mfa?[{id:factor,status:"verified",factor_type:"totp"}]:[]};
  const ctx={window:{PINTART_CONFIG:{url:"https://pintarttest.supabase.co",publishableKey:"sb_publishable_example"}},location:{origin:"https://pintart.example",pathname:"/studio/cliente.html"},Date,JSON,Error,Promise,encodeURIComponent,
  fetch:async(url,opts)=>{
@@ -16,7 +16,7 @@ function sandbox({denied=false,mfa=false,studentCode="PTA-"+"A".repeat(20),stude
   if(url.includes("/logout")||url.includes("/recover?"))return ok({});
   if(url.endsWith("/rpc/pintart_customer_activation"))return ok(!denied);
   if(url.endsWith("/rpc/pintart_receipt_shared"))return ok({receipt:{receipt_no:"1",client_name:"Fixture"}});
-  if(url.endsWith("/rpc/pintart_phone_login"))return ok(denied?{ok:false}:{ok:true,token:"a".repeat(64)});
+  if(url.endsWith("/functions/v1/pintart-first-access"))return ok(denied?{ok:false}:firstAccessWaiting&&!data.pin?{waiting:true}:{ok:true,token:"a".repeat(64)});
   if(url.endsWith("/rpc/pintart_academy"))return ok(studentExpired?{session_expired:true}:{ok:data.action==="student_access"&&data.args.code===studentCode});
   if(url.endsWith("/rpc/pintart_phone_portal"))return ok(data.action==="catalog"?{name:"Cliente",services:[],open:false}:data.action==="logout"?{ok:true}:data.action==="expired"?{session_expired:true}:{status:"Solicitado"});
   if(url.includes("/rpc/"))return denied?{ok:false,status:403,json:async()=>({code:"42501"})}:ok(data.action==="catalog"?{name:"Cliente",services:[],open:false}:{status:"Solicitado"});
@@ -91,10 +91,10 @@ test("convite sem identidade elegível não permite definir senha",async()=>{
  await assert.rejects(api.finishInvitation("senha-de-teste-longa"),/Link inválido/);
 });
 
-test("telefone e nascimento criam somente sessão restrita ao portal",async()=>{
- const {api,calls}=sandbox();const result=await api.loginPhone("(47) 99999-0000","1997-02-03");
+test("CPF e nascimento criam somente sessão restrita ao portal",async()=>{
+ const {api,calls}=sandbox();const result=await api.loginPhone("123.456.789-00","1997-02-03");
  assert.equal(result.name,"Cliente");
- assert.deepEqual(calls[0].data,{phone:"(47) 99999-0000",birth:"1997-02-03"});
+ assert.deepEqual(calls[0].data,{cpf:"12345678900",birth:"1997-02-03",pin:""});
  assert.equal(calls[1].data.token,"a".repeat(64));
  assert.equal(calls[1].opts.headers.Authorization,undefined);
  assert.ok(calls.every(c=>!c.url.includes("/auth/")));
@@ -104,21 +104,21 @@ test("telefone e nascimento criam somente sessão restrita ao portal",async()=>{
  assert.equal(calls.at(-1).data.action,"logout");
  await assert.rejects(api.rpc("mine"),/login/);
 });
-test("falha de telefone/nascimento não lê dados",async()=>{
+test("falha de CPF/nascimento não lê dados",async()=>{
  const {api,calls}=sandbox({denied:true});
- await assert.rejects(api.loginPhone("47999990000","1997-02-04"),/Não foi possível entrar/);
+ await assert.rejects(api.loginPhone("12345678900","1997-02-04"),/Confira os dados e o código/);
  assert.equal(api.hasSession(),false);
  assert.equal(calls.length,1);
 });
-test("token expirado encerra sessão de telefone",async()=>{
- const {api}=sandbox();await api.loginPhone("47999990000","1997-02-03");
+test("token expirado encerra sessão de CPF",async()=>{
+ const {api}=sandbox();await api.loginPhone("12345678900","1997-02-03");
  await assert.rejects(api.rpc("expired"),/Sessão encerrada/);assert.equal(api.hasSession(),false);
 });
 
-test("link de recibo exige sessão telefônica e envia somente chave de compartilhamento e credencial",async()=>{
+test("link de recibo exige sessão de CPF e envia somente chave de compartilhamento e credencial",async()=>{
  const {api,calls}=sandbox(),key="b".repeat(64);
- await assert.rejects(api.sharedReceipt(key),/telefone/);
- await api.loginPhone("+5547999990000","1990-01-01");
+ await assert.rejects(api.sharedReceipt(key),/CPF/);
+ await api.loginPhone("12345678900","1990-01-01");
  await assert.rejects(api.sharedReceipt("bad"),/inválido/);
  const receipt=await api.sharedReceipt(key);assert.equal(receipt.client_name,"Fixture");
  assert.equal(calls.at(-1).data.key,key);assert.equal(calls.at(-1).data.phone_session,"a".repeat(64));assert.equal(calls.at(-1).data.client_id,undefined);
@@ -137,27 +137,27 @@ test("abrir link de recibo renderiza login e remove a chave da barra de endereç
 
 test("login usa seletores explícitos de dia, mês e ano, preservando a ordem em qualquer idioma",async()=>{
  const clientSource=fs.readFileSync(path.join(__dirname,"../../client/public/studio/cliente.js"),"utf8");
- const form={elements:{phone:{addEventListener(){}}},onsubmit:null,querySelectorAll:()=>[]};
+ const form={elements:{cpf:{}},onsubmit:null,querySelectorAll:()=>[],querySelector:()=>null};
  const button={onclick:null},status={textContent:""},root={innerHTML:"",querySelector:q=>q==="form"?form:button};
- let values={phone:"+5547999990000",birth_day:"4",birth_month:"11",birth_year:"1997"},attempts=[];
- const ctx={document:{getElementById:id=>id==="customer-message"?status:root},window:{PintartPortal:{loginPhone:async(...args)=>{attempts.push(args);throw Error("fim do teste")}},history:{replaceState(){}}},location:{hash:"",pathname:"/studio/cliente.html",search:""},URLSearchParams,Date,JSON,Error,Promise,FormData:function(){this.get=k=>values[k]}};
+ let values={cpf:"12345678900",pin:"",birth_day:"4",birth_month:"11",birth_year:"1997"},attempts=[];
+ const ctx={document:{getElementById:id=>id==="customer-message"?status:root},window:{PintartPortal:{loginPhone:async(...args)=>{attempts.push(args);throw Error("fim do teste")}},history:{replaceState(){}}},location:{hash:"",pathname:"/studio/cliente.html",search:""},URLSearchParams,Date,JSON,Error,Promise,performance:{getEntriesByType:()=>[]},FormData:function(){this.get=k=>values[k]}};
  vm.runInNewContext(clientSource,ctx);
  assert.match(root.innerHTML,/name="birth_day"/);
  assert.match(root.innerHTML,/name="birth_month"/);
  assert.match(root.innerHTML,/name="birth_year"/);
  assert.match(root.innerHTML,/<option value="11">Novembro<\/option>/);
  const submit=async()=>{form.onsubmit({preventDefault(){}});await new Promise(resolve=>setImmediate(resolve))};
- await submit();assert.deepEqual(attempts,[["+5547999990000","1997-11-04"]]);
+ await submit();assert.deepEqual(attempts,[["12345678900","1997-11-04",""]]);
  values.birth_day="31";values.birth_month="2";await submit();
  assert.equal(attempts.length,1);assert.match(status.textContent,/data de nascimento válida/);
  values.birth_day="29";values.birth_year="2000";await submit();
- assert.deepEqual(attempts.at(-1),["+5547999990000","2000-02-29"]);
+ assert.deepEqual(attempts.at(-1),["12345678900","2000-02-29",""]);
  values.birth_year="2001";await submit();assert.equal(attempts.length,2);
  values.birth_year="2099";await submit();assert.equal(attempts.length,2);
 });
 
 test("entrada da aluna confirma código no servidor com sessão do próprio cadastro",async()=>{
- const {api,calls}=sandbox();const result=await api.loginStudent("+5547990000011","1990-01-01"," pta-"+"a".repeat(20)+" ");
+ const {api,calls}=sandbox();const result=await api.loginStudent("12345678900","1990-01-01"," pta-"+"a".repeat(20)+" ");
  assert.equal(result.name,"Cliente");assert.equal(api.hasSession(),true);
  const access=calls.find(c=>c.url.endsWith("/rpc/pintart_academy"));
  assert.deepEqual(access.data,{token:"a".repeat(64),action:"student_access",args:{code:"PTA-"+"A".repeat(20)}});
@@ -166,9 +166,17 @@ test("entrada da aluna confirma código no servidor com sessão do próprio cada
 test("código incompatível, identidade errada ou sessão expirada não deixam sessão da aluna aberta",async()=>{
  for(const options of [{},{denied:true},{studentExpired:true}]){
   const {api,calls}=sandbox(options);
-  await assert.rejects(api.loginStudent("+5547990000011","1990-01-01","PTA-"+"B".repeat(20)),/Confira o código, o telefone e a data de nascimento/);
+  await assert.rejects(api.loginStudent("12345678900","1990-01-01","PTA-"+"B".repeat(20)),/Confira o código, o CPF e a data de nascimento/);
   assert.equal(api.hasSession(),false);
   if(!options.denied&&!options.studentExpired)assert.equal(calls.at(-1).data.action,"logout");
-  await assert.rejects(api.academy("list"),/Entre com seu telefone/);
+  await assert.rejects(api.academy("list"),/Entre com seu CPF/);
  }
+});
+
+test("primeiro acesso da aluna revela solicitação de código sem autenticar antes da confirmação",async()=>{
+ const {api,calls}=sandbox({firstAccessWaiting:true});
+ await assert.rejects(api.loginStudent("12345678900","1990-01-01","PTA-"+"A".repeat(20)),/Se os dados estiverem corretos/);
+ assert.equal(api.hasSession(),false);assert.ok(!calls.some(x=>x.url.endsWith("/rpc/pintart_academy")));
+ await api.loginStudent("12345678900","1990-01-01","PTA-"+"A".repeat(20),"123456");
+ assert.equal(api.hasSession(),true);assert.equal(calls.find(c=>c.data?.pin==="123456").data.cpf,"12345678900");
 });

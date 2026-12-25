@@ -63,14 +63,35 @@
   function overdueClientEntries(state,cid,today){
     return (state.ledger||[]).filter(x=>x.clientId===cid&&x.type==="Entrada"&&x.status==="Pendente"&&isDate(x.date)&&x.date<today&&Number(x.amount)>0);
   }
-  function bookingQuote(state,clientId,serviceId,date,extras){
+  function compatibleAddons(state,serviceId){
+    const primary=state.services.find(x=>x.id===serviceId&&x.active&&!x.addonOnly);
+    if(!primary)return [];
+    const ids=Array.isArray(primary.allowedAddons)?primary.allowedAddons:[];
+    return state.services.filter(x=>x.active&&!x.archivedAt&&x.addonOnly===true&&ids.includes(x.id)&&x.id!==serviceId);
+  }
+  function addonLines(state,serviceId,date,selection=[]){
+    if(!Array.isArray(selection)||selection.length>30)throw Error("Lista de adicionais inválida.");
+    const eligible=compatibleAddons(state,serviceId),seen=new Set();
+    return selection.map(row=>{
+      const a=eligible.find(x=>x.id===row.id);
+      if(!a||seen.has(a.id))throw Error("Adicional não compatível com o procedimento.");
+      seen.add(a.id);
+      const qty=number(row.qty,"Quantidade do adicional",1,number(a.addonMax||1,"Limite de quantidade",1,20,true),true);
+      return {id:a.id,name:a.name,qty,unitPrice:roundMoney(effectivePrice(state,a,date)),unitDuration:number(a.duration,"Duração do adicional",5,1440,true),recipe:a.recipe||"",kit:a.kit||""};
+    }).sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
+  }
+  function addonTotals(lines){
+    return {price:roundMoney(lines.reduce((sum,x)=>sum+Number(x.unitPrice)*Number(x.qty),0)),duration:lines.reduce((sum,x)=>sum+Number(x.unitDuration)*Number(x.qty),0)};
+  }
+  function bookingQuote(state,clientId,serviceId,date,extras,selection=[]){
     if(!isDate(date))throw Error("Data inválida.");
-    const client=state.clients.find(c=>c.id===clientId),service=state.services.find(s=>s.id===serviceId&&s.active);
+    const client=state.clients.find(c=>c.id===clientId),service=state.services.find(s=>s.id===serviceId&&s.active&&!s.addonOnly);
     if(!client||!service)throw Error("Selecione uma cliente e um serviço ativo.");
     extras=number(extras,"Reparos",0,10,true);
-    const duration=number(client.custom?.[service.id]??(Number(service.duration)+noteExtraMinutes(client.notes,service.name)),"Duração",5,1440,true)+10*extras;
+    const addons=addonLines(state,serviceId,date,selection),additional=addonTotals(addons);
+    const duration=number(client.custom?.[service.id]??(Number(service.duration)+noteExtraMinutes(client.notes,service.name)),"Duração",5,1440,true)+10*extras+additional.duration;
     if(duration>1440)throw Error("Duração excede um dia.");
-    return {duration, price:roundMoney(effectivePrice(state,service,date)+20*extras)};
+    return {duration, price:roundMoney(effectivePrice(state,service,date)+20*extras+additional.price),...(selection.length?{addons}: {})};
   }
   const dayNames=["Domingo","Segunda","Terça","Quarta","Quinta","Sexta","Sábado"];
   const normalizedDay=v=>String(v||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/-feira/g,"").trim();
@@ -78,25 +99,37 @@
     const names=String(cfg.days||"").replace(/\s+e\s+/gi,",").split(",").map(normalizedDay);
     return names.length&&names.every(n=>dayNames.map(normalizedDay).includes(n))?names:null;
   }
+  function periodsOf(row){
+    return Array.isArray(row?.periods)&&row.periods.length?row.periods.map(x=>({start:x.start,end:x.end})):[{start:row?.start||"09:00",end:row?.end||"18:00"}];
+  }
+  function normalizeWorkDay(row,label="dia"){
+    if(typeof row?.enabled!=="boolean")throw Error("Confira o funcionamento de "+label+".");
+    const periods=Array.isArray(row.periods)?row.periods.map(x=>({start:x.start,end:x.end})):periodsOf(row);
+    if(!periods.length||periods.length>8)throw Error("Configure de um a oito períodos em "+label+".");
+    for(const r of periods)if(minutes(r.end)<=minutes(r.start))throw Error("O encerramento deve ser depois da abertura em "+label+".");
+    periods.sort((a,b)=>a.start.localeCompare(b.start));
+    for(let i=1;i<periods.length;i++)if(periods[i].start<=periods[i-1].end)throw Error("Os períodos de "+label+" se sobrepõem ou são consecutivos. Use horários separados ou combine em um período.");
+    return {enabled:row.enabled,start:periods[0].start,end:periods.at(-1).end,periods};
+  }
   function weeklyHours(cfg){
     const legacy=legacyDays(cfg)||[];
-    return dayNames.map((name,i)=>cfg.weeklyHours?.[i]||{enabled:legacy.includes(normalizedDay(name)),start:cfg.start||"09:00",end:cfg.end||"18:00"});
+    return dayNames.map((name,i)=>{const row=cfg.weeklyHours?.[i]||{enabled:legacy.includes(normalizedDay(name)),start:cfg.start||"09:00",end:cfg.end||"18:00"};return {...row,periods:periodsOf(row)}});
   }
   function workHours(cfg,date,legacyManual=false){
     if(!isDate(date))throw Error("Data inválida.");
     const exception=(cfg.agendaExceptions||[]).find(x=>x.date===date);
-    if(exception)return exception.enabled?{start:exception.start,end:exception.end}:null;
-    if(!cfg.weeklyHours&&legacyManual)return {start:cfg.start,end:cfg.end};
+    if(exception)return exception.enabled?{start:exception.start,end:exception.end,periods:periodsOf(exception)}:null;
+    if(!cfg.weeklyHours&&legacyManual)return {start:cfg.start,end:cfg.end,periods:periodsOf(cfg)};
     const x=weeklyHours(cfg)[new Date(date+"T12:00:00Z").getUTCDay()];
-    return x.enabled?{start:x.start,end:x.end}:null;
+    return x.enabled?{start:x.start,end:x.end,periods:periodsOf(x)}:null;
+  }
+  function fitsWorkPeriod(cfg,date,start,duration,legacyManual=false){
+    const h=workHours(cfg,date,legacyManual);
+    return !!h&&h.periods.some(r=>start>=minutes(r.start)&&start+duration<=minutes(r.end));
   }
   function normalizeWeeklyHours(rows,cfg){
     if(!Array.isArray(rows)||rows.length!==7)throw Error("Configure os sete dias da semana.");
-    const result={};
-    rows.forEach((x,i)=>{
-      if(typeof x.enabled!=="boolean"||minutes(x.end)<=minutes(x.start))throw Error("Horário inválido em "+dayNames[i]+".");
-      result[i]={enabled:x.enabled,start:x.start,end:x.end};
-    });
+    const result={};rows.forEach((x,i)=>{result[i]=normalizeWorkDay(x,dayNames[i])});
     const open=Object.values(result).filter(x=>x.enabled);
     return {weeklyHours:result,days:dayNames.filter((_,i)=>result[i].enabled).join(", "),start:open.length?open.map(x=>x.start).sort()[0]:cfg.start,end:open.length?open.map(x=>x.end).sort().at(-1):cfg.end};
   }
@@ -117,14 +150,25 @@
   function dayCapacity(state,d){
     const h=workHours(state.settings,d);
     if(!h)return 0;
-    const start=minutes(h.start),end=minutes(h.end);
-    return Math.max(0,end-start-blocksOn(state,d).reduce((n,b)=>n+Math.max(0,Math.min(end,minutes(b.end))-Math.max(start,minutes(b.start))),0));
+    return h.periods.reduce((n,r)=>{const start=minutes(r.start),end=minutes(r.end);return n+Math.max(0,end-start-blocksOn(state,d).reduce((v,b)=>v+Math.max(0,Math.min(end,minutes(b.end))-Math.max(start,minutes(b.start))),0))},0);
+  }
+  // Administrative-only preflight: the server separately verifies MFA and authorization.
+  function adminSlotWarnings(state,appointment,ignoreId){
+    const start=minutes(appointment.time),duration=number(appointment.duration,"Duração",5,1440,true);
+    if(!isDate(appointment.date))throw Error("Data inválida.");
+    if(start+duration>1440)throw Error("O atendimento deve terminar no mesmo dia.");
+    if(blocked(state,appointment.date,start,start+duration))throw Error("Horário bloqueado por compromisso pessoal. Altere o bloqueio para prosseguir.");
+    const warnings=[];
+    if(!fitsWorkPeriod(state.settings,appointment.date,start,duration,false))warnings.push("Fora do expediente ou durante um intervalo.");
+    const conflicts=state.appointments.filter(a=>a.id!==ignoreId&&a.date===appointment.date&&activeStatuses.has(a.status)&&minutes(a.time)<start+duration&&minutes(a.time)+Number(a.duration)>start);
+    if(conflicts.length)warnings.push("Sobreposição com "+conflicts.length+" atendimento(s) já reservado(s).");
+    return warnings;
   }
   function checkSlot(state,appointment,ignoreId,preserveExistingHours=false){
     const start=minutes(appointment.time),duration=number(appointment.duration,"Duração",5,1440,true);
     if(!isDate(appointment.date))throw Error("Data inválida.");
-    const hours=workHours(state.settings,appointment.date,true);
-    if(!preserveExistingHours&&(!hours||start<minutes(hours.start)||start+duration>minutes(hours.end)))throw Error("O procedimento não cabe no horário de atendimento deste dia.");
+    if(start+duration>1440)throw Error("O atendimento deve terminar no mesmo dia.");
+    if(!preserveExistingHours&&!fitsWorkPeriod(state.settings,appointment.date,start,duration,true))throw Error("O procedimento não cabe no horário de atendimento deste dia. Ele precisa caber inteiro em um período, sem atravessar intervalos.");
     if(blocked(state,appointment.date,start,start+duration))throw Error("Horário bloqueado por compromisso pessoal.");
     if(state.appointments.some(a=>a.id!==ignoreId&&a.date===appointment.date&&activeStatuses.has(a.status)&&minutes(a.time)<start+duration&&minutes(a.time)+Number(a.duration)>start))throw Error("Conflito de horário. Escolha outra vaga.");
   }
@@ -171,7 +215,7 @@
     if(!["Confirmado","Cancelado","No show"].includes(target))throw Error("Status inválido.");
     if(target==="Confirmado"){
       if(Number(a.portalSignalRequired||0)>pixAdvance(draft,aid).received)throw Error("Confirme o recebimento do sinal exigido antes de confirmar.");
-      checkSlot(draft,a,aid,!!draft.settings.weeklyHours);
+      adminSlotWarnings(draft,a,aid); // A pre-booked slot already occupies the agenda.
     }
     if(["Cancelado","No show"].includes(target)&&pixAdvance(draft,aid).received>0)throw Error("Existe sinal recebido. Registre o estorno integral após conferência no banco antes de cancelar ou marcar falta.");
     if(["Cancelado","No show"].includes(target)&&discount(a)>0){
@@ -280,43 +324,9 @@
     if(remaining===0&&advance>0)method="Pix";
     if(price===0&&discount(a)>0)method="Cashback";
     else if(method==="Cashback")throw Error("Cashback não é uma forma de receber dinheiro.");
-    const recipe=parseRecipe(s.recipe,draft.stock);
-    const extras=number(a.extras??0,"Reparos",0,10,true);
-    if(extras){
-      if(!s.repairStock||!draft.stock.some(p=>p.id===s.repairStock))throw Error("Configure o insumo utilizado nos reparos do serviço antes de concluir.");
-      const additional=quantity(number(s.repairConsumption,"Consumo por reparo",0.000001)*extras);
-      const existing=recipe.find(r=>r.pid===s.repairStock);
-      if(existing)existing.q=quantity(existing.q+additional);
-      else recipe.push({pid:s.repairStock,q:additional});
-    }
-    let cost=0;
-    if(s.kit){
-      const k=draft.kits.find(x=>x.id===s.kit);
-      if(!k)throw Error("Kit descartável não encontrado.");
-      for(const i of k.items||[])cost+=number(i.cost,"Preço do kit")/number(i.qty,"Quantidade do kit",0.000001)*number(i.consume,"Consumo do kit");
-    }
-    for(const {pid,q} of recipe){
-      const p=draft.stock.find(x=>x.id===pid);
-      if(p.trackPackages){if(usableStock(draft,p,today)<q)throw Error("Saldo válido insuficiente de "+p.name+".");continue;}
-      const pack=number(p.pack,"Embalagem",0.000001),sealed=number(p.sealed,"Embalagens lacradas",0,1000000,true),open=number(p.open,"Saldo aberto",0,pack);
-      if(quantity(open+sealed*pack)<q)throw Error("Saldo insuficiente de "+p.name+". Registre uma compra antes de concluir.");
-      cost+=q*number(p.cost,"Custo da embalagem")/pack;
-    }
-    for(const {pid,q} of recipe){
-      const p=draft.stock.find(x=>x.id===pid);
-      if(p.trackPackages){cost+=consumeTracked(draft,p,q,{today,id,aid,clientName:c.name});continue;}
-      if(q<=p.open)p.open=quantity(p.open-q);
-      else {
-        const need=quantity(q-p.open);
-        const opened=Math.ceil((need-1e-9)/p.pack);
-        if(opened>p.sealed)throw Error("Saldo insuficiente de "+p.name+".");
-        p.sealed-=opened;
-        p.open=quantity(Math.max(0,opened*p.pack-need));
-        draft.movements.push({id:id(),date:today,product:p.id,type:"Abertura",qty:quantity(opened*p.pack),note:"Abertura de "+opened+" embalagem(ns) por atendimento",appointmentId:aid});
-      }
-      draft.movements.push({id:id(),date:today,product:p.id,type:"Baixa",qty:q,note:"Atendimento "+c.name,appointmentId:aid});
-    }
-    a.cost=roundMoney(cost);a.status="Concluído";a.completedAt=today;a.paymentMethod=method;
+    // Cost is required by the legacy schema. Materials are recorded separately.
+    // The agenda never reads or changes stock, packages, recipes or the cost book.
+    a.cost=0;a.status="Concluído";a.completedAt=today;a.paymentMethod=method;
     if(!s.secondary&&s.maintenance>0&&(!c.last||a.date>c.last))c.last=a.date;
     if(draft.settings.loyalty)c.cashback=roundMoney(number(c.cashback??0,"Cashback")+price*number(draft.settings.cashback,"Percentual",0,100)/100);
     draft.ledger.push({id:id(),date:today,type:"Entrada",desc:(advance>0?"Saldo: ":"")+s.name+" · "+c.name,cat:"Serviços",amount:remaining,status:"Pago",method,appointmentId:aid});
@@ -533,21 +543,159 @@
     const historical=(state.appointments||[]).filter(a=>a.status==="Concluído"&&isDate(a.completedAt)&&a.completedAt<=today&&isDate(a.date)&&a.date<=today);
     const earliest=new Map();
     for(const a of historical){const visit=a.date>a.completedAt?a.date:a.completedAt;if(!earliest.has(a.client)||visit<earliest.get(a.client))earliest.set(a.client,visit)}
-    let occupied=0, recurrent=0;
-    for(const a of appointments){
-      if(!enabled.has(a.date))continue;
-      const h=workHours(cfg,a.date),start=minutes(h.start),end=minutes(h.end);
-      const t=minutes(a.time),used=Math.max(0,Math.min(end,t+Number(a.duration||0))-Math.max(start,t));
-      occupied+=used;
-      if(earliest.has(a.client)&&earliest.get(a.client)<a.date)recurrent+=used;
+    // Merge overlapping intervals before counting occupied minutes.
+    const unionMinutes=slots=>{
+      const sorted=slots.filter(x=>x[1]>x[0]).sort((a,b)=>a[0]-b[0]);let total=0,start=-1,end=-1;
+      for(const [a,b] of sorted){if(a>end){total+=Math.max(0,end-start);start=a;end=b;}else end=Math.max(end,b);}
+      return total+Math.max(0,end-start);
+    };
+    let occupied=0,recurrent=0;
+    for(const d of enabled){
+      const h=workHours(cfg,d),all=[],repeat=[];
+      for(const a of appointments.filter(a=>a.date===d)){
+        const t=minutes(a.time);
+        for(const r of h.periods){
+          const span=[Math.max(minutes(r.start),t),Math.min(minutes(r.end),t+Number(a.duration||0))];
+          all.push(span);
+          if(earliest.has(a.client)&&earliest.get(a.client)<a.date)repeat.push(span);
+        }
+      }
+      occupied+=unionMinutes(all);recurrent+=unionMinutes(repeat);
     }
     const capacity=week.reduce((n,d)=>n+dayCapacity(state,d),0);
     const future=new Set((state.appointments||[]).filter(a=>a.date>=today&&["Pendente","Confirmado"].includes(a.status)).map(a=>a.client));
     const followUp=(state.clients||[]).filter(c=>recurring.has(c.id)&&!future.has(c.id));
     return {valid,capacity,occupied,recurrent,occupation:capacity?Math.round(100*occupied/capacity):0,recurringOccupation:capacity?Math.round(100*recurrent/capacity):0,scheduled:appointments.length,followUp};
   }
-  return {dayNames,weeklyHours,workHours,normalizeWeeklyHours,blocksOn,blocked,validateBlock,dayCapacity,expenseCategories,paymentDetails,fixedDue,fixedOccurrences,fixedReminders,centers,costCenter,adjustableReceipt,adjustmentBalance,addFinanceAdjustment,recurringClients,agendaMetrics,methods,discount,netPrice,number,isDate,minutes,roundMoney,effectivePrice,parseRecipe,bookingQuote,noteExtraMinutes,paymentAttention,overdueClientEntries,checkSlot,pixAdvance,recordPixAdvance,refundPixAdvance,changeStatus,completeAppointment,registerPurchase,safeCsvCell,validMonth,monthlyFinance,monthlyFinanceCSV,packageRows,usablePackage,usableStock,stockValue,activateTracking,openTrackedPackage,discardPackage};
+  // Management-only costing. No appointment, stock or payment mutations.
+  const costBook=state=>({lots:Array.isArray(state.costControl?.lots)?state.costControl.lots:[],visits:Array.isArray(state.costControl?.visits)?state.costControl.visits:[]});
+  // The technical sheet is the source of truth for actual appointment consumption.
+  // Derive the record, instead of copying it into a second mutable ledger.
+  function effectiveCostVisits(state){
+    const book=costBook(state), visits=book.visits.slice(), seen=new Set();
+    const appointments=new Map((state.appointments||[]).map(a=>[a.id,a]));
+    for(const r of state.exam||[]){
+      const a=appointments.get(r.appointment);
+      if(!a||a.status!=="Concluído"||seen.has(a.id)||!Array.isArray(r.protocol?.items))continue;
+      seen.add(a.id);
+      const grouped=new Map();
+      for(const row of r.protocol.items){
+        if(!row.lotId)continue;
+        const qty=Number.isFinite(row.qty)&&row.qty>0?row.qty:null;
+        const item=grouped.get(row.lotId);
+        if(!item)grouped.set(row.lotId,{lotId:row.lotId,qty,occurrence:row.occurrence||"",stage:row.stage||""});
+        else {
+          item.qty=item.qty===null||qty===null?null:item.qty+qty;
+          item.occurrence=[item.occurrence,row.occurrence].filter(Boolean).join(" · ");
+          item.stage=[item.stage,row.stage].filter(Boolean).join(" · ");
+        }
+      }
+      if(!grouped.size)continue;
+      const c=(state.clients||[]).find(x=>x.id===a.client),s=(state.services||[]).find(x=>x.id===a.service);
+      visits.push({id:"technical-"+a.id,appointment:a.id,source:"technical",client:c?.name||"Cliente removida",procedure:s?.name||"Procedimento",date:a.date,charge:typeof a.price==="number"?netPrice(a):null,notes:r.notes||"",items:[...grouped.values()]});
+    }
+    return visits;
+  }
+  function costDate(value,today,label){
+    if(!isDate(value)||value>today)throw Error(label+" inválida ou futura.");
+    return value;
+  }
+  function costText(value,label,max,required=false){
+    const t=String(value||"").trim();
+    if((required&&!t)||t.length>max)throw Error(label+" inválido.");
+    return t;
+  }
+  function costLotStats(state,lot){
+    const uses=effectiveCostVisits(state).flatMap(v=>v.items.filter(i=>i.lotId===lot.id).map(i=>({visit:v,item:i})));
+    const measured=uses.filter(x=>x.item.qty!==null);
+    const measuredQty=measured.reduce((sum,x)=>sum+x.item.qty,0);
+    const visits=lot.closedOn?lot.totalVisits:uses.length;
+    const review=(lot.qty!=null&&measuredQty>lot.qty+1e-8)||(lot.closedOn&&uses.length>lot.totalVisits)||uses.some(x=>(lot.acquiredOn&&x.visit.date<lot.acquiredOn)||(lot.closedOn&&x.visit.date>lot.closedOn));
+    const unit=lot.cost!=null&&lot.qty!=null&&lot.qty>0?lot.cost/lot.qty:null;
+    const unmeasuredCount=visits-measured.length;
+    const remainingCost=lot.cost!=null&&(!measured.length||unit!==null)?Math.max(0,lot.cost-measuredQty*(unit??0)):null;
+    const estimatedUse=!review&&lot.closedOn&&unmeasuredCount>0&&remainingCost!==null?remainingCost/unmeasuredCount:null;
+    return {uses:uses.length,measuredQty,visits,unit,review,average:!review&&lot.closedOn&&visits>0&&lot.cost!=null?lot.cost/visits:null,averageQty:!review&&lot.closedOn&&visits>0&&lot.qty!=null?lot.qty/visits:null,estimatedUse};
+  }
+  function traceCostLot(state,lotId){
+    const book=costBook(state),lot=book.lots.find(x=>x.id===lotId);
+    if(!lot)return {lot:null,lots:[],uses:[]};
+    const normalized=v=>String(v||"").trim().toLocaleLowerCase("pt-BR");
+    const matches=lot.batch?book.lots.filter(x=>["batch","name","brand","color"].every(k=>normalized(x[k])===normalized(lot[k]))):[lot];
+    const ids=new Set(matches.map(x=>x.id));
+    const uses=effectiveCostVisits(state).flatMap(visit=>visit.items.filter(item=>ids.has(item.lotId)).map(item=>({visit,item,lot:matches.find(x=>x.id===item.lotId)})));
+    return {lot,lots:matches,uses};
+  }
+  function validateCostBook(state){
+    const book=costBook(state);
+    for(const lot of book.lots){
+      const stats=costLotStats({...state,exam:[]},lot);
+      if(lot.qty!=null&&stats.measuredQty>lot.qty+1e-8)throw Error("Consumo medido acima da quantidade cadastrada em "+lot.name+".");
+      if(lot.closedOn&&stats.uses>lot.totalVisits)throw Error("O rendimento total de "+lot.name+" é menor que os registros de consumo.");
+    }
+    for(const visit of book.visits)for(const item of visit.items){
+      const lot=book.lots.find(x=>x.id===item.lotId);
+      if(!lot||(lot.acquiredOn&&visit.date<lot.acquiredOn)||(lot.closedOn&&visit.date>lot.closedOn))throw Error("A data de uso precisa estar dentro do período da embalagem.");
+    }
+    return state;
+  }
+  function saveCostLot(state,input,{id,today,lotId=""}){
+    const draft=clone(state),book=draft.costControl=costBook(draft);
+    const old=book.lots.find(x=>x.id===lotId);
+    if(lotId&&!old)throw Error("Embalagem não encontrada.");
+    const name=costText(input.name,"Nome do produto",150,true),brand=costText(input.brand,"Marca",100);
+    const unit=costText(input.unit,"Unidade",40),category=costText(input.category,"Categoria",100);
+    const color=costText(input.color,"Cor / referência",100),batch=costText(input.batch,"Lote",100),supplier=costText(input.supplier,"Fornecedor",150);
+    const qty=String(input.qty??"").trim()===""?null:number(input.qty,"Quantidade total",0.000001,1000000,unit==="un");
+    const cost=String(input.cost??"").trim()===""?null:roundMoney(number(input.cost,"Valor pago",0,1000000));
+    const acquiredOn=input.acquiredOn?costDate(input.acquiredOn,today,"Data da compra"):"";
+    const openedOn=input.openedOn?costDate(input.openedOn,today,"Data de abertura"):"",expiry=input.expiry||"";
+    if(expiry&&!isDate(expiry))throw Error("Validade inválida.");
+    if(acquiredOn&&openedOn&&openedOn<acquiredOn)throw Error("Abertura anterior à compra.");
+    if(old?.closedOn&&((acquiredOn&&acquiredOn>old.closedOn)||(openedOn&&openedOn>old.closedOn)))throw Error("Data posterior ao encerramento.");
+    const notes=costText(input.notes,"Observações do produto",500);
+    const lot={...old,id:old?.id||id(),name,brand,category,color,batch,supplier,unit,qty,cost,acquiredOn,openedOn,expiry,notes};
+    if(old)book.lots[book.lots.indexOf(old)]=lot;else book.lots.push(lot);
+    return validateCostBook(draft);
+  }
+  function closeCostLot(state,lotId,input,{today}){
+    const draft=clone(state),book=draft.costControl=costBook(draft),lot=book.lots.find(x=>x.id===lotId);
+    if(!lot)throw Error("Embalagem não encontrada.");
+    lot.closedOn=costDate(input.closedOn,today,"Data de encerramento");
+    if((lot.acquiredOn&&lot.closedOn<lot.acquiredOn)||(lot.openedOn&&lot.closedOn<lot.openedOn))throw Error("Encerramento anterior à compra.");
+    lot.totalVisits=number(input.totalVisits,"Total real de atendimentos",1,1000000,true);
+    return validateCostBook(draft);
+  }
+  function costVisitDetails(state,visit){
+    const book=costBook(state);
+    const rows=visit.items.map(item=>{
+      const lot=book.lots.find(x=>x.id===item.lotId);
+      if(!lot)return {...item,name:"Embalagem indisponível",cost:null};
+      const stats=costLotStats(state,lot);
+      return {...item,name:lot.name,brand:lot.brand,color:lot.color,batch:lot.batch,category:lot.category,unit:lot.unit,cost:stats.review?null:item.qty!==null?(stats.unit===null?null:item.qty*stats.unit):stats.estimatedUse};
+    });
+    const known=roundMoney(rows.reduce((sum,x)=>sum+(x.cost??0),0)),pending=rows.filter(x=>x.cost===null).length;
+    return {rows,known,pending,total:pending?null:known,balance:!pending&&visit.charge!==null?roundMoney(visit.charge-known):null};
+  }
+  function saveCostVisit(state,input,{id,today,visitId=""}){
+    const draft=clone(state),book=draft.costControl=costBook(draft),old=book.visits.find(x=>x.id===visitId);
+    if(visitId&&!old)throw Error("Registro de consumo não encontrado.");
+    const date=costDate(input.date,today,"Data do atendimento");
+    const client=costText(input.client,"Referência da cliente",150),procedure=costText(input.procedure,"Procedimento",150),notes=costText(input.notes,"Observação",500);
+    const charge=String(input.charge??"").trim()===""?null:roundMoney(number(input.charge,"Valor cobrado",0,1000000));
+    if(!Array.isArray(input.items)||input.items.length<1||input.items.length>100)throw Error("Informe ao menos um produto utilizado.");
+    const seen=new Set();
+    const items=input.items.map(item=>{
+      const lot=book.lots.find(x=>x.id===item.lotId);
+      if(!lot||seen.has(item.lotId))throw Error("Selecione cada embalagem uma única vez por registro.");
+      seen.add(item.lotId);
+      return {lotId:lot.id,qty:String(item.qty??"").trim()===""?null:number(item.qty,"Quantidade utilizada",0.000001,1000000,lot.unit==="un"),occurrence:costText(item.occurrence,"Ocorrência observada",500)};
+    });
+    const visit={id:old?.id||id(),date,client,procedure,charge,notes,items};
+    if(old)book.visits[book.visits.indexOf(old)]=visit;else book.visits.push(visit);
+    return validateCostBook(draft);
+  }
+  return {costBook,effectiveCostVisits,costLotStats,traceCostLot,saveCostLot,closeCostLot,costVisitDetails,saveCostVisit,dayNames,periodsOf,weeklyHours,workHours,fitsWorkPeriod,normalizeWorkDay,normalizeWeeklyHours,blocksOn,blocked,validateBlock,dayCapacity,expenseCategories,paymentDetails,fixedDue,fixedOccurrences,fixedReminders,centers,costCenter,adjustableReceipt,adjustmentBalance,addFinanceAdjustment,recurringClients,agendaMetrics,methods,discount,netPrice,number,isDate,minutes,roundMoney,effectivePrice,parseRecipe,bookingQuote,compatibleAddons,addonLines,addonTotals,noteExtraMinutes,paymentAttention,overdueClientEntries,checkSlot,adminSlotWarnings,pixAdvance,recordPixAdvance,refundPixAdvance,changeStatus,completeAppointment,registerPurchase,safeCsvCell,validMonth,monthlyFinance,monthlyFinanceCSV,packageRows,usablePackage,usableStock,stockValue,activateTracking,openTrackedPackage,discardPackage};
 });
-
 
 export default globalThis.StudioRules;

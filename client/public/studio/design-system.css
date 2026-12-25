@@ -360,3 +360,41 @@
   #customer-app .service-photo-actions{display:flex;flex-direction:column;align-items:stretch;gap:12px;margin-top:auto}
   #customer-app .service-photo-actions>.btn{width:100%;min-height:44px;margin:0;white-space:normal;max-width:100%}
 }
+
+/* UI spacing contract: keep independent groups, rows, and wrapping buttons clear.
+   Loaded last in both the admin and customer portal. */
+@media screen {
+  .control-stack{display:flex;flex-direction:column;align-items:stretch;gap:14px;min-width:0;margin:0 0 18px}
+  .control-stack > .actions,.control-stack > .tabs,.control-stack > .summary{margin:0}
+  .actions,.table-actions,.panel-actions,.dialog-footer,.calendar-head .actions,
+  .tabs,.category-list,.slot-options,#customer-app .customer-tabs,
+  #customer-app .editorial-actions,#customer-app .service-actions,#customer-app .service-photo-actions{
+    column-gap:12px;row-gap:12px;min-width:0;max-width:100%;align-content:start;
+  }
+  .actions,.table-actions,.panel-actions,.dialog-footer,.calendar-head .actions,
+  .category-list,.slot-options{flex-wrap:wrap}
+  .actions + .tabs,.actions + .actions,.tabs + .actions,.tabs + .tabs,
+  .actions + .category-list,.category-list + .actions,.customer-tabs + .actions,
+  .actions + .slot-options,.slot-options + .actions{margin-block-start:14px}
+  .control-stack > .actions + .tabs,.control-stack > .actions + .actions{margin-block-start:0}
+  .actions > .btn,.table-actions > .btn,.panel-actions > .btn,.tabs > .btn,
+  .category-list > button,.customer-tabs > .btn{
+    min-width:0;max-width:100%;height:auto;white-space:normal;overflow-wrap:anywhere;
+  }
+  .tabs > .btn,.care-filter > .btn{margin:0;min-height:42px;justify-content:center}
+  .care-filter{border-bottom:1px solid var(--line);padding-bottom:14px}
+  .tabs > .tab,.customer-tabs > .btn{margin:0}
+  #customer-app .portal .customer-tabs{margin-block:14px 22px}
+  #customer-app .card .actions + .actions,#customer-app .customer-detail .actions + .actions{margin-block-start:12px}
+  #customer-app .customer-record .actions,#customer-app .customer-record .btn{max-width:100%;min-width:0}
+  #customer-app .service-photo-actions > .btn,#customer-app .editorial-actions > .btn{margin:0}
+  .dialog-footer {row-gap:12px}
+}
+@media screen and (max-width:580px){
+  .control-stack{gap:12px}
+  .tabs,.care-filter{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .tabs > .btn,.tabs > .tab{width:100%;min-height:44px;padding:10px 8px}
+  .actions > .btn,.panel-actions > .btn,.table-actions > .btn{max-width:100%;height:auto}
+  #customer-app .customer-tabs{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  #customer-app .customer-tabs > .btn{width:100%;min-height:44px}
+}

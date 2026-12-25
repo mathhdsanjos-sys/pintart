@@ -89,5 +89,4 @@
  return Object.freeze({methods,number,date,money,summary,contact,draft,buildPdf});
 });
 
-
 export default globalThis.StudioReceipts;

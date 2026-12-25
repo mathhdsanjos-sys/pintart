@@ -631,7 +631,7 @@
    try{
      await api.beginInvitation(tokens);
      await api.logout();
-     loginPage("E-mail confirmado. Após a liberação do cadastro pelo estúdio, entre com seu telefone e data de nascimento.");
+     loginPage("E-mail confirmado. Após a liberação do cadastro pelo estúdio, entre com seu CPF e data de nascimento.");
    }catch(err){loginPage(err.message)}
  }
  if(inviteTokens)invitePage(inviteTokens);else if(new URLSearchParams(location.search).get("certificado")==="1")academyVerifyPage();else if(!receiptKey&&new URLSearchParams(location.search).get("aluna")==="1")studentLoginPage();else if(!receiptKey&&!fragment.has("error")&&performance.getEntriesByType("navigation")[0]?.type==="reload"&&api.resume)api.resume().then(data=>{if(!data)return loginPage();catalog=data;return showPage()}).catch(()=>loginPage());else loginPage(fragment.has("error")?"Link inválido ou expirado. Solicite outro ao estúdio.":"");

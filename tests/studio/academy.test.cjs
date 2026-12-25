@@ -79,10 +79,10 @@ test("área da aluna tem acesso dedicado e preserva a autenticação do cadastro
  const student=js.slice(js.indexOf("function studentLoginPage("),js.indexOf("const acceptanceItems"));
  assert.match(login,/id="student-entry"/);
  assert.doesNotMatch(login,/Validar certificado/);
- assert.match(student,/name="code"/);assert.match(student,/phoneField\(\)\+birthFields\(\)/);
- assert.match(student,/api.loginStudent\(f.get\("phone"\),birthValue\(f\),code\)/);
+ assert.match(student,/name="code"/);assert.match(student,/cpfField\(\)\+birthFields\(\)\+pinField\(\)/);
+ assert.match(student,/api.loginStudent\(f.get\("cpf"\),birthValue\(f\),code,f.get\("pin"\)\)/);
  assert.match(js,/if\(studentMode\)return showStudentWorkspace\(\)/);
- assert.match(portal,/const result=await loginPhone\(phone,birth\)/);
+ assert.match(portal,/const result=await loginPhone\(cpf,birth,pin\)/);
  assert.match(portal,/academy\("student_access",\{code:String/);
  assert.match(portal,/if\(access\?\.ok!==true\)throw Error\(generic\)/);
  assert.match(js,/Este é um código de aluna, não um código de certificado/);

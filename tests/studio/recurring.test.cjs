@@ -16,11 +16,11 @@ test("prévia considera duração adaptada, reservas pendentes e conflitos indiv
  s.appointments.push({id:"busy",date:rows[1].date,time:"15:15",duration:30,status:"Pendente"});
  const before=JSON.stringify(s);
  let v=rec.review(s,c,rows,[],today,"10:00",rules);
- assert.equal(v.valid,false);assert.equal(v.rows[0].duration,90);assert.equal(v.rows[1].issues.length,1);assert.equal(v.rows[0].issues.length,0);
+ assert.equal(v.valid,true);assert.equal(v.rows[0].duration,90);assert.equal(v.rows[1].issues.length,0);assert.match(v.rows[1].warnings.join(),/sobreposição com outro atendimento/);assert.equal(v.rows[0].issues.length,0);
  assert.match(v.rows[0].warnings.join(),/fora da abertura online/);
  rows[1].time="16:00";v=rec.review(s,c,rows,[],today,"10:00",rules);assert.equal(v.valid,true);
  assert.equal(JSON.stringify(s),before);
- rows[1].date=rows[0].date;rows[1].time="14:30";v=rec.review(s,c,rows,[],today,"10:00",rules);assert.equal(v.valid,false);assert.match(v.rows[0].issues.join(),/dentro da sequência/);
+ rows[1].date=rows[0].date;rows[1].time="14:30";v=rec.review(s,c,rows,[],today,"10:00",rules);assert.equal(v.valid,true);assert.match(v.rows[0].warnings.join(),/dentro da sequência/);
  assert.equal(rec.review(s,c,[],[],today,"10:00",rules).valid,false);
 });
 test("proposta individual preserva outros horários, preço e duração original",()=>{
