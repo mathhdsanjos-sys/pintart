@@ -92,7 +92,7 @@
  async function loginPhone(cpf,birth,pin,extra={}){
    await logout();
    const result=await http("/functions/v1/pintart-first-access",{...extra,cpf:String(cpf).replace(/[^0-9]/g,""),birth,pin:pin||""});
-   if(result?.waiting)throw Error("Se os dados estiverem corretos, confira o e-mail e informe o código abaixo. Ele vale por 10 minutos. Se não chegar, confira o spam e os dados ou fale com o estúdio.");
+   if(result?.waiting){const err=Error("Se os dados estiverem corretos, confira o e-mail e informe o código abaixo. Ele vale por 10 minutos. Se não chegar, confira o spam e os dados ou fale com o estúdio.");err.firstAccessPending=true;throw err}
    if(result?.error)throw Error("Não foi possível confirmar agora. Aguarde um minuto e tente novamente.");
    if(!result?.ok||! /^[a-f0-9]{64}$/.test(result.token))throw Error("Confira os dados e o código. Para solicitar outro, aguarde um minuto e envie com o código em branco.");
    phoneToken=result.token;
@@ -105,7 +105,7 @@
      const access=await academy("student_access",{code:String(code||"").trim().toUpperCase()});
      if(access?.ok!==true)throw Error(generic);
      return result;
-   }catch(err){await logout();throw Error(generic)}
+   }catch(err){await logout();if(err.firstAccessPending)throw err;throw Error(generic)}
  }
  async function publicTerms(){return http("/rest/v1/rpc/pintart_public_terms",{})}
  async function registerPhone({cpf,birth,pin,...extra}){

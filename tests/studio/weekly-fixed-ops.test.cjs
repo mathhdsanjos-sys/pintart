@@ -10,8 +10,8 @@ function state(){
 }
 test("horários específicos, bloqueios, limites exatos e dias fechados",()=>{
  const s=state();
- assert.deepEqual(R.workHours(s.settings,d),{start:"09:30",end:"12:30"});
- assert.deepEqual(R.workHours(s.settings,tue),{start:"14:00",end:"18:00"});
+ assert.deepEqual(R.workHours(s.settings,d),{start:"09:30",end:"12:30",periods:[{start:"09:30",end:"12:30"}]});
+ assert.deepEqual(R.workHours(s.settings,tue),{start:"14:00",end:"18:00",periods:[{start:"14:00",end:"18:00"}]});
  assert.equal(R.workHours(s.settings,wed),null);
  R.checkSlot(s,{date:d,time:"09:30",duration:60});R.checkSlot(s,{date:d,time:"11:30",duration:60});
  assert.throws(()=>R.checkSlot(s,{date:d,time:"10:00",duration:60}),/bloqueado/);
@@ -27,7 +27,7 @@ test("bloquear não cancela atendimento existente e recorrência respeita bloque
  const valid=R.validateBlock(s,{id:"n",title:" Pessoal ",date:tue,start:"00:00",end:"23:59"});
  assert.equal(valid.title,"Pessoal");
  const r=Rec.review(s,{client:"c",service:"s"},[{id:"n",date:d,time:"10:30"},{id:"m",date:wed,time:"09:30"}],[],"2026-12-20","00:00",R);
- assert.equal(r.valid,false);assert.match(r.rows[0].issues.join(" "),/compromisso pessoal/i);assert.match(r.rows[1].issues.join(" "),/Fora do horário/);
+ assert.equal(r.valid,false);assert.match(r.rows[0].issues.join(" "),/compromisso pessoal/i);assert.match(r.rows[1].warnings.join(" "),/fora do expediente/i);
 });
 test("pagamento híbrido é um lançamento e o relatório distribui sem dupla contagem",()=>{
  const payment=R.paymentDetails("Misto","100.00",{Pix:"65",Dinheiro:"35"});
@@ -55,7 +55,7 @@ test("vencimento 31 é ajustado ao último dia do mês, com lembrete e baixa sem
 });
 test("horário excepcional abre um dia fechado, fecha um dia habitual e respeita bloqueios",()=>{
  const s=state();s.settings.agendaExceptions=[{date:wed,enabled:true,start:"12:00",end:"15:00"},{date:tue,enabled:false,start:"09:00",end:"18:00"},{date:d,enabled:true,start:"10:00",end:"13:00"}];
- assert.deepEqual(R.workHours(s.settings,wed),{start:"12:00",end:"15:00"});assert.equal(R.dayCapacity(s,wed),180);
+ assert.deepEqual(R.workHours(s.settings,wed),{start:"12:00",end:"15:00",periods:[{start:"12:00",end:"15:00"}]});assert.equal(R.dayCapacity(s,wed),180);
  R.checkSlot(s,{date:wed,time:"12:00",duration:60});
  assert.throws(()=>R.checkSlot(s,{date:wed,time:"14:30",duration:60}),/horário de atendimento/);
  assert.equal(R.workHours(s.settings,tue),null);assert.equal(R.dayCapacity(s,tue),0);

@@ -1181,8 +1181,9 @@ function academyCommentForm(rid){
 }
 let automationRows=null,emailStatus=null,automationLoading=false;
 let relationshipRows=null,relationshipLoading=false,dailyReportData=null,dailyReportLoading=false,dailyHistoryFrom='',dailyHistoryTo='',dailyHistoryOffset=0,relationshipFilter='all',relationshipKind='all';
-const relationshipStates=[['all','Todas'],['pending','A enviar'],['sent','Envio registrado'],['dismissed','Dispensadas'],['unavailable','Sem autorização'],['closed','Encerradas']];
-function relationshipState(n){if(n.manual_sent_at)return 'sent';if(n.manual_dismissed_at)return 'dismissed';if(!n.active)return 'closed';return n.whatsapp_allowed?'pending':'unavailable'}
+const careRelationshipKinds=new Set(['birthday','post_application','retention']);
+const relationshipStates=[['all','Todas'],['pending','A enviar'],['sent','Envio registrado'],['dismissed','Dispensadas'],['unavailable','Sem autorização'],['care','Fila de pós-venda'],['closed','Encerradas']];
+function relationshipState(n){if(n.manual_sent_at)return 'sent';if(n.manual_dismissed_at)return 'dismissed';if(!n.active)return 'closed';if(careRelationshipKinds.has(n.kind))return 'care';return n.whatsapp_allowed?'pending':'unavailable'}
 function filteredRelationships(){
  return (relationshipRows||[]).filter(n=>(relationshipFilter==='all'||relationshipState(n)===relationshipFilter)&&(relationshipKind==='all'||n.kind===relationshipKind));
 }
@@ -1199,30 +1200,29 @@ function relationshipControls(){
  return '<div class="grid split">'+select('relationshipFilter','Situação do contato',relationshipStates,relationshipFilter)+select('relationshipKind','Tipo de aviso',options,relationshipKind)+'</div><div class="actions" style="margin:12px 0"><span class="small muted">'+selected.length+' '+(selected.length===1?'aviso':'avisos')+' nesta seleção · '+pending+' '+(pending===1?'contato':'contatos')+' a enviar</span>'+(pending?btn('Preparar próximo contato','relationshipNext','primary','message'):'')+'</div>';
 }
 function relationshipPanel(){
- const kinds=['birthday','post_application','retention'];
  const rows=relationshipRows===null?empty('Atualize para consultar as notificações.'):filteredRelationships().length?filteredRelationships().map(n=>{
-   const care=kinds.includes(n.kind),settled=n.manual_sent_at||n.manual_dismissed_at,actionable=n.active&&n.whatsapp_allowed&&!settled;
+   const care=careRelationshipKinds.has(n.kind),settled=n.manual_sent_at||n.manual_dismissed_at,actionable=relationshipState(n)==='pending';
    return '<div class="listrow"><div><strong>'+e(n.label)+' · '+e(n.title)+'</strong><p class="small muted">'+e(n.message)+'</p><p class="small muted">'+e(n.active?(n.read_at?'Lida no portal':'Disponível no portal · não lida'):'Encerrada ou substituída')+' · '+e(n.manual_sent_at?'Envio manual registrado':n.manual_dismissed_at?'Contato dispensado':care?'WhatsApp: fila de pós-venda':n.whatsapp_allowed?'WhatsApp manual disponível':'Sem consentimento ou telefone válido')+'</p></div><div class="actions">'+(actionable?btn('Preparar WhatsApp','relationshipPreview:'+n.id,'smallbtn','message'):'')+(n.active&&!settled&&!care?btn('Dispensar contato','relationshipDismiss:'+n.id,'smallbtn'):'')+'</div></div>';
  }).join(''):empty('Nenhuma notificação nesta seleção.');
  return panel('Notificações individuais','O portal recebe os avisos automaticamente; WhatsApp é manual e sujeito a consentimento. O histórico distingue leitura da cliente e envio registrado pela profissional.',relationshipControls()+rows,btn('Atualizar fila','relationshipRefresh','smallbtn','refresh'));
 }
 async function loadRelationships(action='list'){
- if(relationshipLoading||!state||!StudioCloud.hasSession())return;
+ if(relationshipLoading||!state||!StudioCloud.hasSession())return false;
  const epoch=workspaceEpoch;relationshipLoading=true;
- try{const r=await StudioCloud.relationship(action);if(epoch!==workspaceEpoch||!state)return;relationshipRows=Array.isArray(r.rows)?r.rows:[];if(relationshipKind!=='all'&&!relationshipRows.some(x=>x.kind===relationshipKind))relationshipKind='all';if(page==='automations')render()}
- catch(err){notify(err.message)}finally{relationshipLoading=false}
+ try{const r=await StudioCloud.relationship(action);if(epoch!==workspaceEpoch||!state||!StudioCloud.hasSession())return false;if(!Array.isArray(r?.rows))throw Error('Resposta inválida da fila de notificações.');relationshipRows=r.rows;if(relationshipKind!=='all'&&!relationshipRows.some(x=>x.kind===relationshipKind))relationshipKind='all';if(page==='automations')render();return true}
+ catch(err){notify(err.message);return false}finally{relationshipLoading=false}
 }
 async function relationshipPreview(rid){
  const epoch=workspaceEpoch;
  try{const r=await StudioCloud.relationship('preview',{id:rid});if(epoch!==workspaceEpoch||!state||!StudioCloud.hasSession())return;
  const text=r.message+'\n\nAcesse seu portal: '+new URL('./cliente.html',location.href).href;
- dialog('Preparar mensagem · '+r.label,'<p class="small muted">Revise a mensagem, abra o WhatsApp e envie. O sistema não confirma a entrega.</p><textarea id="relationship-message" rows="6">'+e(text)+'</textarea><div class="actions">'+btn('Abrir WhatsApp','relationshipWhats:'+rid,'primary','message')+'</div>'+check('confirmed','Confirmo que enviei manualmente.',false),async v=>{if(!v.confirmed)throw Error('Confirme somente após o envio.');await StudioCloud.relationship('sent',{id:rid,confirmed:true});close();notify('Envio manual registrado.');await loadRelationships()},'Registrar envio');
+ dialog('Preparar mensagem · '+r.label,'<p class="small muted">Revise a mensagem, abra o WhatsApp e envie. O sistema não confirma a entrega.</p><textarea id="relationship-message" rows="6">'+e(text)+'</textarea>'+whatsappDraftActions('relationship',rid)+check('confirmed','Confirmo que enviei manualmente.',false)+check('next','Preparar o próximo contato após registrar',false),async v=>{if(!v.confirmed)throw Error('Confirme somente após o envio.');await StudioCloud.relationship('sent',{id:rid,confirmed:true});close();notify('Envio manual registrado.');await loadRelationships();if(v.next)await nextWhatsApp()},'Registrar envio');
  }catch(err){notify(err.message)}
 }
 async function relationshipWhats(rid){
- const field=document.getElementById('relationship-message');if(!field)return;
+ const field=document.getElementById('relationship-message');if(!field)return;const epoch=workspaceEpoch;
  const target=window.open('about:blank','_blank');if(!target)return notify('Permita abrir uma nova aba para o WhatsApp.');target.opener=null;
- try{const r=await StudioCloud.relationship('preview',{id:rid});if(!/^\+55\d{10,11}$/.test(r.phone)||!field.isConnected||!StudioCloud.hasSession())throw Error('Contato indisponível.');target.location.href='https://wa.me/'+r.phone.slice(1)+'?text='+encodeURIComponent(field.value)}
+ try{const r=await StudioCloud.relationship('preview',{id:rid});if(epoch!==workspaceEpoch||!/^\+55\d{10,11}$/.test(r.phone)||!field.isConnected||!StudioCloud.hasSession())throw Error('Contato indisponível.');target.location.href='https://wa.me/'+r.phone.slice(1)+'?text='+encodeURIComponent(field.value)}
  catch(err){target.close();notify(err.message)}
 }
 async function relationshipDismiss(rid){if(!window.confirm('Dispensar apenas o contato manual? O aviso no portal continuará visível.'))return;try{await StudioCloud.relationship('dismiss',{id:rid});await loadRelationships();notify('Contato dispensado.')}catch(err){notify(err.message)}}
@@ -1355,7 +1355,38 @@ async function emailSetEnabled(enabled){
  if(enabled&&!window.confirm('Você recebeu o e-mail de teste na caixa de entrada e autoriza as notificações automáticas apenas às clientes que consentiram?'))return;
  try{await StudioCloud.emailTransport('config',{enabled});notify(enabled?'Envio comercial ativado.':'Envio comercial pausado.');await loadAutomation()}catch(err){notify(err.message)}
 }
-function automations(){return head('WhatsApp e automações','Configure réguas e mensagens para as clientes.',btn('Configurações','settingsPage','','settings'))+'<div class="callout info"><strong>WhatsApp manual.</strong> O envio por WhatsApp continua manual, sem API paga.</div>'+emailAutomationPanel()+carePanel()+paymentFollowUpPanel()+automationPanel()+relationshipPanel()+'<div class="grid split">'+state.rules.map(r=>'<div class="card itemcard"><div style="display:flex;justify-content:space-between;align-items:center"><div class="tile-icon">'+icon('message')+'</div><button class="switch '+(r.on?'on':'')+'" aria-label="Ativar '+e(r.name)+'" aria-pressed="'+r.on+'" data-act="toggleRule:'+r.id+'"></button></div><h3>'+e(r.name)+'</h3><p>'+e(r.when)+'</p><div style="background:#f5f7f9;border-radius:7px;padding:13px;margin-top:13px;font-size:13px">'+e(r.text)+'</div><div class="actions">'+btn('Editar mensagem','rule:'+r.id,'smallbtn','edit')+'</div></div>').join('')+'</div>'}
+let whatsappQueueLoading=false;
+function pendingWhatsApp(){
+ const followups=(careRows||[]).filter(r=>r.status==='ready'&&r.record_status==='open'&&!r.manual_sent).map(r=>({kind:'care',id:r.id,when:r.due_at||r.due_on||'',label:r.label}));
+ const notices=(relationshipRows||[]).filter(r=>relationshipState(r)==='pending').map(r=>({kind:'relationship',id:r.id,when:r.due_at||r.created_at||r.due_on||'',label:r.label}));
+ const seen=new Set();
+ return [...followups,...notices].filter(r=>{const key=r.kind+':'+r.id;if(seen.has(key))return false;seen.add(key);return true}).sort((a,b)=>String(a.when||'9999').localeCompare(String(b.when||'9999')));
+}
+function freeWhatsAppPanel(){
+ const queue=pendingWhatsApp(),loaded=careRows!==null&&relationshipRows!==null;
+ return panel('WhatsApp · modo gratuito','As tarefas e avisos são preparados automaticamente. Abra a conversa, confira o texto e confirme o envio no WhatsApp; nenhuma API paga ou cobrança é ativada.',
+ '<div class="control-stack"><div class="summary"><strong>'+ (loaded?queue.length+' contato(s) pronto(s) para envio':'Consultar fila de contatos')+'</strong><p>'+ (loaded?(queue.length?'A fila inclui apenas contatos aptos a serem preparados. O consentimento é conferido novamente antes de abrir a conversa.':'Nenhum contato apto nesta consulta. Mensagens agendadas continuam no banco.'):'Atualize para reunir notificações e acompanhamentos.')+'</p></div><div class="actions">'+btn('Preparar próximo contato','whatsappNext','primary','message')+btn('Atualizar contatos','whatsappRefresh','smallbtn','clock')+'</div></div>');
+}
+async function refreshWhatsAppQueue(){
+ if(whatsappQueueLoading||careLoading||relationshipLoading||automationLoading)return false;
+ whatsappQueueLoading=true;const epoch=workspaceEpoch;
+ try{if(!await loadRelationships('refresh')||epoch!==workspaceEpoch||!StudioCloud.hasSession())return false;if(!await refreshCare())return false;return epoch===workspaceEpoch&&StudioCloud.hasSession()&&careRows!==null&&relationshipRows!==null;}
+ finally{whatsappQueueLoading=false;if(page==='automations'&&state)render()}
+}
+async function nextWhatsApp(refresh=true){
+ if(refresh&&!await refreshWhatsAppQueue())return notify('Aguarde a atualização da fila e tente novamente.');
+ const next=pendingWhatsApp()[0];if(!next)return notify('Nenhum contato pronto para envio neste momento.');
+ return next.kind==='care'?carePreview(next.id):relationshipPreview(next.id);
+}
+function whatsappDraftActions(type,rid){
+ return '<div class="actions">'+btn('Abrir WhatsApp',type+'Whats:'+rid,'primary','message')+btn('Copiar mensagem','whatsappCopy:'+type,'smallbtn')+'</div>';
+}
+async function copyWhatsAppDraft(type){
+ if(!['care','relationship'].includes(type))return;
+ const field=document.getElementById(type+'-message');if(!field)return;
+ try{await navigator.clipboard.writeText(field.value);notify('Mensagem copiada.')}catch{field.focus();field.select();notify('Texto selecionado. Use copiar no navegador.')}
+}
+function automations(){return head('WhatsApp e automações','Configure réguas e mensagens para as clientes.',btn('Configurações','settingsPage','','settings'))+freeWhatsAppPanel()+emailAutomationPanel()+carePanel()+paymentFollowUpPanel()+automationPanel()+relationshipPanel()+'<div class="grid split">'+state.rules.map(r=>'<div class="card itemcard"><div style="display:flex;justify-content:space-between;align-items:center"><div class="tile-icon">'+icon('message')+'</div><button class="switch '+(r.on?'on':'')+'" aria-label="Ativar '+e(r.name)+'" aria-pressed="'+r.on+'" data-act="toggleRule:'+r.id+'"></button></div><h3>'+e(r.name)+'</h3><p>'+e(r.when)+'</p><div style="background:#f5f7f9;border-radius:7px;padding:13px;margin-top:13px;font-size:13px">'+e(r.text)+'</div><div class="actions">'+btn('Editar mensagem','rule:'+r.id,'smallbtn','edit')+'</div></div>').join('')+'</div>'}
 function termTopicsForm(){
  form('Termo de compromisso',area('topics','Um tópico por linha (cada item deve ser aceito separadamente)',(state.settings.portalTermTopics||[]).join('\n'))+'<div class="callout info field full">Cadastre apenas políticas reais do estúdio. Alterações exigirão novo aceite dos tópicos modificados. Deixe vazio se ainda não houver termo definido.</div>',async v=>{
   const topics=String(v.topics||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
@@ -1897,10 +1928,10 @@ function careRowsMarkup(rows){
 }
 function carePanel(){
  const rows=careRows===null?null:careRows.filter(r=>careFilter==='all'||(careFilter==='pending'?r.record_status==='open':careFilter==='attention'?r.outcomes?.at(-1)?.outcome==='needs_return':r.kind===careFilter));
- return panel('Pós-venda e relacionamento','As tarefas são programadas no banco; o WhatsApp fica manual e o envio deve ser confirmado por você.', '<div class="actions">'+btn('Configurar janela','careWindow','smallbtn','settings')+btn('Atualizar fila','careRefresh','smallbtn','clock')+'</div><div class="tabs care-filter">'+[['all','Todos'],['pending','Pendentes'],['attention','Atenção'],['post_application','Pós-aplicação'],['retention','Retenção'],['birthday','Aniversários']].map(([k,l])=>btn(l,'careFilter:'+k,careFilter===k?'smallbtn primary':'smallbtn')).join('')+'</div>'+(rows===null?empty('Atualize a fila para consultar os acompanhamentos.'):careRowsMarkup(rows)));
+ return panel('Pós-venda e relacionamento','As tarefas são programadas no banco; o WhatsApp fica manual e o envio deve ser confirmado por você.', '<div class="control-stack care-controls"><div class="actions">'+btn('Configurar janela','careWindow','smallbtn','settings')+btn('Atualizar fila','careRefresh','smallbtn','clock')+'</div><div class="tabs care-filter">'+[['all','Todos'],['pending','Pendentes'],['attention','Atenção'],['post_application','Pós-aplicação'],['retention','Retenção'],['birthday','Aniversários']].map(([k,l])=>btn(l,'careFilter:'+k,careFilter===k?'smallbtn primary':'smallbtn')).join('')+'</div></div>'+(rows===null?empty('Atualize a fila para consultar os acompanhamentos.'):careRowsMarkup(rows)));
 }
 async function refreshCare(cid=''){
- if(careLoading||!StudioCloud.hasSession()||StudioCloud.isBlocked())return;
+ if(careLoading||!StudioCloud.hasSession()||StudioCloud.isBlocked())return false;
  careLoading=true;const epoch=workspaceEpoch;
  try{
   if(!cid)await StudioCloud.careTask('refresh');
@@ -1908,8 +1939,8 @@ async function refreshCare(cid=''){
   if(epoch!==workspaceEpoch||!StudioCloud.hasSession())return;
   if(!Array.isArray(r))throw Error('Resposta de acompanhamento inválida.');
   if(cid)dialog('Acompanhamento · '+client(cid).name,careRowsMarkup(r)+'<div class="actions">'+btn('Voltar ao perfil','clientProfile:'+cid,'smallbtn')+'</div>',null);
-  else{careRows=r;if(page==='automations')render();}
- }catch(err){notify(err.message)}finally{careLoading=false}
+  else{careRows=r;if(page==='automations')render();}return true;
+ }catch(err){notify(err.message);return false}finally{careLoading=false}
 }
 function careWindow(){
  form('Horário de contato',field('start','Início',state.settings.careStart||'09:00','time','required')+field('end','Fim',state.settings.careEnd||'18:00','time','required')+'<p class="small muted field full">São horários de Brasília. Fora da janela, o envio sugerido aguarda o próximo período. Não altera sua agenda de atendimento.</p>',async v=>{if(v.start>=v.end)throw Error('O início deve ser anterior ao fim.');const draft=structuredClone(state);Object.assign(draft.settings,{careStart:v.start,careEnd:v.end});await masterCommit(draft,'Janela de contato salva.');});
@@ -1921,14 +1952,14 @@ async function carePreview(rid){
   if(epoch!==workspaceEpoch||!StudioCloud.hasSession())return;
   if(!/^\+55\d{10,11}$/.test(r.phone))throw Error('Telefone indisponível.');
   const message=String(r.message||'').replaceAll('{{link_agendamento}}',new URL('./cliente.html',location.href).href);
-  dialog('Preparar mensagem · '+r.label,'<p class="small muted">Revise a mensagem. Abra o WhatsApp, envie manualmente e só depois confirme o envio abaixo.</p><textarea id="care-message" rows="6">'+e(message)+'</textarea><div class="actions">'+btn('Abrir WhatsApp','careWhats:'+rid,'primary','message')+'</div>'+check('confirmed','Confirmo que enviei a mensagem à cliente',false),async v=>{if(!v.confirmed)throw Error('Confirme apenas depois de enviar.');await StudioCloud.careTask('sent',{id:rid,confirmed:true});close();notify('Envio manual registrado.');await refreshCare()},'Registrar envio');
+  dialog('Preparar mensagem · '+r.label,'<p class="small muted">Revise a mensagem. Abra o WhatsApp, envie manualmente e só depois confirme o envio abaixo.</p><textarea id="care-message" rows="6">'+e(message)+'</textarea>'+whatsappDraftActions('care',rid)+check('confirmed','Confirmo que enviei a mensagem à cliente',false)+check('next','Preparar o próximo contato após registrar',false),async v=>{if(!v.confirmed)throw Error('Confirme apenas depois de enviar.');await StudioCloud.careTask('sent',{id:rid,confirmed:true});close();notify('Envio manual registrado.');await refreshCare();if(v.next)await nextWhatsApp()},'Registrar envio');
  }catch(err){notify(err.message)}
 }
 async function careWhats(rid){
- const field=document.getElementById('care-message');if(!field)return;
+ const field=document.getElementById('care-message');if(!field)return;const epoch=workspaceEpoch;
  // Reserve a browser tab only in response to this click, then verify consent again.
  const target=window.open('about:blank','_blank');if(!target)return notify('Permita a abertura de uma nova aba e tente novamente.');target.opener=null;
- try{const r=await StudioCloud.careTask('preview',{id:rid});if(!/^\+55\d{10,11}$/.test(r.phone)||!StudioCloud.hasSession()||!field.isConnected)throw Error('Mensagem indisponível.');target.location.href='https://wa.me/'+r.phone.slice(1)+'?text='+encodeURIComponent(field.value);}
+ try{const r=await StudioCloud.careTask('preview',{id:rid});if(epoch!==workspaceEpoch||!/^\+55\d{10,11}$/.test(r.phone)||!StudioCloud.hasSession()||!field.isConnected)throw Error('Mensagem indisponível.');target.location.href='https://wa.me/'+r.phone.slice(1)+'?text='+encodeURIComponent(field.value);}
  catch(err){target.close();notify(err.message)}
 }
 function careOutcome(rid){
@@ -2438,7 +2469,7 @@ function backupDialog(mode){
 function act(action){let [a,b,c]=action.split(':');if(financeLoading||launchBusy||masterBusy){notify('Aguarde a operação em andamento.');return}
  if(a==='costLot')return costLotForm(b);if(a==='costLotDetail')return costLotDetail(b);if(a==='costClose')return costCloseForm(b);if(a==='costVisit')return costVisitForm(b);if(a==='costVisitDetail')return costVisitDetail(b);if(a==='costAddLine')return costAddLine();if(a==='technicalAddLine')return technicalAddLine();
  if(a==='emailTest')return emailTestForm();if(a==='emailEnable'||a==='emailPause')return emailSetEnabled(a==='emailEnable');
- if(a==='relationshipNext')return nextRelationship();if(a==='relationshipRefresh')return loadRelationships('refresh');if(a==='relationshipPreview')return relationshipPreview(b);if(a==='relationshipWhats')return relationshipWhats(b);if(a==='relationshipDismiss')return relationshipDismiss(b);
+ if(a==='whatsappNext')return nextWhatsApp();if(a==='whatsappRefresh')return refreshWhatsAppQueue();if(a==='whatsappCopy')return copyWhatsAppDraft(b);if(a==='relationshipNext')return nextRelationship();if(a==='relationshipRefresh')return loadRelationships('refresh');if(a==='relationshipPreview')return relationshipPreview(b);if(a==='relationshipWhats')return relationshipWhats(b);if(a==='relationshipDismiss')return relationshipDismiss(b);
  if(a==='dailyRefresh')return loadDailyReports().catch(()=>{});if(a==='dailyConfig')return dailyConfig();if(a==='dailyEmailConfig')return dailyEmailConfig();if(a==='dailyGenerate')return dailyGenerate();if(a==='dailyHistorySearch')return searchDailyHistory();if(a==='dailyHistoryClear')return searchDailyHistory(true);if(a==='dailyHistoryPrev')return dailyHistoryPage(-1);if(a==='dailyHistoryNext')return dailyHistoryPage(1);if(a==='dailyDetail')return dailyDetail(b);
  if(a==='agendaBlock')return agendaBlockForm(b);if(a==='removeAgendaBlock')return removeAgendaBlock(b);if(a==='fixedExpense')return fixedExpenseForm(b);if(a==='fixedPost')return fixedPost(b,c);if(a==='giftExpense')return ledgerForm('','gift');if(a==='newExpense')return ledgerForm('','expense');if(a==='installmentNew')return installmentForm();if(a==='installmentPay')return installmentPayForm(b);if(a==='projectionDrill'){projectionDetail=b;render();return;}
  if(a==='resumeRemembered')return startAdministrative();if(a==='authMode'){if(!StudioCloud.registrationOpen)return;authMode=authMode==='login'?'register':'login';authPage();return}

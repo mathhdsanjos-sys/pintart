@@ -2,7 +2,8 @@
 const {test}=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const dir=path.join(__dirname,"../../client/public/studio");
 const source=fs.readFileSync(path.join(dir,"cliente.js"),"utf8");
-const final='if(inviteTokens)invitePage(inviteTokens);else if(new URLSearchParams(location.search).get("certificado")==="1")academyVerifyPage();else if(!receiptKey&&new URLSearchParams(location.search).get("aluna")==="1")studentLoginPage();else loginPage(fragment.has("error")?"Link inválido ou expirado. Solicite outro ao estúdio.":"");';
+const final=source.slice(source.lastIndexOf(' if(inviteTokens)invitePage(inviteTokens);'),source.lastIndexOf('})();')).trim();
+ assert.ok(final.startsWith('if(inviteTokens)invitePage(inviteTokens);'));
 assert.ok(source.includes(final));
 const ctx={document:{getElementById:()=>({})},window:{PintartPortal:{}},location:{hash:""},URLSearchParams,URL,Intl,Number};
 vm.createContext(ctx);vm.runInContext(source.replace(final,'catalog={today:"2026-12-20"};globalThis.views={overviewMarkup,profileMarkup,inspirationMarkup,studioContent,portalEditorial,waitRecord,relationshipMarkup};'),ctx);
@@ -46,5 +47,5 @@ test("avisos da cliente escapam textos e não exibem controles administrativos",
 
 test("cliente vê todas as intenções e só escolhe opções oferecidas",()=>{
  const html=waitRecord({id:"w",service:"Unhas",date:"2026-12-29",period:"any",desired_times:["09:00","12:00","14:00"],offer_times:["12:00","14:00"],offer_price:50,status:"Ofertada",manual:true,expires_at:"2026-12-28T15:00:00Z"});
- assert.match(html,/09:00, 12:00, 14:00/);assert.match(html,/data-wait-time="12:00"/);assert.match(html,/data-wait-time="14:00"/);assert.doesNotMatch(html,/data-wait-time="09:00"/);assert.match(html,/confirmação final/);
+ assert.match(html,/09:00, 12:00, 14:00/);assert.match(html,/data-wait-time="12:00"/);assert.match(html,/data-wait-time="14:00"/);assert.doesNotMatch(html,/data-wait-time="09:00"/);assert.match(html,/A confirmação segue a regra de aprovação do serviço/);
 });

@@ -3,7 +3,8 @@ const {test}=require("node:test"),assert=require("node:assert/strict");
 const fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const source=fs.readFileSync(path.join(__dirname,"../../client/public/studio/cliente.js"),"utf8");
 // Isolate the actual view helpers, neither publishing test globals nor needing a DOM/browser.
-const final='if(inviteTokens)invitePage(inviteTokens);else if(new URLSearchParams(location.search).get("certificado")==="1")academyVerifyPage();else if(!receiptKey&&new URLSearchParams(location.search).get("aluna")==="1")studentLoginPage();else loginPage(fragment.has("error")?"Link inválido ou expirado. Solicite outro ao estúdio.":"");';
+const final=source.slice(source.lastIndexOf(' if(inviteTokens)invitePage(inviteTokens);'),source.lastIndexOf('})();')).trim();
+ assert.ok(final.startsWith('if(inviteTokens)invitePage(inviteTokens);'));
 assert.ok(source.includes(final));
 const ctx={document:{getElementById:()=>({})},window:{PintartPortal:{}},location:{hash:""},URLSearchParams,URL,Intl,Number};
 vm.createContext(ctx);vm.runInContext(source.replace(final,'globalThis.views={record,changeRecord,waitRecord,cashbackRecord,studioContent,portalEditorial};'),ctx);
@@ -29,7 +30,7 @@ test("cliente vê desconto e ação de cashback apenas quando tem valor elegíve
 });
 test("oferta temporária e resgate pendente têm controles próprios",()=>{
  const w={id:"w",service:"<Teste>",date:"2099-01-01",period:"morning",status:"Ofertada",offer_time:"10:00",offer_price:50,expires_at:"2099-01-01T12:00:00Z"};
- assert.match(waitRecord(w),/data-wait-accept/);assert.match(waitRecord(w),/ainda precisa aprovar/);assert.match(waitRecord(w),/&lt;Teste&gt;/);
+ assert.match(waitRecord(w),/data-wait-accept/);assert.match(waitRecord(w),/A confirmação segue a regra de aprovação do serviço/);assert.match(waitRecord(w),/&lt;Teste&gt;/);
  assert.doesNotMatch(waitRecord({...w,status:"Expirada"}),/data-wait-accept|data-wait-withdraw/);
  const c={id:"r",service:"Unhas",date:"2099-01-01",amount:10,status:"Solicitado"};
  assert.match(cashbackRecord(c),/data-cashback-withdraw/);

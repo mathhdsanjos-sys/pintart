@@ -4,8 +4,8 @@ const assert=require("node:assert/strict");
 const fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const load=name=>fs.readFileSync(path.join(__dirname,"../../client/public/studio",name),"utf8");
 function sandbox(){
-  const nodes=new Map(),node=()=>({innerHTML:"",textContent:"",classList:{add(){},remove(){}},querySelector(){return null},querySelectorAll(){return []}});
-  const ctx={document:{getElementById(k){if(!nodes.has(k))nodes.set(k,node());return nodes.get(k)},addEventListener(){},querySelector(){return null}},location:{hash:"",pathname:"/studio/index.html",search:""},history:{replaceState(){}},StudioCloud:{configured:true,subscribe(){},isBlocked:()=>false,hasSession:()=>true,hasPending:()=>false},Date,Intl,Math,JSON,Set,Map,URL,TextEncoder,Uint8Array,console};
+  const nodes=new Map(),node=()=>({innerHTML:"",textContent:"",classList:{add(){},remove(){}},querySelector(){return null},querySelectorAll(){return []},addEventListener(){}});
+  const ctx={document:{getElementById(k){if(!nodes.has(k))nodes.set(k,node());return nodes.get(k)},addEventListener(){},querySelector(){return null}},location:{hash:"",pathname:"/studio/index.html",href:"https://example.invalid/studio/index.html",search:""},history:{replaceState(){}},StudioCloud:{configured:true,subscribe(){},isBlocked:()=>false,hasSession:()=>true,hasPending:()=>false},Date,Intl,Math,JSON,Set,Map,URL,TextEncoder,Uint8Array,structuredClone,console};
   ctx.window=ctx;ctx.addEventListener=()=>{};vm.createContext(ctx);
   vm.runInContext(load("rules.js"),ctx);vm.runInContext(load("finance-planning.js"),ctx);vm.runInContext(load("fiscal.js"),ctx);vm.runInContext(load("directory.js"),ctx);vm.runInContext(load("phone.js"),ctx);vm.runInContext(load("recurring.js"),ctx);vm.runInContext(load("care.js"),ctx);vm.runInContext(load("accounting.js"),ctx);vm.runInContext(load("finance-period.js"),ctx);vm.runInContext(load("attendance-report.js"),ctx);vm.runInContext(load("app.js"),ctx);
   vm.runInContext("state=hydrate({});",ctx);
@@ -98,7 +98,7 @@ test("Pix do portal desativado por padrão e sinal obrigatório visível no aten
 test("admin exibe resgate separado de reservas e fila de espera separada de mensagens",()=>{
  const {run}=sandbox(),html=run(`portalRows=[{kind:'cashback',id:'r',client:'Teste',service:'Unhas',date:'2099-01-01',time:'10:00',price:50,duration:60,amount:10}];portalWaitRows=[{id:'w',client:'<Cliente>',service:'Unhas',date:'2099-01-01',period:'morning',status:'Ofertada',offer_time:'10:00',expires_at:'2099-01-01T12:00:00Z'}];portalRequests()`);
  assert.match(html,/Desconto solicitado/);assert.match(html,/Lista de espera do portal/);assert.match(html,/&lt;Cliente&gt;/);assert.match(html,/waitRefresh/);
- assert.match(html,/a agenda é revalidada na aprovação final/);assert.match(html,/waitOffer:w/);
+ assert.match(html,/o valor e a agenda são revalidados conforme a regra do serviço/);assert.match(html,/waitOffer:w/);
 });
 test("configurações mantêm novos módulos desligados e atendimento desconta cashback",()=>{
  const {run}=sandbox();
@@ -208,10 +208,10 @@ test("dias, horários e porcentagens são seleções que preservam configuraçõ
  assert.match(run("timeChoices('start','Início','09:07')"),/value="09:07" selected/);
  assert.match(run("numericChoices('priority','Meta',[0,50,100],73,'%')"),/value="73" selected/);
  run("settingsForm('agendaSettings')");const html=nodes.get("modal").innerHTML;
- assert.match(html,/name="start1"/);assert.match(html,/name="end0"/);assert.match(html,/<select name="priority"/);assert.match(html,/<select name="waitMinutes"/);
+ assert.match(html,/data-workday="1"/);assert.match(html,/data-workday="0"/);assert.match(html,/data-hour-start/);assert.match(html,/data-hour-end/);assert.match(html,/<select name="priority"/);assert.match(html,/<select name="waitMinutes"/);
 });
 test("Fiscal oferece aba de recibos",()=>{
- const {run}=sandbox();assert.match(run("tax()"),/data-tab="taxReceipts">Recibos/);
+ const {run}=sandbox();assert.match(run("tax()"),/data-tab="taxReceipts"[^>]*>Recibos/);
  assert.match(run("tab='taxReceipts';tax()"),/Novo recibo/);
 });
 test("agenda administrativa tem ferramenta de recorrência e estado vazio consistente",()=>{
@@ -262,22 +262,38 @@ test("perfil e edição rápida de horário compartilham campos de configuraçã
  for(const type of ["profile","businessHours","agendaSettings"]){
    run("settingsForm("+JSON.stringify(type)+")");
    const html=nodes.get("modal").innerHTML;
-   assert.match(html,/cada dia/);assert.match(html,/name="start1"/);assert.match(html,/name="end0"/);
+   assert.match(html,/cada dia/);assert.match(html,/data-workday="1"/);assert.match(html,/data-workday="0"/);assert.match(html,/data-hour-start/);assert.match(html,/data-hour-end/);
  }
  assert.doesNotMatch(nodes.get("modal").innerHTML,/name="pix"/);
  run("settingsForm('businessHours')");
  assert.doesNotMatch(nodes.get("modal").innerHTML,/name="pix"/);
 });
-test("horários independentes validam intervalos, permitem fechar todos os dias e preservam registros",()=>{
- const {run}=sandbox();
- run("save=()=>{};close=()=>{};render=()=>{};globalThis.setTimeout=()=>0;globalThis.clearTimeout=()=>{};state.settings.pix='teste@example.invalid';state.appointments=[{id:'preservar'}];settingsForm('businessHours');globalThis.formValues=Object.fromEntries(Array.from({length:7},(_,i)=>[['start'+i,'09:00'],['end'+i,'18:00']]).flat())");
- assert.throws(()=>run("handler({...formValues,start1:'18:00',end1:'09:00',weekday1:'on'})"),/Horário inválido/);
- assert.throws(()=>run("handler({...formValues,start1:'99:00',weekday1:'on'})"),/Horário inválido/);
- run("handler({...formValues,start1:'10:00',end1:'19:00',weekday1:'on',start5:'13:00',end5:'17:00',weekday5:'on'})");
- assert.equal(run("state.settings.start"),"10:00");assert.equal(run("state.settings.end"),"19:00");
- assert.equal(run("state.settings.days"),"Segunda, Sexta");assert.equal(run("state.settings.pix"),"teste@example.invalid");assert.equal(run("state.appointments[0].id"),"preservar");
+test("horários independentes validam intervalos, permitem fechar todos os dias e preservam registros",async()=>{
+ const {run,nodes}=sandbox();
+ run("state.settings.pix='teste@example.invalid';state.appointments=[{id:'preservar'}];settingsForm('businessHours');masterCommit=async draft=>{state=draft;}");
+ const setRows=(rows)=>{
+   const days=Array.from({length:7},(_,i)=>{
+     const cfg=rows[i]||{enabled:false,periods:[{start:'09:00',end:'18:00'}]};
+     return {dataset:{originalPeriods:JSON.stringify([{start:'09:00',end:'18:00'}])},
+       querySelector(sel){assert.equal(sel,'[data-hours-enabled]');return {checked:cfg.enabled}},
+       querySelectorAll(sel){assert.equal(sel,'[data-work-period]');return cfg.periods.map(p=>({querySelector(s){return {value:s==='[data-hour-start]'?p.start:p.end}}}))}};
+   });
+   nodes.get('modalForm').querySelector=sel=>days[Number(sel.match(/data-workday="(\d)"/)[1])];
+ };
+ setRows({1:{enabled:true,periods:[{start:'18:00',end:'09:00'}]}});
+ await assert.rejects(run("handler({})"),/encerramento|Horário inválido/i);
+ setRows({1:{enabled:true,periods:[{start:'99:00',end:'18:00'}]}});
+ await assert.rejects(run("handler({})"),/Horário inválido/i);
+ setRows({1:{enabled:true,periods:[{start:'10:00',end:'15:00'},{start:'14:30',end:'19:00'}]}});
+ await assert.rejects(run("handler({})"),/sobrepõem/i);
+ assert.equal(run("state.appointments[0].id"),"preservar");
+ setRows({1:{enabled:true,periods:[{start:'10:00',end:'12:00'},{start:'13:30',end:'19:00'}]},5:{enabled:true,periods:[{start:'13:00',end:'17:00'}]}});
+ await run("handler({})");
+ assert.equal(run("state.settings.start"),"10:00");assert.equal(run("state.settings.end"),"19:00");assert.equal(run("state.settings.days"),"Segunda, Sexta");
+ assert.equal(run("state.settings.pix"),"teste@example.invalid");assert.equal(run("state.appointments[0].id"),"preservar");
+ assert.deepEqual(JSON.parse(run("JSON.stringify(state.settings.weeklyHours[1].periods)")),[{start:'10:00',end:'12:00'},{start:'13:30',end:'19:00'}]);
  assert.equal(run("state.settings.weeklyHours[5].start"),"13:00");assert.equal(run("state.settings.weeklyHours[5].end"),"17:00");assert.equal(run("'weekday1' in state.settings"),false);
- run("handler({...formValues})");assert.equal(run("state.settings.days"),"");assert.equal(run("Object.values(state.settings.weeklyHours).some(x=>x.enabled)"),false);
+ setRows({});await run("handler({})");assert.equal(run("state.settings.days"),"");assert.equal(run("Object.values(state.settings.weeklyHours).some(x=>x.enabled)"),false);
 });
 test("financeiro oferece gastos de relacionamento e contas fixas; agenda exibe bloqueio privado",()=>{
  const {run}=sandbox();
@@ -464,4 +480,65 @@ test("ficha técnica exibe etapas selecionáveis, lotes cadastrados e cortesias 
  assert.match(html,/name="protocol_removal"/);assert.match(html,/name="tech_lot_0"/);assert.match(html,/name="tech_qty_0"/);
  html=run("state.exam=[{appointment:'a',protocol:{items:[{lotId:'l',qty:null,stage:'Gel'}]}}];tab='costVisits';costControl()");
  assert.match(html,/Ficha técnica/);assert.match(html,/exam:a/);assert.match(html,/a apurar/);assert.doesNotMatch(html,/NaN/);
+});
+
+test("fila única prepara apenas contatos elegíveis, ordenados por vencimento, sem duplicar pós-venda",()=>{
+ const {run}=sandbox();
+ run(`careRows=[
+ {id:'care-a',label:'Pós-venda',status:'ready',record_status:'open',kind:'retention',due_at:'2026-12-25T14:00:00Z'},
+ {id:'care-a',status:'ready',record_status:'open',kind:'retention',due_at:'2026-12-25T14:00:00Z'},
+ {id:'sent',status:'ready',record_status:'open',manual_sent:true},
+ {id:'closed',status:'ready',record_status:'done'},
+ {id:'paused',status:'paused',record_status:'open'},
+ {id:'no-consent',status:'no_consent',record_status:'open'}];
+ relationshipRows=[
+ {id:'r-first',kind:'reminder_24h',active:true,whatsapp_allowed:true,created_at:'2026-12-25T12:00:00Z'},
+ {id:'r-care',kind:'retention',active:true,whatsapp_allowed:false},
+ {id:'r-closed',kind:'confirmation',active:false,whatsapp_allowed:true},
+ {id:'r-sent',kind:'confirmation',active:true,whatsapp_allowed:true,manual_sent_at:'now'},
+ {id:'r-denied',kind:'confirmation',active:true,whatsapp_allowed:false},
+ {id:'r-dismissed',kind:'confirmation',active:true,whatsapp_allowed:true,manual_dismissed_at:'now'}]`);
+ assert.deepEqual(JSON.parse(run("JSON.stringify(pendingWhatsApp().map(r=>[r.kind,r.id]))")),[['relationship','r-first'],['care','care-a']]);
+ assert.match(run("freeWhatsAppPanel()"),/2 contato\(s\) pronto\(s\)/);
+ assert.match(run("relationshipPanel()"),/WhatsApp: fila de pós-venda/);
+ assert.doesNotMatch(run("relationshipPanel()"),/relationshipPreview:r-care/);
+});
+test("preparar e abrir WhatsApp não registram envio; confirmação é explícita e consentimento é revalidado",async()=>{
+ const {ctx,run,nodes}=sandbox();const calls=[],target={location:{href:'about:blank'},close(){this.closed=true}};
+ let allowed=true;
+ ctx.StudioCloud.careTask=async(action,args)=>{
+  calls.push({action,id:args?.id});
+  if(action==='preview'){if(!allowed)throw Error('Consentimento retirado');return {label:'Teste',phone:'+5547999990000',message:'Olá, {{link_agendamento}}'};}
+  if(action==='list')return [];
+  if(action==='sent'){assert.equal(args.confirmed,true);return {ok:true}}
+  return {ok:true};
+ };
+ ctx.open=()=>target;ctx.setTimeout=()=>0;ctx.clearTimeout=()=>{};
+ await run("carePreview('a')");
+ assert.match(nodes.get('modal').innerHTML,/https:\/\/example.invalid\/studio\/cliente.html/);
+ assert.deepEqual(calls.map(c=>c.action),['preview']);
+ nodes.set('care-message',{isConnected:true,value:'Mensagem de teste'});
+ await run("careWhats('a')");
+ assert.match(target.location.href,/^https:\/\/wa.me\/5547999990000\?text=Mensagem%20de%20teste$/);
+ assert.deepEqual(calls.map(c=>c.action),['preview','preview']);
+ allowed=false;await run("careWhats('a')");assert.equal(target.closed,true);
+ await assert.rejects(run("handler({confirmed:false})"),/Confirme/);
+ assert.equal(calls.some(c=>c.action==='sent'),false);
+ allowed=true;await run("handler({confirmed:true})");
+ assert.equal(calls.filter(c=>c.action==='sent').length,1);
+});
+test("fila não prepara contato se atualização falhar",async()=>{
+ const {ctx,run}=sandbox();let preview=0;ctx.setTimeout=()=>0;ctx.clearTimeout=()=>{};
+ run("careRows=[];relationshipRows=[{id:'old',kind:'confirmation',active:true,whatsapp_allowed:true}];");
+ ctx.StudioCloud.relationship=async(action)=>{if(action==='preview')preview++;throw Error('Falha de conexão')};
+ await run("nextWhatsApp()");assert.equal(preview,0);
+});
+test("grupos de ações e filtros de pós-venda têm afastamento, cantos arredondados e versão compartilhada",()=>{
+ const {run}=sandbox(),html=run("carePanel()");
+ assert.match(html,/<div class="control-stack care-controls"><div class="actions">/);
+ assert.match(html,/<\/div><div class="tabs care-filter">/);
+ const css=load("design-system.css");
+ assert.match(css,/\.control-stack\{[^}]*gap:14px/);
+ assert.match(css,/column-gap:12px;row-gap:12px/);assert.match(css,/\.tabs,\.care-filter\{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\);gap:12px/);
+ for(const page of ['index.html','cliente.html'])assert.match(load(page),/design-system\.css\?v=20261225-spacing-queue-r1/);
 });
