@@ -1,0 +1,25 @@
+{
+  "id": "/studio/app-admin",
+  "name": "Pintart – Gestão do Studio",
+  "short_name": "Pintart Gestão",
+  "start_url": "/studio/index.html",
+  "scope": "/studio/",
+  "display": "standalone",
+  "background_color": "#fbf1eb",
+  "theme_color": "#14283d",
+  "lang": "pt-BR",
+  "icons": [
+    {
+      "src": "./app-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./app-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

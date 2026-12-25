@@ -2,6 +2,11 @@
 const fs = require('node:fs');
 const files = [
   "academy.js",
+  "app-icon-180.png",
+  "app-icon-192.png",
+  "app-icon-512.png",
+  "manifest-admin.webmanifest",
+  "manifest-cliente.webmanifest",
   "accounting.js",
   "app.js",
   "attendance-report.js",

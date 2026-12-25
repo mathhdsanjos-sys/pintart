@@ -425,3 +425,43 @@
   .dashboard-row .occupancy>div:not(.donut){flex:1 1 130px!important}
   .dashboard-row .agenda-item{gap:8px}
 }
+
+/* Mobile app viewport: keep native pinch zoom available, avoid focus zoom and page-wide overflow. */
+@media screen and (max-width:900px){
+  html{width:100%;max-width:100%;overflow-x:hidden;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+  @supports (overflow:clip){html{overflow-x:clip}}
+  body,#app,#customer-app,.shell,.workspace,.content,.auth-wrap,.auth-card{width:100%;max-width:100%;min-width:0}
+  .auth-wrap{min-height:100vh;min-height:100dvh;grid-template-columns:minmax(0,1fr);padding: max(20px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) max(20px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+  .auth-card{width:min(100%,440px)}
+  .content{padding-left:max(12px,env(safe-area-inset-left,0px));padding-right:max(12px,env(safe-area-inset-right,0px));padding-bottom:max(36px,env(safe-area-inset-bottom,0px))}
+  #customer-app .portal{width:100%;max-width:100%;min-width:0;padding-left:max(12px,env(safe-area-inset-left,0px));padding-right:max(12px,env(safe-area-inset-right,0px));padding-top:max(16px,env(safe-area-inset-top,0px));padding-bottom:max(36px,env(safe-area-inset-bottom,0px))}
+  .topbar{width:100%;min-width:0;gap:8px;height:auto;min-height:62px;padding:calc(8px + env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-right,0px)) 8px max(12px,env(safe-area-inset-left,0px))}
+  .topbar .topright{display:flex;flex:1 1 auto;justify-content:flex-end;gap:6px;min-width:0;max-width:100%}
+  .topright .cloud-sync{min-width:0;flex:0 1 auto;white-space:normal;overflow-wrap:anywhere;text-align:center}
+  .topright .user{flex:0 0 auto;min-width:0;gap:4px;padding:0}
+  .sidebar{max-width:85vw;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+  .pagehead,.dashboard-row,.grid.split,.formgrid,.customer-grid{grid-template-columns:minmax(0,1fr)}
+  .pagehead>*,.panel>*,.formgrid>*,.toolbar>*,.actions>*,.customer-record>*,.customer-tabs>*,.customer-grid>*{min-width:0;max-width:100%}
+  .btn,.nav,.tab,.slot,.chip{overflow-wrap:anywhere}
+  img,video,canvas,iframe{max-width:100%}
+  pre{max-width:100%;overflow:auto}
+  .tablewrap,.table-wrap{max-width:100%;min-width:0;overflow-x:auto;overscroll-behavior-x:contain}
+  .modal{padding:max(10px,env(safe-area-inset-top,0px)) max(10px,env(safe-area-inset-right,0px)) max(10px,env(safe-area-inset-bottom,0px)) max(10px,env(safe-area-inset-left,0px))}
+  .dialog{max-width:100%;min-width:0;max-height:calc(100dvh - max(10px,env(safe-area-inset-top,0px)) - max(10px,env(safe-area-inset-bottom,0px)))}
+  .dialog-body{overflow-y:auto;min-width:0}
+  #toast{right:max(12px,env(safe-area-inset-right,0px));bottom:max(12px,env(safe-area-inset-bottom,0px));max-width:calc(100% - 24px);overflow-wrap:anywhere}
+  #customer-app .birth-parts select{padding-left:5px!important;padding-right:17px!important;background-position:calc(100% - 9px) 50%,calc(100% - 4px) 50%}
+}
+@media screen and (max-width:580px){
+  .service-catalog,.editorial-grid,.profile-grid,.studio-contact{min-width:0}
+  .studio-contact{grid-template-columns:minmax(0,1fr)}
+  #customer-app .customer-record .actions{width:100%;justify-content:flex-start}
+  .topright .user>div,.topright .user>.ico{display:none}
+}
+@media screen and (max-width:900px),screen and (pointer:coarse){
+  #app input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="range"]):not([type="color"]),
+  #app select,#app textarea,#modal input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="range"]):not([type="color"]),
+  #modal select,#modal textarea,#customer-app input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="range"]):not([type="color"]),
+  #customer-app select,#customer-app textarea{font-size:16px!important;min-width:0;max-width:100%}
+  button,a.btn,input,select,textarea{touch-action:manipulation}
+}
