@@ -12,7 +12,7 @@ function adminFixtures(){
  ctx.window=ctx;ctx.addEventListener=()=>{};vm.createContext(ctx);
  for(const m of [...modules,"app.js"])vm.runInContext(read(m),ctx);
  const run=s=>vm.runInContext(s,ctx);
- run(`state=hydrate({settings:{studio:"Pintart · Homologação visual",professional:"Profissional de teste",portalWait:true,portalPix:true,portalCashback:true},clients:[{id:"c",name:"Cliente fictícia com nome comprido para testar responsividade",phone:"+5500000000000",email:"teste@example.invalid",birth:"2000-01-01",cashback:10,notes:"",consent:true}],services:[{id:"s",name:"Manutenção básica de alongamento até 28 dias",category:"Alongamento",subcategory:"Manutenções",price:150,duration:60,maintenance:28,active:true,photos:[]},{id:"r",name:"Reposição de canto descolado",category:"Adicionais",price:10,duration:15,secondary:true,active:true}],appointments:[{id:"a",client:"c",service:"s",date:today,time:"10:00",duration:60,price:150,status:"Confirmado"},{id:"fiscal",client:"c",service:"s",date:today,time:"08:00",duration:60,price:150,status:"Concluído",completedAt:today}],stock:[{id:"p",name:"Gel estrutural de teste",pack:34,cost:79.9,sealed:1,open:0,usage:1,min:1,measure:"g"}],ledger:[{id:"l",date:today,type:"Entrada",status:"Pago",amount:150,cat:"Serviço",desc:"Manutenção de teste",method:"Pix"}]});
+ run(`state=hydrate({settings:{studio:"Pintart · Homologação visual",professional:"Profissional de teste",portalWait:true,portalPix:true,portalCashback:true},clients:[{id:"c",name:"Cliente fictícia com nome comprido para testar responsividade",phone:"+5500000000000",email:"teste@example.invalid",birth:"2000-01-01",cashback:10,notes:"",consent:true}],services:[{id:"s",name:"Manutenção básica de alongamento até 28 dias",cat:"Alongamento",subcat:"Manutenções",price:150,duration:60,maintenance:28,active:true,photos:[]},{id:"r",name:"Reposição de canto descolado",cat:"Adicionais",price:10,duration:15,secondary:true,active:true}],appointments:[{id:"a",client:"c",service:"s",date:today,time:"10:00",duration:60,price:150,status:"Confirmado"},{id:"fiscal",client:"c",service:"s",date:today,time:"08:00",duration:60,price:150,status:"Concluído",completedAt:today}],stock:[{id:"p",name:"Gel estrutural de teste",pack:34,cost:79.9,sealed:1,open:0,usage:1,min:1,measure:"g"}],ledger:[{id:"l",date:today,type:"Entrada",status:"Pago",amount:150,cat:"Serviço",desc:"Manutenção de teste",method:"Pix"}]});
  cloudStatus="online";
  portalRows=[{id:"q",client:"Cliente de teste",service:"Manutenção básica",date:today,time:"13:30",duration:60,price:150,requires_review:true}];
  portalWaitRows=[{id:"w",client:"Cliente fictícia",service:"Manutenção decorada",date:today,desired_dates:[today,day(1)],note:"Posso comparecer depois das 14h",period:"morning",status:"Aguardando"}];
@@ -25,6 +25,7 @@ function adminFixtures(){
    const tabs=[...new Set([...base.matchAll(/data-tab="([^"]+)"/g)].map(x=>x[1]))];
    for(const t of tabs){run(`tab=${JSON.stringify(t)};render()`);out.push({name:screen+"-"+t,html:nodes.get("app").innerHTML})}
  }
+ run('page="services";tab="";menu=false;serviceOpenCategories.add("Alongamento");serviceOpenCategories.add("Adicionais");render()');out.push({name:"services-expanded",html:nodes.get("app").innerHTML});
  run('page="dashboard";tab="";menu=true;render()');out.push({name:"menu",html:nodes.get("app").innerHTML,menu:true});
  run('page="tax";tab="taxInvoices";taxYear=today.slice(0,4);menu=false;render()');
  for(const [label,code] of [["expediente",'form("Editar expediente",businessHoursFields(state.settings),()=>{})'],["cliente",'clientForm("c")'],["servico",'serviceForm("s")'],["aprovacao","serviceApprovalForm()"],["insumo",'stockForm("p")'],["nfse-preparar",'taxInvoicePrepare("fiscal")'],["nfse-importar",'taxInvoiceImport("fiscal")'],["nfse-conferir",'taxInvoiceReview("fiscal",{key:"1".repeat(50),number:"1",competence:today,gross:150,issuerId:"00000000000000",issuerName:"Empresa fictícia",customerId:"",customerName:"Cliente fictícia"})']]){
@@ -61,14 +62,64 @@ async function measure(page,kind){
  },kind);
 }
 function wrapper(body,customer=false){return '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="fonts.css"><link rel="stylesheet" href="style.css">'+(customer?'<link rel="stylesheet" href="cliente.css">':'')+'<link rel="stylesheet" href="design-system.css"></head><body>'+body+'</body></html>'}
+async function serviceInteractions(page){
+ await page.goto("https://pintart.invalid/studio/admin-fixture");
+ await page.addScriptTag({content:'window.savedDraft=null;window.StudioCloud={configured:true,subscribe(){},hasSession:()=>true,hasPending:()=>false,isBlocked:()=>false,hasRemembered:()=>false,save:async draft=>{window.savedDraft=structuredClone(draft)}};'});
+ for(const m of [...modules,"app.js"])await page.addScriptTag({content:read(m)});
+ await page.evaluate(()=>{
+  state=hydrate({settings:{studio:"Pintart · teste de layout",portalCategoryConfig:[{name:"Esmaltação em gel",order:1,visible:true},{name:"Alongamento",order:2,visible:true}]},services:[
+   {id:"s",name:"Manutenção básica de alongamento com nome comprido para telas estreitas",cat:"Alongamento",subcat:"Manutenções",price:150,duration:60,maintenance:28,active:true},
+   {id:"r",name:"Reposição de canto descolado",cat:"Adicionais",price:10,duration:15,secondary:true,active:false},
+   {id:"x",name:"Serviço arquivado de teste",cat:"Alongamento",price:80,duration:30,archivedAt:today,active:false}
+  ],revisions:[{id:"p",service:"s",date:day(3),price:180}]});
+  cloudStatus="online";page="services";tab="";filter="";render();
+ });
+ await page.setViewportSize({width:390,height:844});
+ const nav=page.locator(".svc-nav");
+ assert.equal(await nav.locator("button").count(),5);
+ assert.equal(await page.locator(".svc-category").count(),3);
+ await page.locator('.svc-category[data-service-category="Alongamento"] summary').click();
+ const card=page.locator('.svc-category[data-service-category="Alongamento"] .svc-card');
+ await card.waitFor({state:"visible"});assert.match(await card.innerText(),/150,00/);
+ assert.match(await card.innerText(),/28 dias/);
+ await page.locator("#search").fill("reposicao");assert.equal(await page.locator(".svc-category").count(),1);
+ assert.match(await page.locator(".svc-category").innerText(),/Reposição/);
+ await page.locator("#search").fill("");assert.equal(await page.locator(".svc-category").count(),3);
+ await nav.locator('[data-tab="all"]').click();assert.equal(await page.locator(".svc-card").count(),2);
+ await nav.locator('[data-tab="archived"]').click();assert.match(await page.locator(".svc-archive-list").innerText(),/Serviço arquivado de teste/);
+ await page.locator('[data-act="restore:services:x"]').click();assert.match(await page.locator("#modal-title").innerText(),/Restaurar/);
+ await page.locator('#modal [aria-label="Fechar"]').click();
+ await nav.locator('[data-tab="prices"]').click();assert.match(await page.locator(".svc-page").innerText(),/180,00/);
+ await nav.locator('[data-tab="servicePhotos"]').click();assert.match(await page.locator(".svc-page").innerText(),/Fotos dos serviços/);
+ await nav.locator('[data-tab=""]').click();
+ await page.locator('[data-act="categoryCreate"]').click();await page.locator("#f_name").fill("Blindagem");
+ await page.locator('#modal button[type=submit]').click();await page.locator('.svc-category[data-service-category="Blindagem"]').waitFor();
+ assert.equal(await page.evaluate(()=>savedDraft.services.length),3);
+ assert.equal(await page.evaluate(()=>savedDraft.settings.portalCategoryConfig.some(x=>x.name==="Blindagem")),true);
+ await page.locator('.svc-category[data-service-category="Blindagem"] [data-act^="serviceForCategory:"]').click();assert.equal(await page.locator("#f_cat").inputValue(),"Blindagem");
+ await page.locator('#modal [aria-label="Fechar"]').click();
+ await page.locator('[data-act="categoryCreate"]').click();await page.locator("#f_name").fill("blindagem");
+ await page.locator('#modal button[type=submit]').click();assert.match(await page.locator("#modalError").innerText(),/distinto/);
+ await page.locator('#modal [aria-label="Fechar"]').click();
+ for(const width of widths){
+  await page.setViewportSize({width,height:width<600?844:900});
+  await page.locator(".svc-category").evaluateAll(nodes=>nodes.forEach(n=>n.open=true));
+  const result=await measure(page,"normal");
+  assert.equal(result.body<=result.viewport+2,true,JSON.stringify({width,result}));
+  assert.deepEqual(result.overlap,[],JSON.stringify({width,result}));
+  assert.deepEqual(result.overflow,[],JSON.stringify({width,result}));
+ }
+ console.log("Serviços: navegação, busca, categorias, criação, duplicidade, formulário, arquivo, reajustes, catálogo e 19 larguras validados com dados fictícios.");
+}
 async function main(){
- const fixtures=adminFixtures();
+ const onlyServices=process.argv.includes('--services-only');const fixtures=adminFixtures().filter(f=>!onlyServices||f.name.startsWith('services'));
  if(process.argv.includes("--fixtures-only")){console.log("Admin fixtures:",fixtures.map(x=>x.name).join(", "));return}
  const {chromium}=require("playwright"),browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})});
  const issues=[],captures=path.resolve("responsive-results");fs.mkdirSync(captures,{recursive:true});let count=0;
  try {
-  const page=await browser.newPage();await page.route("**/*",async route=>{const u=new URL(route.request().url());if(u.hostname!=="pintart.invalid")return route.abort();const name=u.pathname.split("/studio/")[1];if(name==="customer-fixture")return route.fulfill({contentType:"text/html",body:wrapper('<main id="customer-app"></main>',true)});if(name==="admin-fixture")return route.fulfill({contentType:"text/html",body:wrapper('<div id="app"></div><div id="modal" class="modal hidden"></div>')});const file=path.resolve(dir,name||"");if(!file.startsWith(dir+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile())return route.abort();return route.fulfill({path:file})});
+  const page=await browser.newPage();await page.route("**/*",async route=>{const u=new URL(route.request().url());if(u.hostname!=="pintart.invalid")return route.abort();const name=u.pathname.split("/studio/")[1];if(name==="customer-fixture")return route.fulfill({contentType:"text/html",body:wrapper('<main id="customer-app"></main>',true)});if(name==="admin-fixture")return route.fulfill({contentType:"text/html",body:wrapper('<div id="app"></div><div id="modal" class="modal hidden"></div><div id="toast"></div>')});const file=path.resolve(dir,name||"");if(!file.startsWith(dir+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile())return route.abort();return route.fulfill({path:file})});
   const report=async (id,width,kind)=>{await page.evaluate(()=>document.fonts.ready);const result=await measure(page,kind);const bad=result.body>result.viewport+2||result.overlap.length||result.overflow.length||result.square.length;count++;if(bad){issues.push({screen:id,width,...result});console.log("ISSUE",JSON.stringify(issues.at(-1)));if(issues.length<=12)await page.screenshot({path:path.join(captures,id+"-"+width+".png"),fullPage:true})}if([320,390,768,1440,1920].includes(width)&&["admin-dashboard","admin-services","admin-modal-expediente","admin-automations","client-overview","client-services","client-booking","client-inspirations"].includes(id))await page.screenshot({path:path.join(captures,id+"-"+width+".png"),fullPage:true})};
+  await serviceInteractions(page);
   await page.goto("https://pintart.invalid/studio/admin-fixture");
   await page.addScriptTag({content:read("fiscal.js")+"\nwindow.FiscalFixture=StudioFiscal;"});
   const xmlCases=await page.evaluate(()=>{
@@ -87,7 +138,7 @@ async function main(){
    }
    console.log("ADMIN concluído",width);
   }
-  await customerSetup(page);
+  if(!onlyServices){await customerSetup(page);
   for(const width of widths){
    await page.setViewportSize({width,height:width===740?390:width<600?667:900});
    for(const key of ["overview","notifications","services","booking","inspirations","academy","products","profile","rules","about"]){
@@ -112,7 +163,7 @@ async function main(){
    console.log("CLIENTE concluído",width);
   }
   await page.evaluate(()=>window.loginFixture());
-  for(const width of widths){await page.setViewportSize({width,height:width===740?390:844});await report("client-login",width,"normal")}
+  for(const width of widths){await page.setViewportSize({width,height:width===740?390:844});await report("client-login",width,"normal")}}
  }finally{await browser.close();fs.writeFileSync(path.join(captures,"results.json"),JSON.stringify({checks:count,issues},null,2))}
  console.log(JSON.stringify({checks:count,issues:issues.length}));assert.equal(issues.length,0,"Falhas de layout; consulte os resultados do teste.");
 }

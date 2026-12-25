@@ -203,3 +203,55 @@ button:disabled,select:disabled,input:disabled,textarea:disabled{cursor:not-allo
 @media(max-width:520px){.weekly-hours .workday-editor,.workday-editor{padding:12px}.work-period{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.work-period-remove{grid-column:1/-1;justify-self:end;min-height:36px}.work-period-remove:disabled{display:none}.work-period input[type=time]{font-size:14px}}
 
 .agenda-slot-stack{display:flex;flex-direction:column;gap:9px;min-width:0}.admin-override-slot{align-self:flex-start;border:1px dashed var(--line,#d3ccc6);border-radius:12px;background:transparent;color:var(--ink,#1b3440);padding:9px 14px;min-height:36px;display:inline-flex;align-items:center;gap:7px}.admin-override-slot:hover{background:var(--bg,#f6f2ee)}
+
+
+/* Services and prices: scoped layout, using only existing Pintart tokens. */
+@media screen{
+ .svc-page{container-type:inline-size;min-width:0;display:flex;flex-direction:column;gap:16px}
+ .svc-page>.pagehead{display:block;margin:0}
+ .svc-page>.pagehead>.actions:empty{display:none}
+ .svc-nav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+ .svc-nav>.btn{width:100%;min-width:0;min-height:46px;padding:10px 8px;white-space:normal;overflow-wrap:anywhere;text-align:center}
+ .svc-primary-actions,.svc-category-actions,.svc-card-actions{display:flex;align-items:stretch;flex-wrap:wrap;gap:10px;min-width:0}
+ .svc-primary-actions>.btn,.svc-category-actions>.btn,.svc-card-actions>.btn{margin:0;max-width:100%;min-width:0;min-height:42px;white-space:normal}
+ .svc-search{width:100%;min-width:0;margin:0}
+ .svc-section-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;min-width:0}
+ .svc-section-head>h2{font-size:19px}
+ .svc-category-list,.svc-category-content,.svc-subgroup{display:grid;gap:12px;min-width:0}
+ .svc-category{margin:0;min-width:0}
+ .svc-category-summary{list-style:none;display:grid;grid-template-columns:38px minmax(0,1fr) 22px;gap:12px;align-items:center;min-height:66px;padding:14px 16px;cursor:pointer;color:var(--pt-navy);border-radius:var(--pt-r-card)}
+ .svc-category-summary::-webkit-details-marker{display:none}
+ .svc-category-summary:focus-visible{outline:2px solid var(--pt-focus);outline-offset:2px}
+ .svc-category-icon{display:grid;place-items:center;width:38px;height:38px;background:var(--pt-cream);border-radius:var(--pt-r);color:var(--pt-navy)}
+ .svc-category-title{min-width:0;display:grid;gap:4px;overflow-wrap:anywhere}
+ .svc-category-title strong{font-size:15px}
+ .svc-category-title small{font-size:12px}
+ .svc-chevron{display:grid;place-items:center}
+ .svc-category[open] .svc-chevron{transform:rotate(180deg)}
+ .svc-category-content{border-top:1px solid var(--pt-border);padding:14px}
+ .svc-subheading{font-size:14px;overflow-wrap:anywhere}
+ .svc-card-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),1fr));gap:12px;min-width:0}
+ .svc-card{display:flex;flex-direction:column;gap:10px;padding:16px;min-width:0;overflow-wrap:anywhere}
+ .svc-card-heading{display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:8px;min-width:0}
+ .svc-card-heading>h3{flex:1 1 145px;min-width:0;font-size:15px}
+ .svc-price{color:var(--pt-navy);font-size:16px;font-variant-numeric:tabular-nums;white-space:nowrap}
+ .svc-meta{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;font-size:12px;color:var(--pt-muted)}
+ .svc-meta .ico{width:15px;height:15px}
+ .svc-card-actions{margin-top:auto;padding-top:3px}
+ .svc-card-actions>.btn{flex:1 1 90px}
+ .svc-archive-list>.listrow{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+ .svc-archive-list>.listrow>span{flex:1 1 160px;min-width:0;overflow-wrap:anywhere}
+ .svc-archive-list>.listrow>span>small{display:block}
+ @container (max-width:700px){
+  .svc-nav{grid-template-columns:repeat(6,minmax(0,1fr))}
+  .svc-nav>.btn{grid-column:span 2;font-size:12px}
+  .svc-nav>.btn:nth-child(n+4){grid-column:span 3}
+ }
+ @container (max-width:440px){
+  .svc-primary-actions>.btn,.svc-category-actions>.btn{flex:1 1 120px}
+  .svc-section-head>.svc-category-actions{width:100%}
+  .svc-category-summary{padding:12px;gap:10px}
+  .svc-category-content{padding:10px}
+  .svc-card{padding:12px}
+ }
+}

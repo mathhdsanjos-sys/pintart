@@ -4,6 +4,7 @@ on:
     branches:
       - pintart/validacao-responsiva
       - pintart/nfse-assistida
+      - pintart/servicos-layout
     paths:
       - 'client/public/studio/**'
       - 'tests/pintart-responsive.cjs'
