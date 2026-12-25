@@ -224,14 +224,14 @@ function serviceCategoryNames(source=state,includeArchived=false){
  return names.sort((a,b)=>(config.find(x=>x.name===a)?.order??1000)-(config.find(x=>x.name===b)?.order??1000)||a.localeCompare(b,'pt-BR'));
 }
 const serviceSearchText=x=>String(x??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-BR');
-const serviceMatches=(s,q)=>!q||serviceSearchText([s.name,s.cat,s.subcat,s.description,s.active?'Ativo':'Rascunho',money(StudioRules.effectivePrice(state,s,today))].join(' ')).includes(q);
+const serviceMatches=(s,q)=>!q||serviceSearchText([s.name,s.cat,s.description,s.active?'Ativo':'Rascunho',money(StudioRules.effectivePrice(state,s,today))].join(' ')).includes(q);
 function servicesCard(s,showCategory=false){
- const category=[serviceCategoryName(s),String(s.subcat||'').trim()].filter(Boolean).join(' · ');
+ const category=serviceCategoryName(s);
  const photoCount=activeRows('gallery').filter(g=>g.serviceId===s.id).length;
  return '<article class="card svc-card"><div class="svc-card-heading"><h3>'+e(s.name)+'</h3><strong class="svc-price">'+money(StudioRules.effectivePrice(state,s,today))+'</strong></div>'+
  (showCategory&&category?'<p class="small muted">'+e(category)+'</p>':'')+
  '<div class="svc-meta"><span>'+icon('clock')+' '+e(s.duration)+' min</span><span>Manutenção: '+(s.maintenance?e(s.maintenance)+' dias':'—')+'</span>'+status(s.active?'Ativo':'Rascunho')+'</div>'+
- '<p class="small muted">'+e(s.secondary?'Não reinicia manutenção':'Procedimento principal')+' · '+e(portalApprovalLabel(serviceReviewMode(s)))+' · '+photoCount+' foto(s)</p>'+
+ '<p class="small muted">'+e(s.addonOnly?'Serviço secundário · por unidade':'Serviço principal')+' · '+e(portalApprovalLabel(serviceReviewMode(s)))+' · '+photoCount+' foto(s)</p>'+
  '<div class="svc-card-actions">'+btn('Editar','service:'+s.id,'smallbtn','edit')+archiveButton('services',s.id)+'</div></article>';
 }
 const serviceCards=(rows,showCategory=false)=>'<div class="svc-card-grid">'+rows.map(s=>servicesCard(s,showCategory)).join('')+'</div>';
@@ -242,8 +242,7 @@ function serviceCategoryGroups(rows,query){
   const all=rows.filter(s=>serviceCategoryName(s)===name),categoryMatch=!!query&&serviceSearchText(name||'Sem categoria').includes(query);
   const visible=all.filter(s=>categoryMatch||serviceMatches(s,query));
   if(query&&!categoryMatch&&!visible.length)return '';
-  const subcats=[...new Set(visible.map(s=>String(s.subcat||'').trim()))];
-  const content=subcats.map(sub=>'<div class="svc-subgroup">'+(sub?'<h3 class="svc-subheading">'+e(sub)+'</h3>':'')+serviceCards(visible.filter(s=>String(s.subcat||'').trim()===sub))+'</div>').join('');
+  const content=visible.length?serviceCards(visible):'';
   const isOpen=!!query||serviceOpenCategories.has(name);
   return '<details class="card svc-category" data-service-category="'+e(name)+'"'+(isOpen?' open':'')+'><summary class="svc-category-summary"><span class="svc-category-icon">'+icon('box')+'</span><span class="svc-category-title"><strong>'+e(name||'Sem categoria')+'</strong><small>'+all.length+' serviço'+(all.length===1?'':'s')+(config.find(x=>x.name===name)?.visible===false?' · Oculta no portal':'')+'</small></span><span class="svc-chevron">'+icon('chevron')+'</span></summary>'+
    '<div class="svc-category-content">'+(content||empty('Nenhum serviço nesta categoria.'))+(name?'<div class="svc-category-actions">'+btn('Novo serviço nesta categoria','serviceForCategory:'+encodeURIComponent(name),'','plus')+'</div>':'')+'</div></details>';
@@ -703,13 +702,17 @@ async function loadReceipts(offset=0){
 }
 function receiptErrorAt(err){const el=document.getElementById('modalError');if(el)el.textContent=err.message||'Não foi possível concluir.';else notify(err.message)}
 function receiptBusy(v){document.querySelectorAll('#modalForm button, #modalForm input, #modalForm select, #modalForm textarea').forEach(el=>{if(v){el.dataset.receiptWasDisabled=el.disabled?'1':'0';el.disabled=true}else if(el.dataset.receiptWasDisabled!==undefined){el.disabled=el.dataset.receiptWasDisabled==='1';delete el.dataset.receiptWasDisabled}})}
+function receiptAppointmentDetail(a){
+ const lines=Array.isArray(a?.addons)?a.addons:[];
+ return lines.length?'Serviços secundários do atendimento: '+lines.map(x=>x.name+' × '+x.qty+' ('+money(x.unitPrice*x.qty)+')').join('; ')+'.':'';
+}
 function receiptNew(){
  if(!activeRows('clients').length||!activeRows('services').length)return notify('Cadastre ao menos uma cliente e um serviço.');
  const rid=crypto.randomUUID(),s=state.settings;
  const customers=[['','Selecione uma cliente'],...activeRows('clients').slice().sort((a,b)=>a.name.localeCompare(b.name,'pt-BR')).map(c=>[c.id,c.name])];
  const procedures=[['','Selecione um procedimento'],...activeRows('services').slice().sort((a,b)=>a.name.localeCompare(b.name,'pt-BR')).map(c=>[c.id,c.name+(c.active?'':' (inativo)')])];
  form('Emitir recibo de pagamento',
- select('clientId','Cliente',customers,'',true)+select('serviceId','Procedimento',procedures,'',true)+select('appointmentId','Atendimento concluído (opcional)',[['','Recibo avulso']],'',true)+
+ select('clientId','Cliente',customers,'',true)+select('serviceId','Procedimento',procedures,'',true)+select('appointmentId','Atendimento concluído (opcional)',[['','Recibo avulso']],'',true)+'<div class="field full small muted" id="receipt-addon-detail" aria-live="polite"></div>'+
  field('serviceDate','Data do procedimento',today,'date','min="1900-01-01" max="'+today+'"')+
  field('paymentDate','Data do pagamento',today,'date','required min="1900-01-01" max="'+today+'"')+
  field('amount','Valor efetivamente recebido (R$)','','number','required min=".01" max="1000000000" step=".01"')+
@@ -718,10 +721,13 @@ function receiptNew(){
  field('issuerProfessional','Responsável',s.professional,'text','maxlength="120"')+field('issuerDocument','CPF/CNPJ do emitente (opcional)','','text','maxlength="60"')+
  area('note','Informações adicionais para a cliente','')+check('confirmed','Confirmo que recebi o valor informado e conferi os dados.'),async v=>{
   if(!v.clientId||!v.serviceId||!v.paymentMethod||!v.confirmed)return receiptErrorAt(Error('Selecione a cliente, o procedimento, a forma de pagamento e confirme o recebimento.'));
-  if(String(v.note).length>600)return receiptErrorAt(Error('Use até 600 caracteres nas informações adicionais.'));
+  const appointment=v.appointmentId?state.appointments.find(a=>a.id===v.appointmentId&&a.client===v.clientId&&a.service===v.serviceId&&a.status==='Concluído'):null;
+  if(v.appointmentId&&!appointment)return receiptErrorAt(Error('Atendimento não encontrado. Selecione novamente.'));
+  const note=[receiptAppointmentDetail(appointment),String(v.note||'').trim()].filter(Boolean).join('\n');
+  if(note.length>600)return receiptErrorAt(Error('A discriminação e as informações adicionais juntas devem ter até 600 caracteres. Reduza a observação.'));
   if(!window.confirm('Emitir o recibo com o valor de '+money(v.amount)+'? O documento será registrado no histórico.'))return;
   const epoch=receiptEpoch;receiptBusy(true);
-  try{const q=await StudioCloud.receipts('issue',{id:rid,client_id:v.clientId,service_id:v.serviceId,appointment_id:v.appointmentId,service_date:v.serviceDate,payment_date:v.paymentDate,amount:v.amount,payment_method:v.paymentMethod,issuer_name:v.issuerName,issuer_professional:v.issuerProfessional,issuer_document:v.issuerDocument,note:v.note,confirmed:!!v.confirmed});
+  try{const q=await StudioCloud.receipts('issue',{id:rid,client_id:v.clientId,service_id:v.serviceId,appointment_id:v.appointmentId,service_date:v.serviceDate,payment_date:v.paymentDate,amount:v.amount,payment_method:v.paymentMethod,issuer_name:v.issuerName,issuer_professional:v.issuerProfessional,issuer_document:v.issuerDocument,note,confirmed:!!v.confirmed});
    if(receiptEpoch!==epoch||!state)return;
    taxYear=q.receipt.payment_date.slice(0,4);receiptShow(q);notify('Recibo registrado.');await loadReceipts(0);
   }catch(err){if(receiptEpoch===epoch){receiptBusy(false);receiptErrorAt(err)}}
@@ -732,11 +738,11 @@ function receiptNew(){
    const c=by('clientId').value,sid=by('serviceId').value;
    const a=state.appointments.filter(x=>x.client===c&&x.service===sid&&x.status==='Concluído').sort((a,b)=>b.date.localeCompare(a.date));
    by('appointmentId').innerHTML='<option value="">Recibo avulso</option>'+a.map(x=>'<option value="'+e(x.id)+'">'+e(fmt(x.date)+' · '+money(StudioRules.netPrice(x)))+'</option>').join('');
-   by('serviceDate').readOnly=false;
+   by('serviceDate').readOnly=false;document.getElementById('receipt-addon-detail').textContent='';
    if(sid){by('amount').value=Number(StudioRules.effectivePrice(state,service(sid),today)).toFixed(2)}
  }
  by('clientId').addEventListener('change',refreshAppointments);by('serviceId').addEventListener('change',refreshAppointments);
- by('appointmentId').addEventListener('change',()=>{const a=state.appointments.find(x=>x.id===by('appointmentId').value);by('serviceDate').readOnly=!!a;if(a){by('serviceDate').value=a.date;by('paymentDate').value=a.completedAt||a.date;by('amount').value=Number(StudioRules.netPrice(a)).toFixed(2);by('paymentMethod').value=a.paymentMethod||''}});
+ by('appointmentId').addEventListener('change',()=>{const a=state.appointments.find(x=>x.id===by('appointmentId').value);by('serviceDate').readOnly=!!a;document.getElementById('receipt-addon-detail').textContent=receiptAppointmentDetail(a);if(a){by('serviceDate').value=a.date;by('paymentDate').value=a.completedAt||a.date;by('amount').value=Number(StudioRules.netPrice(a)).toFixed(2);by('paymentMethod').value=a.paymentMethod||''}});
 }
 async function receiptOpen(rid){const epoch=receiptEpoch;try{const q=await StudioCloud.receipts('get',{id:rid});if(receiptEpoch===epoch&&state)receiptShow(q)}catch(err){notify(err.message)}}
 function receiptShow(q){
@@ -1897,7 +1903,7 @@ function addonSelection(form){
 }
 function adminAddonFields(sid,selected=[]){
  const choices=StudioRules.compatibleAddons(state,sid);
- return choices.length?'<h3>Adicionais</h3><div class="formgrid">'+choices.map(x=>'<div class="field"><label for="addon-'+e(x.id)+'">'+e(x.name)+' · '+money(x.price)+' / unidade</label><input id="addon-'+e(x.id)+'" data-admin-addon="'+e(x.id)+'" type="number" min="0" max="'+e(x.addonMax||1)+'" step="1" value="'+e(selected.find(r=>r.id===x.id)?.qty||0)+'" required></div>').join('')+'</div>':'<p class="small muted">Nenhum adicional vinculado a este procedimento.</p>';
+ return choices.length?'<h3>Adicionais</h3><div class="formgrid">'+choices.map(x=>'<div class="field"><label for="addon-'+e(x.id)+'">'+e(x.name)+' · '+money(x.price)+' / unidade · '+e(x.duration)+' min</label><input id="addon-'+e(x.id)+'" data-admin-addon="'+e(x.id)+'" type="number" min="0" max="'+e(x.addonMax||1)+'" step="1" value="'+e(selected.find(r=>r.id===x.id)?.qty||0)+'" required></div>').join('')+'</div>':'<p class="small muted">Nenhum adicional vinculado a este procedimento.</p>';
 }
 function addonSummary(lines){
  return (lines||[]).length?'<div class="card field full" style="padding:14px"><h3>Adicionais</h3>'+lines.map(x=>'<div class="listrow"><span>'+e(x.name)+' × '+e(x.qty)+'</span><strong>'+money(x.unitPrice*x.qty)+' · '+e(x.unitDuration*x.qty)+' min</strong></div>').join('')+'</div>':'';
@@ -2252,11 +2258,14 @@ async function compressPublicExample(file){
 function serviceForm(sid='',presetCategory=''){if(sid&&archiveRows('services').some(x=>x.id===sid&&isArchived(x)))return notify('Restaure este cadastro antes de editar.');
  const s=state.services.find(x=>x.id===sid)||{id:id(),name:'',cat:presetCategory,price:0,duration:60,maintenance:21,max:0,replace:'',active:true,recipe:'',kit:'',secondary:false},gallery=activeRows('gallery');
  const addonOptions=activeRows('services').filter(x=>x.id!==s.id&&x.addonOnly===true);
- const addonConfig='<section class="field full"><h3>Serviços adicionais e compatibilidade</h3><p class="small muted">Cadastre adicionais como serviços separados (preço e tempo por unidade). Somente os adicionais marcados serão oferecidos com este procedimento.</p>'+check('addonOnly','Este serviço é um adicional (não aparece como procedimento principal)',s.addonOnly===true)+field('addonMax','Quantidade máxima por atendimento',s.addonMax||1,'number','min="1" max="20" step="1" required')+'<h4>Adicionais permitidos neste serviço</h4>'+(addonOptions.length?addonOptions.map((x,i)=>check('allowedAddon'+i,x.name+' · '+money(x.price)+' / unidade',(s.allowedAddons||[]).includes(x.id))).join(''):'<p class="small muted">Nenhum adicional cadastrado. Crie um serviço adicional primeiro.</p>')+area('addonReminder','Lembrete antes de agendar (opcional)',s.addonReminder||'')+'<p class="small muted">Ex.: Você tem alguma unha quebrada? Inclua a quantidade no agendamento. A cliente confirmará que leu.</p></section>';
+ const primaryOptions=activeRows('services').filter(x=>x.id!==s.id&&!x.addonOnly);
+ const type=select('serviceType','Tipo de serviço',[['primary','Serviço principal'],['secondary','Serviço secundário (reposição ou reparo)']],s.addonOnly?'secondary':'primary',true);
+ const addonConfig='<section class="field full svc-type-fields" data-service-type="primary"'+(s.addonOnly?' hidden':'')+'><h3>Serviços secundários permitidos</h3><p class="small muted">A cliente poderá selecionar a quantidade dos serviços vinculados junto com este atendimento.</p>'+(addonOptions.length?addonOptions.map((x,i)=>check('allowedAddon'+i,x.name+' · '+money(x.price)+' / unidade',(s.allowedAddons||[]).includes(x.id))).join(''):'<p class="small muted">Cadastre primeiro um serviço secundário.</p>')+area('addonReminder','Lembrete antes de agendar (opcional)',s.addonReminder||'')+'</section><section class="field full svc-type-fields" data-service-type="secondary"'+(!s.addonOnly?' hidden':'')+'><h3>Vincular aos serviços principais</h3><p class="small muted">O preço e a duração são por unidade. Este serviço não pode ser agendado sozinho.</p>'+field('addonMax','Quantidade máxima por atendimento',s.addonMax||(s.addonOnly?1:10),'number','min="1" max="20" step="1"')+(primaryOptions.length?primaryOptions.map((x,i)=>check('allowedPrimary'+i,x.name+' · '+x.cat,(x.allowedAddons||[]).includes(s.id))).join(''):'<p class="small muted">Nenhum serviço principal cadastrado.</p>')+'</section>';
+
  const linked=gallery.filter(g=>g.serviceId===s.id&&g.galleryRole!=='inspiration'),available=gallery.filter(g=>g.galleryRole!=='inspiration'&&(!g.serviceId||g.serviceId===s.id)&&publicHttps(g.image));
  const examples='<div class="field full"><h3>Fotos de exemplo</h3><p class="small muted">Vincule fotos de exemplo ou anexe novas. As imagens vinculadas aparecem em Serviços e Agenda, com o valor vigente do procedimento; ficam fora do álbum geral de inspirações. Só use fotos autorizadas para publicação.</p><div class="formgrid">'+available.map((g,i)=>'<label class="checkbox field full" style="display:flex;align-items:center;gap:10px;flex-direction:row"><input type="checkbox" name="example'+i+'" '+(g.serviceId===s.id?'checked':'')+'><img src="'+e(publicHttps(g.image))+'" alt="" loading="lazy" style="width:56px;height:56px;object-fit:contain;background:var(--bg);border-radius:8px">'+e(g.name)+(g.active?'':' (rascunho)')+'</label>').join('')+'</div><label for="service-photos">Anexar novas fotos (até 6 por vez)</label><input id="service-photos" type="file" multiple accept="image/jpeg,image/png,image/webp"><small>As novas fotos ficam vinculadas a este procedimento e são publicadas no catálogo quando ativas.</small></div>';
  form(sid?'Editar serviço':'Novo serviço',
- field('name','Nome',s.name,'text','required',true)+field('cat','Categoria',s.cat,'text','required maxlength="100" list="pintart-service-categories"')+'<datalist id="pintart-service-categories">'+serviceCategoryNames().map(x=>'<option value="'+e(x)+'"></option>').join('')+'</datalist>'+field('subcat','Subcategoria',s.subcat||'','text','maxlength="100" list="pintart-service-subcategories"')+'<datalist id="pintart-service-subcategories">'+[...new Set(activeRows('services').map(x=>String(x.subcat||'').trim()).filter(Boolean))].map(x=>'<option value="'+e(x)+'"></option>').join('')+'</datalist>'+field('price','Valor (R$)',s.price,'number','min="0" step=".01" required')+field('duration','Duração (min)',s.duration,'number','min="5" required')+
+ field('name','Nome',s.name,'text','required',true)+field('cat','Categoria',s.cat,'text','required maxlength="100" list="pintart-service-categories"')+'<datalist id="pintart-service-categories">'+serviceCategoryNames().map(x=>'<option value="'+e(x)+'"></option>').join('')+'</datalist>'+type+field('price','Valor (R$) — por unidade se secundário',s.price,'number','min="0" step=".01" required')+field('duration','Duração (min) — por unidade se secundário',s.duration,'number','min="5" required')+
  area('description','Descrição para as clientes (o que está incluso)',s.description||'')+select('approvalMode','Confirmação de agendamento',portalApprovalOptions,serviceReviewMode(s),true)+addonConfig+examples+
  field('maintenance','Prazo de manutenção (dias)',s.maintenance,'number','min="0"')+field('max','Limite desde manutenção (dias)',s.max,'number','min="0"')+select('replace','Substituto após prazo',[['','Nenhum'],...activeRows('services').filter(x=>x.id!==s.id).map(x=>[x.id,x.name])],s.replace)+select('kit','Kit descartável',[['','Nenhum'],...activeRows('kits').map(k=>[k.id,k.name])],s.kit,true)+area('recipe','Ficha técnica de estoque (somente ID:quantidade, separados por vírgula)',s.recipe)+select('repairStock','Insumo adicional por reparo',[['','Não configurado'],...activeRows('stock').map(p=>[p.id,p.name])],s.repairStock||'',true)+field('repairConsumption','Consumo por unha reparada',s.repairConsumption||0,'number','min="0" step=".000001"')+'<p class="muted field full small">IDs dos insumos: '+activeRows('stock').map(p=>e(p.id+': '+p.name)).join(' · ')+'</p>'+check('application','Aplicação inicial (ativa pós-venda quando a regra estiver ligada)',s.application===true)+check('secondary','Não reiniciar prazo de manutenção',s.secondary)+check('active','Ativo no portal',s.active),async v=>{
   if(!portalApprovalOptions.some(o=>o[0]===v.approvalMode)||String(v.description||'').length>1200)throw Error('Informe uma descrição de até 1.200 caracteres e uma regra de aprovação válida.');
@@ -2265,15 +2274,23 @@ function serviceForm(sid='',presetCategory=''){if(sid&&archiveRows('services').s
   const chosen=available.filter((g,i)=>v['example'+i]),files=Array.from(document.getElementById('service-photos')?.files||[]);
   if(files.length>6||chosen.length+files.length>12)throw Error('Selecione até 12 fotos por serviço e até 6 novas por vez.');
   const {description,approvalMode,name,cat,price,duration,maintenance,max,replace,kit,repairStock}=v;
-  const item={...s,name,cat:cat.trim(),subcat:String(v.subcat||'').trim(),addonOnly:!!v.addonOnly,addonMax:StudioRules.number(v.addonMax||1,'Quantidade máxima',1,20,true),allowedAddons:v.addonOnly?[]:addonOptions.filter((x,i)=>v['allowedAddon'+i]).map(x=>x.id),addonReminder:v.addonOnly?'':String(v.addonReminder||'').trim(),description:description.trim(),approvalMode,reviewMode:approvalMode,price:StudioRules.roundMoney(StudioRules.number(price,'Preço')),duration:StudioRules.number(duration,'Duração',5,1440,true),maintenance:StudioRules.number(maintenance||0,'Prazo de manutenção',0,3650,true),max:StudioRules.number(max||0,'Limite de manutenção',0,3650,true),replace,kit,repairStock,recipe,repairConsumption,application:!!v.application,secondary:!!v.secondary,active:!!v.active};
+  const isAddon=v.serviceType==='secondary';
+  if(!['primary','secondary'].includes(v.serviceType))throw Error('Selecione o tipo de serviço.');
+  const item={...s,name,cat:cat.trim(),addonOnly:isAddon,addonMax:isAddon?StudioRules.number(v.addonMax||1,'Quantidade máxima',1,20,true):(s.addonMax||1),allowedAddons:isAddon?[]:addonOptions.filter((x,i)=>v['allowedAddon'+i]).map(x=>x.id),addonReminder:isAddon?'':String(v.addonReminder||'').trim(),description:description.trim(),approvalMode,reviewMode:approvalMode,price:StudioRules.roundMoney(StudioRules.number(price,'Preço')),duration:StudioRules.number(duration,'Duração',5,1440,true),maintenance:StudioRules.number(maintenance||0,'Prazo de manutenção',0,3650,true),max:StudioRules.number(max||0,'Limite de manutenção',0,3650,true),replace,kit,repairStock,recipe,repairConsumption,application:isAddon?false:!!v.application,secondary:isAddon||!!v.secondary,active:!!v.active};
   if(item.addonReminder.length>500)throw Error('O lembrete deve ter até 500 caracteres.');
-  if(!item.addonOnly&&state.services.some(x=>x.id!==item.id&&x.active&&(x.allowedAddons||[]).includes(item.id)))throw Error('Remova os vínculos de adicional antes de transformar este serviço em principal.');
+  if(!item.addonOnly&&state.services.some(x=>x.id!==item.id&&(x.allowedAddons||[]).includes(item.id)))throw Error('Remova os vínculos de adicional antes de transformar este serviço em principal.');
+  if(isAddon&&!s.addonOnly&&((state.appointments||[]).some(a=>a.service===s.id&&['Pendente','Confirmado'].includes(a.status))||state.services.some(x=>x.replace===s.id)||(s.allowedAddons||[]).length))throw Error('Este serviço principal possui agendamentos ou vínculos. Remova-os antes de alterar seu tipo.');
+  if(item.allowedAddons.length>30)throw Error('Vincule até 30 serviços secundários por serviço principal.');
+  if(isAddon&&primaryOptions.some((x,i)=>v['allowedPrimary'+i]&&!(x.allowedAddons||[]).includes(s.id)&&(x.allowedAddons||[]).length>=30))throw Error('Um dos serviços principais já possui 30 vínculos.');
   const urls=[];for(const file of files)urls.push(await StudioCloud.uploadPublicPhoto(await compressPublicExample(file)));
   const draft=structuredClone(state);const i=draft.services.findIndex(x=>x.id===s.id);if(i<0)draft.services.push(item);else draft.services[i]=item;
+  if(isAddon)primaryOptions.forEach((x,i)=>{const row=draft.services.find(r=>r.id===x.id),old=row.allowedAddons||[],wanted=!!v['allowedPrimary'+i];if(wanted!==old.includes(s.id))row.allowedAddons=wanted?[...old,s.id]:old.filter(a=>a!==s.id);});
   const selected=new Set(chosen.map(g=>g.id));draft.gallery=draft.gallery.map(g=>selected.has(g.id)?{...g,serviceId:s.id,galleryRole:'service_example'}:g.serviceId===s.id&&available.some(x=>x.id===g.id)?{...g,serviceId:'',galleryRole:'inspiration'}:g);
   urls.forEach((url,i)=>draft.gallery.push({id:id(),name:name+' — exemplo '+(linked.length+i+1),cat:'Unhas feitas por mim',desc:'',image:url,serviceId:s.id,galleryRole:'service_example',active:item.active}));
-  await masterCommit(draft,'Serviço e exemplos atualizados.');
+  await masterCommit(draft,'Serviço, vínculos e exemplos atualizados.');
  });
+ const typePicker=document.getElementById('f_serviceType');
+ typePicker?.addEventListener?.('change',()=>document.querySelectorAll('.svc-type-fields').forEach(el=>el.hidden=el.dataset.serviceType!==typePicker.value));
 }
 const packageState=x=>x.status==='sealed'?'Lacrada':x.status==='open'?'Aberta':x.status==='empty'?'Esgotada':'Descartada';
 const packageExpiry=x=>x.expiry?(x.expiry<today&&['sealed','open'].includes(x.status)?'Vencida':x.expiry<=day(30)&&['sealed','open'].includes(x.status)?'Vence em até 30 dias':''):'';

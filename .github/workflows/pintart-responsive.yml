@@ -5,6 +5,7 @@ on:
       - pintart/validacao-responsiva
       - pintart/nfse-assistida
       - pintart/servicos-layout
+      - pintart/servicos-principais-secundarios
     paths:
       - 'client/public/studio/**'
       - 'tests/**'
