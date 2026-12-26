@@ -1,0 +1,31 @@
+name: Pintart - Pix e andamento QA
+on:
+  push:
+    branches: [ajustes/pagamento-antecipado-flags-20261226]
+permissions:
+  contents: read
+jobs:
+  qa:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test logic and syntax
+        run: |
+          printf '{"type":"commonjs"}' > client/public/studio/package.json
+          node --check client/public/studio/app.js
+          node --check client/public/studio/cliente.js
+          node --check client/public/studio/cloud.js
+          node tests/pintart-client-payment-policy.cjs
+          node tests/pintart-attendance-progress.cjs
+          node tests/pintart-portal-logic.cjs
+      - name: Install browser
+        run: |
+          npm install --prefix "$RUNNER_TEMP/pintart-deps" --no-save --no-package-lock playwright@1.58.2
+          "$RUNNER_TEMP/pintart-deps/node_modules/.bin/playwright" install --with-deps chromium
+          echo "NODE_PATH=$RUNNER_TEMP/pintart-deps/node_modules" >> "$GITHUB_ENV"
+      - name: Validate both portals at 320 390 768 and 1440 pixels
+        run: node tests/pintart-attendance-visual.cjs
