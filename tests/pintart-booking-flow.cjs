@@ -42,5 +42,5 @@ test('photos are illustrative; optional repair selection; empty queue history is
  const examples=from(' function renderServiceExamples()',' async function showPage()');
  assert.match(examples,/<details/);assert.match(examples,/<figure/);assert.doesNotMatch(examples,/data-example\]\/|aria-pressed|data-example="/);
  assert.match(source,/name="repair_needed" value="no" checked/);assert.doesNotMatch(source,/name="repair_needed"[^>]*required/);
- assert.match(source,/\(\(data\.waitlist\|\|\[\]\)\.length\?'<h2/);
+ assert.match(source,/\(\(data\.waitlist\|\|\[\]\)\.length\?customerTopic\('wait-history'/);
 });

@@ -259,3 +259,16 @@ button:disabled,select:disabled,input:disabled,textarea:disabled{cursor:not-allo
 .svc-type-fields[hidden]{display:none!important}
 
 .svc-category:not([open])>.svc-category-content{display:none}
+
+/* The inspiration package is edited in place with just the linked add-ons. */
+.inspiration-addons-editor{border:1px solid var(--line);padding:14px;border-radius:14px;background:#faf8f4;min-width:0}
+.inspiration-addons-editor[hidden]{display:none!important}
+.inspiration-addons-editor h3{margin:0}
+.inspiration-addon-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(100px,135px);align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.inspiration-addon-row label{display:flex;flex-direction:column;gap:4px;min-width:0;overflow-wrap:anywhere}
+.inspiration-addon-row select{width:100%;min-width:0}
+.inspiration-combination-total{display:flex;flex-direction:column;gap:4px;padding:12px 0 0;overflow-wrap:anywhere}
+.inspiration-combination-total strong{font-size:16px;color:var(--navy)}
+@media(max-width:400px){.inspiration-addon-row{grid-template-columns:minmax(0,1fr)}}
+
+.linked-addon-config{border:1px solid var(--line);padding:14px;border-radius:12px;margin:12px 0;background:#faf8f4;min-width:0}.linked-addon-config summary{font-weight:600;cursor:pointer;overflow-wrap:anywhere}.linked-addon-config .field{margin-top:10px}.linked-addon-config [data-multi-total]{font-weight:700;margin-top:12px}

@@ -516,3 +516,13 @@
   .tablewrap td.table-action-cell .table-actions>.btn{flex:1 1 140px;min-width:0;min-height:44px}
   #customer-app .customer-record>.actions{gap:12px;flex-wrap:wrap}
 }
+
+/* Administrative topics: separate panel headings and neighbouring sections. */
+#app .content .panel > .panel-head{padding:0 0 15px;margin-bottom:20px;border-bottom:1px solid var(--pt-border,#e7dbd2)}
+#app .content .panel > .panel-head > div:first-child{border-inline-start:3px solid #b58d78;padding-inline-start:12px}
+#app .content .panel + .panel{margin-top:24px}
+#app .content .panel > :is(h2,h3):not(:first-child),#app .content .panel > .section-title:not(:first-child){margin-top:24px;padding-top:16px;border-top:1px solid var(--pt-border,#e7dbd2)}
+@media(max-width:540px){
+ #app .content .panel > .panel-head{padding-bottom:12px;margin-bottom:16px}
+ #app .content .panel + .panel{margin-top:20px}
+}

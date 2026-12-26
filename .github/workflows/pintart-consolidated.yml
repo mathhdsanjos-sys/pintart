@@ -1,0 +1,24 @@
+name: Pintart · revisão consolidada
+on:
+  push:
+    branches: [pintart/consolidated-release-20261226]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test logic and navigation
+        run: node --test $(find tests -maxdepth 1 -name 'pintart-*.cjs' ! -name '*responsive*') tests/studio/portal-navigation.test.cjs
+      - name: Install browser
+        run: |
+          npm install --prefix "$RUNNER_TEMP/pintart-deps" --no-save --no-package-lock playwright@1.58.2
+          "$RUNNER_TEMP/pintart-deps/node_modules/.bin/playwright" install --with-deps chromium
+          echo "NODE_PATH=$RUNNER_TEMP/pintart-deps/node_modules" >> "$GITHUB_ENV"
+      - name: Test both portals at mobile and desktop viewport sizes
+        run: node tests/pintart-responsive.cjs

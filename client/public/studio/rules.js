@@ -16,6 +16,7 @@
     if(!Number.isFinite(n)||n<min||n>max||(integer&&!Number.isInteger(n)))throw Error(label+" inválido.");
     return n;
   }
+  function serviceDuration(value,isAddon=false){return number(value,isAddon?"Duração do adicional":"Duração",isAddon?1:5,1440,true);}
   function isDate(value){
     if(typeof value!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;
     const d=new Date(value+"T00:00:00Z");return !Number.isNaN(d.valueOf())&&d.toISOString().slice(0,10)===value;
@@ -67,7 +68,7 @@
     const primary=state.services.find(x=>x.id===serviceId&&x.active&&!x.addonOnly);
     if(!primary)return [];
     const ids=Array.isArray(primary.allowedAddons)?primary.allowedAddons:[];
-    return state.services.filter(x=>x.active&&!x.archivedAt&&x.addonOnly===true&&ids.includes(x.id)&&x.id!==serviceId);
+    return state.services.filter(x=>x.active&&!x.archivedAt&&x.addonOnly===true&&ids.includes(x.id)&&x.id!==serviceId&&primary.addonRates?.[x.id]?.active!==false).map(x=>{const r=primary.addonRates?.[x.id];return r?{...x,...r,id:x.id,addonOnly:true,linkedPrice:true}:x});
   }
   function addonLines(state,serviceId,date,selection=[]){
     if(!Array.isArray(selection)||selection.length>30)throw Error("Lista de adicionais inválida.");
@@ -77,11 +78,20 @@
       if(!a||seen.has(a.id))throw Error("Adicional não compatível com o procedimento.");
       seen.add(a.id);
       const qty=number(row.qty,"Quantidade do adicional",1,number(a.addonMax||1,"Limite de quantidade",1,20,true),true);
-      return {id:a.id,name:a.name,qty,unitPrice:roundMoney(effectivePrice(state,a,date)),unitDuration:number(a.duration,"Duração do adicional",5,1440,true),recipe:a.recipe||"",kit:a.kit||""};
+      return {id:a.id,name:a.name,qty,unitPrice:roundMoney(a.linkedPrice?a.price:effectivePrice(state,a,date)),unitDuration:serviceDuration(a.duration,true),recipe:a.recipe||"",kit:a.kit||""};
     }).sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
   }
   function addonTotals(lines){
     return {price:roundMoney(lines.reduce((sum,x)=>sum+Number(x.unitPrice)*Number(x.qty),0)),duration:lines.reduce((sum,x)=>sum+Number(x.unitDuration)*Number(x.qty),0)};
+  }
+  function inspirationQuote(state,serviceId,date,selection=[]){
+    if(!isDate(date))throw Error("Data inválida.");
+    const primary=state.services.find(s=>s.id===serviceId&&s.active&&!s.addonOnly&&!s.archivedAt);
+    if(!primary)throw Error("Serviço vinculado indisponível.");
+    const addons=addonLines(state,serviceId,date,selection),extra=addonTotals(addons);
+    const duration=serviceDuration(primary.duration)+extra.duration;
+    if(duration>1440)throw Error("Duração excede um dia.");
+    return {price:roundMoney(effectivePrice(state,primary,date)+extra.price),duration,addons};
   }
   function bookingQuote(state,clientId,serviceId,date,extras,selection=[]){
     if(!isDate(date))throw Error("Data inválida.");
@@ -695,5 +705,5 @@
     if(old)book.visits[book.visits.indexOf(old)]=visit;else book.visits.push(visit);
     return validateCostBook(draft);
   }
-  return {costBook,effectiveCostVisits,costLotStats,traceCostLot,saveCostLot,closeCostLot,costVisitDetails,saveCostVisit,dayNames,periodsOf,weeklyHours,workHours,fitsWorkPeriod,normalizeWorkDay,normalizeWeeklyHours,blocksOn,blocked,validateBlock,dayCapacity,expenseCategories,paymentDetails,fixedDue,fixedOccurrences,fixedReminders,centers,costCenter,adjustableReceipt,adjustmentBalance,addFinanceAdjustment,recurringClients,agendaMetrics,methods,discount,netPrice,number,isDate,minutes,roundMoney,effectivePrice,parseRecipe,bookingQuote,compatibleAddons,addonLines,addonTotals,noteExtraMinutes,paymentAttention,overdueClientEntries,checkSlot,adminSlotWarnings,pixAdvance,recordPixAdvance,refundPixAdvance,changeStatus,completeAppointment,registerPurchase,safeCsvCell,validMonth,monthlyFinance,monthlyFinanceCSV,packageRows,usablePackage,usableStock,stockValue,activateTracking,openTrackedPackage,discardPackage};
+  return {costBook,effectiveCostVisits,costLotStats,traceCostLot,saveCostLot,closeCostLot,costVisitDetails,saveCostVisit,dayNames,periodsOf,weeklyHours,workHours,fitsWorkPeriod,normalizeWorkDay,normalizeWeeklyHours,blocksOn,blocked,validateBlock,dayCapacity,expenseCategories,paymentDetails,fixedDue,fixedOccurrences,fixedReminders,centers,costCenter,adjustableReceipt,adjustmentBalance,addFinanceAdjustment,recurringClients,agendaMetrics,methods,discount,netPrice,number,serviceDuration,isDate,minutes,roundMoney,effectivePrice,parseRecipe,bookingQuote,inspirationQuote,compatibleAddons,addonLines,addonTotals,noteExtraMinutes,paymentAttention,overdueClientEntries,checkSlot,adminSlotWarnings,pixAdvance,recordPixAdvance,refundPixAdvance,changeStatus,completeAppointment,registerPurchase,safeCsvCell,validMonth,monthlyFinance,monthlyFinanceCSV,packageRows,usablePackage,usableStock,stockValue,activateTracking,openTrackedPackage,discardPackage};
 });

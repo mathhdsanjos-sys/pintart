@@ -265,3 +265,69 @@ button:disabled,select:disabled,input:disabled,textarea:disabled{cursor:not-allo
 #customer-app .booking-example{margin:0;border:1px solid var(--line);border-radius:12px;background:#fff}
 #customer-app .booking-example figcaption{font-size:13px;overflow-wrap:anywhere}
 #customer-app .booking-wait-panel{min-width:0;min-inline-size:0;width:100%;box-sizing:border-box}
+
+/* Separate request history from confirmed appointments. */
+#customer-app .customer-requests-section{margin:28px 0 24px;border:1px solid var(--pt-border,var(--line));border-radius:16px;background:#faf8f4;min-width:0}
+#customer-app .customer-requests-heading{padding:16px 18px;background:var(--pt-navy,var(--navy));color:#fff;border-radius:15px 15px 0 0}
+#customer-app .customer-requests-heading h2{color:#fff;margin:0;font-size:22px;line-height:1.3}
+#customer-app .customer-requests-heading p{color:#e6ecf0;margin:6px 0 0;font-size:13px;line-height:1.5}
+#customer-app .customer-requests-body{padding:16px 18px;min-width:0;overflow-wrap:anywhere}
+#customer-app .customer-requests-body>.customer-record{padding-top:0}
+#customer-app .customer-requests-body>.muted{margin:0}
+@media(max-width:540px){
+  #customer-app .customer-requests-section{margin-top:24px}
+  #customer-app .customer-requests-heading,#customer-app .customer-requests-body{padding:14px 12px}
+  #customer-app .customer-requests-heading h2{font-size:20px}
+}
+
+#customer-app .inspiration-price{display:grid;gap:5px;border:1px solid var(--line);border-radius:12px;padding:12px;background:#faf8f4;min-width:0;overflow-wrap:anywhere}
+#customer-app .inspiration-price .inspiration-total{font-size:18px;color:var(--navy)}
+#customer-app .inspiration-included{color:#28634e;font-weight:600;line-height:1.4}
+
+/* Topic boundaries: one coherent grouping for each subject, also on narrow screens. */
+#customer-app .customer-topic{min-width:0;margin:26px 0 0;border:1px solid #e7dbd2;border-radius:16px;background:#fff;box-shadow:0 2px 10px #20344606}
+#customer-app .customer-topic:first-child{margin-top:0}
+#customer-app .customer-topic-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding:15px 18px;background:#f5eee8;border-bottom:1px solid #e7dbd2;border-radius:15px 15px 0 0}
+#customer-app .customer-topic-heading :is(h2,h3){margin:0;color:var(--pt-navy,var(--navy));font:700 21px/1.3 var(--font-display);overflow-wrap:anywhere;min-width:0}
+#customer-app .customer-topic-primary .customer-topic-heading{background:var(--pt-navy,var(--navy));border-bottom-color:transparent}
+#customer-app .customer-topic-primary .customer-topic-heading :is(h2,h3){color:#fff}
+#customer-app .customer-topic-heading .btn{margin:0;max-width:100%;white-space:normal}
+#customer-app .customer-topic-body{padding:18px;min-width:0;overflow-wrap:anywhere}
+#customer-app .customer-topic-body > :first-child{margin-block-start:0}
+#customer-app .customer-topic-body > :last-child{margin-block-end:0}
+#customer-app .customer-topic-body .editorial-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:16px}
+#customer-app .customer-topic-body .editorial-grid > p:only-child{margin:0;padding:12px 14px;border-radius:10px;background:#faf8f4;line-height:1.5}
+#customer-app .customer-topic-body .editorial-grid:has(>p:only-child){grid-template-columns:minmax(0,1fr)}
+#customer-app .customer-topic-body .reference-form{margin:0;padding:0;border:0}
+#customer-app .customer-topic-body .topic-intro{margin:0 0 14px;line-height:1.55}
+#customer-app #personal-profile .customer-topic{margin-bottom:20px}
+#customer-app #special-history:not(:empty){margin-top:24px}
+#customer-app #customer-history .customer-requests-section{margin-block:26px 0}
+#customer-app .panel > :is(h2,h3):not(:first-child),#customer-app .panel .section-title,#customer-app #academy-lesson > article > h3:not(:first-child){margin:26px 0 14px;padding-top:18px;border-top:1px solid #e7dbd2;line-height:1.3}
+#customer-app .booking-wait-panel:not([hidden]){padding:16px;margin:22px 0 0;border:1px solid #e7dbd2;border-radius:16px;background:#faf8f4}
+#customer-app .booking-wait-panel h3{margin:0 0 12px}
+@media(max-width:540px){
+ #customer-app .customer-topic{margin-top:22px}
+ #customer-app .customer-topic-heading,#customer-app .customer-topic-body{padding:13px 12px}
+ #customer-app .customer-topic-heading :is(h2,h3){font-size:19px}
+ #customer-app .customer-topic-body .editorial-grid{gap:12px}
+ #customer-app #customer-history .customer-requests-section{margin-top:22px}
+}
+
+/* Install affordance: compact, separate from account and scheduling controls. */
+#customer-app .customer-install-row{grid-column:1/-1;display:flex;justify-content:center;padding-top:2px}
+#customer-app .customer-install-button{display:flex;align-items:center;justify-content:center;gap:9px;min-height:44px;max-width:100%;white-space:normal;line-height:1.35;color:var(--pt-navy,var(--navy));background:#fffaf5;border:1px solid #dfcbbd;border-radius:12px;font-weight:700}
+#customer-app .customer-install-icon{display:grid;place-items:center;border:1px solid currentColor;border-radius:6px;min-width:23px;height:28px;font-size:19px;line-height:1}
+#customer-app .auth-card .customer-install-button{width:100%;margin-top:16px}
+.pintart-installed #customer-app .customer-install-row,.pintart-installed #customer-app .customer-install-button{display:none}
+@media(display-mode:standalone){#customer-app .customer-install-row,#customer-app .customer-install-button{display:none}}
+.pintart-install-dialog{box-sizing:border-box;width:min(440px,calc(100% - 28px));max-height:calc(100dvh - 28px);overflow:auto;margin:auto;padding:22px;border:1px solid #e7dbd2;border-radius:18px;color:var(--pt-navy,var(--navy));background:#fff;box-shadow:0 18px 50px #14283d40}
+.pintart-install-dialog::backdrop{background:#14283d82}
+.pintart-install-heading{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:16px}
+.pintart-install-heading h2{font:700 22px/1.25 var(--font-display);margin:0;overflow-wrap:anywhere}
+.pintart-install-heading .btn{flex:none;min-height:40px;min-width:40px}
+.pintart-install-dialog > p{line-height:1.5;margin:0 0 14px}
+.pintart-install-dialog ol{padding-inline-start:22px;margin:0 0 16px;display:grid;gap:12px;line-height:1.5}
+.pintart-install-note{padding:12px;border-radius:10px;background:#faf8f4;font-size:13px}
+.pintart-install-dialog > .btn{width:100%;min-height:44px}
+@media(max-width:580px){#customer-app .customer-portal .customer-install-row{grid-row:3}#customer-app .customer-install-row .customer-install-button{width:100%}}
