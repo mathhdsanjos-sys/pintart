@@ -58,6 +58,11 @@ for(const name of files){
   const dest=out+'/studio/'+name;
   fs.mkdirSync(require('node:path').dirname(dest),{recursive:true});
   fs.copyFileSync(src,dest);
+  // Refresh these five asset hashes: their previous upload cached an incorrect binary MIME type.
+  // Comments do not alter the pages, scripts, styles or business logic.
+  if (['index.html','cliente.html','app.js','cliente.js','cliente.css'].includes(name)) {
+    fs.appendFileSync(dest, name.endsWith('.html')?'\n<!-- Pintart: HTML delivery MIME repair 20261226 -->\n': '\n/* Pintart: static delivery MIME repair 20261226 */\n');
+  }
 }
 // Fail deployment rather than publishing a page with a missing local script or stylesheet.
 for (const page of files.filter(name => name.endsWith('.html'))) {
@@ -74,5 +79,17 @@ fs.writeFileSync(out+'/_redirects',config.redirects.map(r=>{
   return r.source.replace(':path*','*')+' '+r.destination+' 302!';
 }).join('\n')+'\n');
 fs.writeFileSync(out+'/_headers','/*\n'+config.headers.find(h=>h.source==='/studio/:path*').headers.map(h=>'  '+h.key+': '+h.value).join('\n')+'\n');
+/* Explicit content types protect routes and changed assets if a CDN caches incorrect metadata. */
+const mimeRoutes = {
+  '/studio/': 'text/html; charset=utf-8',
+  '/studio/index.html': 'text/html; charset=utf-8',
+  '/studio/cliente': 'text/html; charset=utf-8',
+  '/studio/cliente.html': 'text/html; charset=utf-8',
+  '/studio/app.js': 'application/javascript; charset=utf-8',
+  '/studio/cliente.js': 'application/javascript; charset=utf-8',
+  '/studio/cliente.css': 'text/css; charset=utf-8'
+};
+fs.appendFileSync(out+'/_headers',Object.entries(mimeRoutes).map(([route,type])=>route+'\n  Content-Type: '+type+'\n').join(''));
+
 
 fs.writeFileSync(out+'/index.html','<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Pintart Esmalteria</title><script>location.replace("/studio/cliente.html"+location.search+location.hash)</script><a href="/studio/cliente.html">Acessar o portal</a></html>');
