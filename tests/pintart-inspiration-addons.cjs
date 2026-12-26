@@ -41,9 +41,9 @@ test('agendar com inspiração preselects exact combination; other extras remain
  vm.runInContext('startInspirationBooking(photo);renderBookingAddons()',ctx);
  assert.equal(opened[0],'along');assert.deepEqual(JSON.parse(JSON.stringify(opened[1].addons)),photo.inspiration_addons);
  assert.match(target.innerHTML,/<input type="hidden" data-customer-addon="gel" value="1"/);
- assert.match(target.innerHTML,/<select id="qty-repair"[^>]*><option value="0">0 — Não incluir/);
+ assert.match(target.innerHTML,/<select id="qty-repair"[^>]*><option value="0">0<\/option>/);
  assert.match(target.innerHTML,/Incluído nesta inspiração/);
- ctx.selectedEditorial=null;vm.runInContext('renderBookingAddons()',ctx);assert.match(target.innerHTML,/<select id="qty-gel"[^>]*><option value="0">0 — Não incluir/);
+ ctx.selectedEditorial=null;vm.runInContext('renderBookingAddons()',ctx);assert.match(target.innerHTML,/<select id="qty-gel"[^>]*><option value="0">0<\/option>/);
  assert.match(client,/bookingMonthClosed\(catalog,args.date\)/);
  assert.match(client,/\.\.\.\(selectedInspiration\?\{inspiration_id:selectedInspiration\}:\{\}\)/);
 });
@@ -56,7 +56,7 @@ test('linked repairs are optional independently of photo composition and other d
  vm.createContext(ctx);vm.runInContext(take(client,' function renderBookingAddons(',' function updateBookingAddonTotal('),ctx);
  vm.runInContext('renderBookingAddons()',ctx);
  assert.match(target.innerHTML,/Reposição e reparos \(opcional\)/);
- assert.match(target.innerHTML,/data-customer-addon="repair"><option value="0">0 — Não incluir/);
+ assert.match(target.innerHTML,/data-customer-addon="repair"><option value="0">0<\/option>/);
  assert.match(target.innerHTML,/data-customer-addon="gel" value="1"/);
  assert.doesNotMatch(target.innerHTML,/data-customer-addon="extra-art"|repair-unconfigured-note/);
  service.addons=service.addons.filter(x=>x.id!=='repair');
@@ -75,3 +75,12 @@ test('the album editor lists inherited repairs but cannot include them in the ph
  const unlinked=vm.runInContext('inspirationAddonMarkup("natural")',ctx);
  assert.match(unlinked,/Nenhuma reposição ou reparo vinculado/);
 });
+
+ test('booking entry points are separate, accessible and point to existing sections',()=>{
+ assert.match(client,/data-booking-jump="customer-booking-panel"><strong>Agendar um horário<\/strong>/);
+ assert.match(client,/data-booking-jump="customer-special"><strong>Precisa de um horário fora da agenda disponível\?<\/strong>/);
+ assert.match(client,/id="customer-booking-panel" aria-labelledby="customer-booking-title" tabindex="-1"/);
+ assert.match(client,/id="customer-special" aria-labelledby="customer-special-title" tabindex="-1"/);
+ assert.match(client,/panel\.focus\(\{preventScroll:true\}\);panel\.scrollIntoView\(\{block:"start"\}\)/);
+ assert.doesNotMatch(client,/qty===0\?' — Não incluir'/);
+ });
