@@ -107,15 +107,40 @@
    if(count(x.extraMinutes,720))rows.push("Tempo adicional estimado: "+x.extraMinutes+" min");
    return rows.length?'<details class="customer-detail"><summary>Registro do atendimento</summary><ul>'+rows.map(v=>'<li>'+e(v)+'</li>').join("")+'</ul></details>':"";
  }
+ function depositDeadline(value){
+   return value?new Date(value).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo",dateStyle:"short",timeStyle:"short"}):"";
+ }
+ function depositWhatsApp(){
+   const phone=String(catalog?.content?.phone||"").replace(/[^0-9]/g,"");
+   return /^55[0-9]{10,11}$/.test(phone)?'<a class="btn" href="https://wa.me/'+e(phone)+'?text='+encodeURIComponent("Olá, Raquel! Estou enviando o comprovante do Pix da minha pré-reserva.")+'" target="_blank" rel="noopener noreferrer">Enviar comprovante pelo WhatsApp</a>':studioWhatsApp();
+ }
+ function depositWaiting(target,data){
+   target.innerHTML='<div class="callout info"><strong>Pagamento informado · aguardando confirmação da Raquel</strong><p>O horário permanece pré-reservado, mas ainda não está confirmado.</p>'+ (data.payment_expires_at?'<p>Prazo de confirmação: '+e(depositDeadline(data.payment_expires_at))+'. Se vencer sem confirmação, o horário será liberado. Se já pagou, fale com o estúdio.</p>':'<p>Sem prazo automático de confirmação. Aguarde a conferência do estúdio.</p>')+depositWhatsApp()+'</div>';
+ }
+ async function renderDeposit(target,id){
+   const result=await api.rpc("deposit_details",{id});
+   if(result.payment_claimed){depositWaiting(target,result);return;}
+   const code=StudioPix.build({...result,txid:StudioPix.txid(id,"signal")});
+   const qr=qrcode(0,"M");qr.addData(code);qr.make();
+   target.innerHTML='<div class="callout info"><h3>Pré-reserva · pagamento obrigatório</h3><p><strong>'+e(money(result.amount))+' ('+e(result.payment_percent)+'%)</strong></p><p>Confira o recebedor '+e(result.name)+' e o valor. O horário fica reservado para fazer o Pix até '+e(depositDeadline(result.payment_expires_at))+'. Não pague após esse limite sem falar com o estúdio.</p><img class="pix-qr" alt="QR Code Pix" src="'+e(qr.createDataURL(5,20))+'"><label>Chave Pix<input readonly value="'+e(result.pixKey)+'"></label><label>Pix copia e cola<textarea rows="4" readonly>'+e(code)+'</textarea></label><div class="actions"><button class="btn smallbtn" type="button" data-deposit-copy>Copiar código Pix</button>'+depositWhatsApp()+'</div><p>Após transferir e enviar o comprovante pelo WhatsApp, informe o pagamento abaixo. A confirmação depende da conferência no banco.</p><button type="button" class="btn primary" data-deposit-claim>Já paguei</button></div>';
+   const copy=target.querySelector("[data-deposit-copy]");copy.onclick=async()=>{const field=target.querySelector("textarea");try{await navigator.clipboard.writeText(field.value);msg("Código Pix copiado.")}catch{field.focus();field.select();msg("Selecione e copie o código.")}};
+   const claim=target.querySelector("[data-deposit-claim]");claim.onclick=async()=>{
+     if(busy||!confirm("Confirma que realizou o Pix e enviou o comprovante ao estúdio?"))return;
+     busy=true;claim.disabled=true;
+     try{const res=await api.rpc("deposit_claim",{id});depositWaiting(target,res);await refreshCustomerHistory();msg("Pagamento informado. Aguarde a confirmação da Raquel.");}
+     catch(err){msg(err.message);if(claim.isConnected)claim.disabled=false;}finally{busy=false;}
+   };
+ }
  function record(r,request=false){
    const active=["Pendente","Confirmado"].includes(r.status);
    const paid=Number(r.signal_received||0),required=Number(r.signal_required||0),discount=Number(r.cashback_discount||0);
    const payment=!request&&active&&(required>0||paid>0)?
      '<p class="small muted">'+(required>0?'Sinal exigido: '+e(money(required))+' · ':'')+'Recebimento conferido: '+e(money(paid))+(required>paid?' · Aguardando conferência do estúdio':'')+'</p>':'';
    const redemption=!request&&discount>0?'<p class="small muted">Desconto de cashback: '+e(money(discount))+(active?' · Saldo a pagar: '+e(money(Math.max(0,Number(r.price)-discount-paid))):'')+'</p>':'';
-   const controls=request&&r.status==="Solicitado"?'<button class="btn smallbtn" data-cancel="'+e(r.id)+'">Cancelar solicitação</button>':!request?
+   const deposit=request&&r.payment_required?'<p class="small muted">Pagamento antecipado: '+e(money(r.payment_amount))+'</p>'+(r.status==="Solicitado"?(r.payment_claimed?'<p class="callout">Pagamento informado. Aguarde confirmação da Raquel.'+(r.payment_expires_at?' Até '+e(depositDeadline(r.payment_expires_at)):'')+'</p>':'<p class="callout">Pré-reservado para pagamento até '+e(depositDeadline(r.payment_expires_at))+'</p>'):r.status==="Cancelado"&&r.payment_claimed?'<p class="callout">Pré-reserva cancelada. Se houve Pix, fale com o estúdio para conferir o pagamento.</p>'+depositWhatsApp():''):'';
+   const controls=request&&r.status==="Solicitado"?(r.payment_required?(r.payment_claimed?depositWhatsApp():'<div class="actions"><button class="btn primary smallbtn" data-deposit="'+e(r.id)+'">Pagar / informar Pix</button><button class="btn smallbtn" data-cancel="'+e(r.id)+'">Cancelar pré-reserva</button></div>'):'<button class="btn smallbtn" data-cancel="'+e(r.id)+'">Cancelar solicitação</button>'):!request?
       '<div class="actions">'+(Number(r.cashback_max||0)>0?'<button class="btn smallbtn" data-cashback="'+e(r.id)+'">Usar cashback</button>':'')+(r.can_pix?'<button class="btn smallbtn" data-pay="'+e(r.id)+'">Pagar por Pix</button>':'')+(r.can_change?'<button class="btn smallbtn" data-reschedule="'+e(r.id)+'">Reagendar</button><button class="btn smallbtn" data-ask-cancel="'+e(r.id)+'">'+(r.can_cancel_direct?'Cancelar atendimento':'Solicitar cancelamento')+'</button>':'')+'</div>':'';
-   return '<article class="customer-record customer-record-expanded"><div><strong>'+e(r.service)+'</strong><p class="muted">'+e(date(r.date))+' · '+e(r.time)+' · '+e(money(r.price))+'</p><span class="status '+(r.status==="Confirmado"||r.status==="Aprovado"?"green":r.status==="Solicitado"||r.status==="Pendente"?"amber":"")+'">'+e(r.status)+'</span>'+payment+redemption+'</div>'+controls+(!request?attendanceHistory(r):'')+(!request?'<div data-detail="'+e(r.id)+'" class="customer-detail"></div>':'')+'</article>';
+   return '<article class="customer-record customer-record-expanded"><div><strong>'+e(r.service)+'</strong><p class="muted">'+e(date(r.date))+' · '+e(r.time)+' · '+e(money(r.price))+'</p><span class="status '+(r.status==="Confirmado"||r.status==="Aprovado"?"green":r.status==="Solicitado"||r.status==="Pendente"?"amber":"")+'">'+e(r.status)+'</span>'+payment+redemption+deposit+'</div>'+controls+(!request?attendanceHistory(r):'')+(!request||r.payment_required?'<div data-detail="'+e(r.id)+'" class="customer-detail"></div>':'')+'</article>';
  }
  const waitPeriod=p=>({morning:"Manhã",afternoon:"Tarde",any:"Qualquer horário"}[p]||p);
  function waitRecord(r){
@@ -158,7 +183,7 @@
    panel.querySelectorAll("[data-cancel]").forEach(b=>b.onclick=action(b,async()=>{if(!confirm("Cancelar somente esta solicitação pendente?"))return;await api.rpc("cancel",{id:b.dataset.cancel});await refreshCustomerHistory();msg("Solicitação cancelada.")}));
    panel.querySelectorAll("[data-withdraw]").forEach(b=>b.onclick=action(b,async()=>{if(!confirm("Retirar o pedido de alteração?"))return;await api.rpc("withdraw_change",{id:b.dataset.withdraw});await refreshCustomerHistory();msg("Pedido retirado. O atendimento original não foi alterado.")}));
    panel.querySelectorAll("[data-ask-cancel]").forEach(b=>b.onclick=action(b,async()=>{const row=data.appointments.find(x=>x.id===b.dataset.askCancel);if(!confirm(row?.can_cancel_direct?"Cancelar este atendimento? O horário será liberado. Se houver sinal, o estúdio tratará a devolução.":"Solicitar o cancelamento fora do prazo? Seu atendimento permanece ativo até a autorização de Raquel."))return;const result=await api.rpc("change_request",{appointment_id:b.dataset.askCancel,kind:"cancel"});await refreshCustomerHistory();msg(result.status==="Aprovado"?"Atendimento cancelado.":"Pedido pendente de autorização. Seu atendimento ainda está reservado.");}));
-   panel.querySelectorAll("[data-wait-accept]").forEach(b=>b.onclick=action(b,async()=>{const row=(data.waitlist||[]).find(w=>w.id===b.dataset.waitAccept);if(!row||!confirm("Confirmar "+b.dataset.waitTime+" em "+date(row.offer_date||row.date)+" por "+money(row.offer_price)+"?"))return;const res=await api.rpc("wait_accept",{id:b.dataset.waitAccept,time:b.dataset.waitTime,offer_date:row.offer_date||row.date,confirmed_price:Number(row.offer_price).toFixed(2)});await refreshCustomerHistory();msg(res.confirmed?(res.awaiting_signal?"Horário reservado. Aguarde a conferência do sinal.":"Horário confirmado na agenda!"):"Oferta aceita. Aguarde a aprovação da reserva.")}));
+   panel.querySelectorAll("[data-wait-accept]").forEach(b=>b.onclick=action(b,async()=>{const row=(data.waitlist||[]).find(w=>w.id===b.dataset.waitAccept);if(!row||!confirm("Confirmar "+b.dataset.waitTime+" em "+date(row.offer_date||row.date)+" por "+money(row.offer_price)+"?"))return;const res=await api.rpc("wait_accept",{id:b.dataset.waitAccept,time:b.dataset.waitTime,offer_date:row.offer_date||row.date,confirmed_price:Number(row.offer_price).toFixed(2)});await refreshCustomerHistory();if(res.payment_required&&res.request_id){const target=details(panel,res.request_id);if(target)await renderDeposit(target,res.request_id);msg("Oferta pré-reservada. Faça o Pix para solicitar confirmação.");}else msg(res.confirmed?(res.awaiting_signal?"Horário reservado. Aguarde a conferência do sinal.":"Horário confirmado na agenda!"):"Oferta aceita. Aguarde a aprovação da reserva.")}));
    panel.querySelectorAll("[data-wait-withdraw]").forEach(b=>b.onclick=action(b,async()=>{if(!confirm("Retirar esta inscrição?"))return;await api.rpc("wait_withdraw",{id:b.dataset.waitWithdraw});await refreshCustomerHistory();msg("Inscrição retirada.")}));
    panel.querySelectorAll("[data-cashback-withdraw]").forEach(b=>b.onclick=action(b,async()=>{if(!confirm("Retirar o resgate solicitado?"))return;await api.rpc("cashback_withdraw",{id:b.dataset.cashbackWithdraw});await refreshCustomerHistory();msg("Resgate retirado.")}));
    panel.querySelectorAll("[data-cashback]").forEach(b=>b.onclick=()=>{
@@ -168,6 +193,7 @@
      target.innerHTML='<form><div class="field"><label>Valor do desconto (R$)<input name="amount" type="number" min=".01" max="'+e(r.cashback_max)+'" step=".01" value="'+e(r.cashback_max)+'" required></label></div><p class="small muted">O saldo será abatido após aprovação. Cashback é desconto de serviço, não saque em dinheiro. Se cancelar o atendimento, o desconto volta ao saldo.</p><button class="btn primary smallbtn" type="submit">Solicitar resgate</button></form>';
      const f=target.querySelector("form");f.onsubmit=ev=>{ev.preventDefault();const amount=new FormData(f).get("amount");lock(f,async()=>{await api.rpc("cashback_request",{appointment_id:r.id,amount});await refreshCustomerHistory();msg("Resgate solicitado. Aguarde aprovação antes de pagar.")})};
    });
+   panel.querySelectorAll("[data-deposit]").forEach(b=>b.onclick=action(b,async()=>{const target=details(panel,b.dataset.deposit);if(target)await renderDeposit(target,b.dataset.deposit);}));
    panel.querySelectorAll("[data-pay]").forEach(b=>b.onclick=action(b,async()=>{
      const target=details(panel,b.dataset.pay);if(!target)return;
      const choice=await api.rpc("pix_details",{appointment_id:b.dataset.pay,kind:"signal"});
@@ -794,18 +820,18 @@
      const renderSlots=(q,args,previousTime="",previousAck="")=>{
        if(!Array.isArray(q?.slots))throw Error("Não foi possível consultar os horários. Tente novamente.");
        const disposition=bookingSlotDisposition(q,catalog);
-       quote={...args,price:q.price,duration:q.duration};setWait(disposition==="wait");
+       quote={...args,price:q.price,duration:q.duration,payment_percent:q.payment_percent,payment_amount:q.payment_amount};setWait(disposition==="wait");
        if(disposition==="priority"){
          slots.innerHTML='<div class="callout">Esta data está na janela de preferência. '+(q.release_date?'Liberação geral prevista para '+e(date(q.release_date))+'. ':'')+'Consulte outra data.</div>';
          bookingStatus("Ainda não há liberação geral para esta data.");return;
        }
        if(!q.slots.length){slots.innerHTML="";bookingStatus(disposition==="wait"?"Nenhum horário disponível nesta data. Você pode entrar na lista de espera.":"Nenhum horário disponível nesta data. Escolha outra data.");return;}
        bookingStatus(q.slots.length+" "+(q.slots.length===1?"horário disponível.":"horários disponíveis.")+" Selecione um horário abaixo.");
-       slots.innerHTML='<p style="margin-top:14px"><strong>'+e(money(q.price))+'</strong> · '+e(q.duration)+' min</p><form id="customer-request"><fieldset><legend>Horários disponíveis</legend><div class="slot-options">'+q.slots.map(t=>'<label><input type="radio" name="time" value="'+e(t)+'"'+(t===previousTime?' checked':'')+' required>'+e(t)+'</label>').join("")+'</div></fieldset>'+(q.price_ack?'<label class="customer-consent"><input type="checkbox" name="price_ack" value="'+e(q.price_ack.version)+'"'+(previousAck===String(q.price_ack.version)?' checked':'')+' required><span>Estou ciente do reajuste para '+e(money(q.price_ack.price))+' vigente a partir de '+e(date(q.price_ack.date))+'.</span></label>':'')+'<button class="btn primary" type="submit">Confirmar agendamento</button></form>';
+       slots.innerHTML='<p style="margin-top:14px"><strong>'+e(money(q.price))+'</strong> · '+e(q.duration)+' min</p>'+(Number(q.payment_amount)>0?'<p class="callout info">Para reservar este horário, é necessário pagar antecipadamente <strong>'+e(money(q.payment_amount))+' ('+e(q.payment_percent)+'%)</strong> por Pix. A confirmação será feita pelo estúdio.</p>':'')+'<form id="customer-request"><fieldset><legend>Horários disponíveis</legend><div class="slot-options">'+q.slots.map(t=>'<label><input type="radio" name="time" value="'+e(t)+'"'+(t===previousTime?' checked':'')+' required>'+e(t)+'</label>').join("")+'</div></fieldset>'+(q.price_ack?'<label class="customer-consent"><input type="checkbox" name="price_ack" value="'+e(q.price_ack.version)+'"'+(previousAck===String(q.price_ack.version)?' checked':'')+' required><span>Estou ciente do reajuste para '+e(money(q.price_ack.price))+' vigente a partir de '+e(date(q.price_ack.date))+'.</span></label>':'')+'<button class="btn primary" type="submit">'+(Number(q.payment_amount)>0?'Pré-reservar e pagar Pix':'Confirmar agendamento')+'</button></form>';
        const request=root.querySelector("#customer-request");
        if(request)request.onsubmit=ev=>{ev.preventDefault();if(!quote||busy)return;const fdata=new FormData(request),args={...quote,time:fdata.get("time"),price_ack:fdata.get("price_ack"),inspiration_id:selectedInspiration};lock(request,async()=>{
          try{
-           const res=await api.rpc("request",args);quote=null;slots.innerHTML="";setWait(false);bookingStatus(res.confirmed?"Agendamento confirmado!":"Solicitação enviada. Aguarde a análise do estúdio.");await refreshCustomerHistory();if(res.confirmed&&res.appointment_id){const pay=Array.from(root.querySelectorAll("[data-pay]")).find(b=>b.dataset.pay===res.appointment_id);if(pay){slots.innerHTML='<div class="callout"><strong>Agendamento confirmado!</strong><p>Se desejar, pague agora por Pix.</p><button type="button" class="btn primary" id="booking-pay-now">Pagar por Pix (opcional)</button></div>';slots.querySelector("#booking-pay-now").onclick=()=>{pay.click();pay.scrollIntoView({block:"center",behavior:"smooth"})};}}
+           const res=await api.rpc("request",args);quote=null;slots.innerHTML="";setWait(false);bookingStatus(res.payment_required?"Horário pré-reservado. Faça o Pix e informe o pagamento.":res.confirmed?"Agendamento confirmado!":"Solicitação enviada. Aguarde a análise do estúdio.");await refreshCustomerHistory();if(res.payment_required){await renderDeposit(slots,res.id);return;}if(res.confirmed&&res.appointment_id){const pay=Array.from(root.querySelectorAll("[data-pay]")).find(b=>b.dataset.pay===res.appointment_id);if(pay){slots.innerHTML='<div class="callout"><strong>Agendamento confirmado!</strong><p>Se desejar, pague agora por Pix.</p><button type="button" class="btn primary" id="booking-pay-now">Pagar por Pix (opcional)</button></div>';slots.querySelector("#booking-pay-now").onclick=()=>{pay.click();pay.scrollIntoView({block:"center",behavior:"smooth"})};}}
          }catch(err){bookingStatus(err.message);throw err;}
        })};
      };
@@ -822,7 +848,7 @@
          if(!Array.isArray(latest?.slots)){resetQuote();bookingStatus("A disponibilidade mudou. Consulte os horários novamente.");return;}
          const previous=Array.from(request?.querySelectorAll('input[name="time"]')||[]).map(r=>r.value);
          const previousAck=request?.querySelector('[name="price_ack"]');
-         if(JSON.stringify(previous)!==JSON.stringify(latest.slots)||latest.priority_limited||latest.price!==captured.price||latest.duration!==captured.duration||String(previousAck?.value||"")!==String(latest.price_ack?.version||""))
+         if(JSON.stringify(previous)!==JSON.stringify(latest.slots)||latest.priority_limited||latest.price!==captured.price||latest.duration!==captured.duration||latest.payment_amount!==captured.payment_amount||String(previousAck?.value||"")!==String(latest.price_ack?.version||""))
            renderSlots(latest,captured,request?.querySelector('input[name="time"]:checked')?.value||"",previousAck?.checked?previousAck.value:"");
        }catch(err){if(quote===captured&&!busy&&(!request||request.isConnected)){resetQuote();bookingStatus("Não foi possível atualizar a disponibilidade. Consulte os horários novamente.");}}
        finally{refreshing=false;}
