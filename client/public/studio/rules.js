@@ -376,9 +376,9 @@
     }
     return cost;
   }
-  function completeAppointment(state,aid,{today,id,method}){
+  function completeAppointment(state,aid,{today,id,method,parts,cardKind,extra}){
     if(!isDate(today))throw Error("Data de recebimento inválida.");
-    if(!methods.includes(method)&&method!=="Cashback")throw Error("Informe a forma de pagamento utilizada.");
+    if(!methods.includes(method)&&method!=="Cashback"&&method!=="Misto")throw Error("Informe a forma de pagamento utilizada.");
     const old=state.appointments.find(a=>a.id===aid);
     if(!old)throw Error("Atendimento não encontrado.");
     if(terminalStatuses.has(old.status))throw Error("Atendimento já encerrado.");
@@ -394,12 +394,15 @@
     if(remaining===0&&advance>0)method="Pix";
     if(price===0&&discount(a)>0)method="Cashback";
     else if(method==="Cashback")throw Error("Cashback não é uma forma de receber dinheiro.");
+    const payment=remaining>0?paymentDetails(method,remaining,parts):{method,amount:0};
+    if(remaining===0&&method==="Misto")throw Error("Não há saldo a pagar.");
     // Cost is required by the legacy schema. Materials are recorded separately.
     // The agenda never reads or changes stock, packages, recipes or the cost book.
     a.cost=0;a.status="Concluído";a.completedAt=today;a.paymentMethod=method;
     if(!s.secondary&&s.maintenance>0&&(!c.last||a.date>c.last))c.last=a.date;
     if(draft.settings.loyalty)c.cashback=roundMoney(number(c.cashback??0,"Cashback")+price*number(draft.settings.cashback,"Percentual",0,100)/100);
-    draft.ledger.push({id:id(),date:today,type:"Entrada",desc:(advance>0?"Saldo: ":"")+s.name+" · "+c.name,cat:"Serviços",amount:remaining,status:"Pago",method,appointmentId:aid});
+    draft.ledger.push({id:id(),date:today,type:"Entrada",desc:(advance>0?"Saldo: ":"")+s.name+" · "+c.name,cat:"Serviços",...payment,status:"Pago",appointmentId:aid,...cardInfo(payment,cardKind)});
+    if(extra&&Number(extra.amount)>0)return addClientEntry(draft,c.id,{...extra,mode:"receive",date:today,desc:"Valor adicional recebido · "+s.name+" · "+String(extra.desc||"").trim()},{id,today});
     return draft;
   }
   function registerPurchase(state,input,{id,method,today}){
@@ -482,6 +485,64 @@
     });
     if(rows.length<2||rows.reduce((n,r)=>n+Math.round(r.amount*100),0)!==total)throw Error("O pagamento misto precisa de pelo menos duas formas e a soma deve ser igual ao valor total.");
     return {method,amount:total/100,payments:rows};
+  }
+  // A customer-linked manual charge is a receivable, never cash until received.
+  function cardInfo(payment,kind){
+    const card=payment.method==="Cartão"||payment.payments?.some(p=>p.method==="Cartão");
+    if(!card||!kind)return {};
+    if(!["Crédito","Débito","Não especificado"].includes(kind))throw Error("Tipo de cartão inválido.");
+    return {cardKind:kind};
+  }
+  function clientFinancialRows(state,cid){
+    const ids=new Set(state.appointments.filter(a=>a.client===cid).map(a=>a.id));
+    const advanceIds=new Set(state.ledger.filter(l=>ids.has(l.pixAdvanceFor)).map(l=>l.id));
+    const direct=state.ledger.filter(l=>l.clientId===cid||ids.has(l.appointmentId)||ids.has(l.pixAdvanceFor)||advanceIds.has(l.pixRefundFor));
+    const paidIds=new Set(direct.filter(l=>l.type==="Entrada"&&l.status==="Pago").map(l=>l.id));
+    return state.ledger.filter(l=>direct.includes(l)||paidIds.has(l.relatedEntryId)).sort((a,b)=>b.date.localeCompare(a.date));
+  }
+  function addClientEntry(state,cid,input,{id,today}){
+    if(!state.clients.some(c=>c.id===cid))throw Error("Cliente não encontrada.");
+    if(!["charge","receive"].includes(input.mode))throw Error("Operação inválida.");
+    if(!isDate(input.date)||(input.mode==="receive"&&input.date>today))throw Error("Data inválida.");
+    const desc=String(input.desc||"").trim(),receiptRef=String(input.receiptRef||"").trim();
+    if(!desc||desc.length>500||receiptRef.length>200)throw Error("Informe descrição e referência válidas.");
+    const raw=number(input.amount,"Valor",.01,100000000),amount=roundMoney(raw);
+    if(Math.abs(raw-amount)>1e-8)throw Error("Use até dois decimais.");
+    if(input.mode==="receive"&&!input.confirmed)throw Error("Confirme o dinheiro efetivamente recebido.");
+    const payment=input.mode==="receive"?paymentDetails(input.method,amount,input.parts):{method:"Pix",amount};
+    const draft=clone(state);
+    draft.ledger.push({id:id(),type:"Entrada",date:input.date,desc,cat:"Serviços avulsos",costCenter:"Serviços",clientId:cid,status:input.mode==="receive"?"Pago":"Pendente",...payment,...cardInfo(payment,input.cardKind),receiptRef});
+    return draft;
+  }
+  function canSettleClientCharge(l,cid){
+    return !!l&&l.clientId===cid&&l.type==="Entrada"&&l.status==="Pendente"&&!l.courseSaleId&&!l.appointmentId&&!l.pixAdvanceFor&&!l.purchaseId&&!l.financeAdjustment&&!l.installmentGroupId&&!l.fixedExpenseId;
+  }
+  function settleClientCharge(state,cid,lid,input,{id,today}){
+    const old=state.ledger.find(l=>l.id===lid);
+    if(!canSettleClientCharge(old,cid))throw Error("Cobrança já quitada ou vinculada a outra operação.");
+    if(!input.confirmed||!isDate(input.date)||input.date>today)throw Error("Confirme o recebimento e a data.");
+    const payment=paymentDetails(input.method,input.amount,input.parts),remaining=roundMoney(Number(old.amount)-payment.amount);
+    if(remaining<0)throw Error("Recebimento maior que a cobrança. Registre a diferença separadamente.");
+    const paid={...old,...payment,...cardInfo(payment,input.cardKind),date:input.date,status:"Pago",receiptRef:String(input.receiptRef||"").trim()};
+    if(paid.receiptRef.length>200)throw Error("Referência muito longa.");
+    if(payment.method!=="Misto")delete paid.payments;
+    if(!cardInfo(payment,input.cardKind).cardKind)delete paid.cardKind;
+    const draft=clone(state),idx=draft.ledger.findIndex(l=>l.id===lid);
+    if(remaining===0)draft.ledger[idx]=paid;
+    else{
+      // The original charge keeps its due date and only its remaining balance.
+      draft.ledger[idx]={...old,amount:remaining,method:"Pix"};delete draft.ledger[idx].payments;delete draft.ledger[idx].cardKind;
+      draft.ledger.push({...paid,id:id(),manualChargeId:lid,desc:"Recebimento parcial: "+old.desc});
+    }
+    return draft;
+  }
+  function dailyCashForecast(state,date){
+    const rows=state.ledger.filter(x=>x.date===date&&x.type==="Entrada");
+    const received=roundMoney(rows.filter(x=>x.status==="Pago").reduce((n,x)=>n+Number(x.amount),0));
+    const receivable=rows.filter(x=>x.status==="Pendente").reduce((n,x)=>n+Number(x.amount),0);
+    const appointments=state.appointments.filter(a=>a.date===date&&["Pendente","Confirmado"].includes(a.status));
+    const serviceDue=appointments.reduce((n,a)=>n+Math.max(0,roundMoney(netPrice(a)-pixAdvance(state,a.id).received)),0);
+    return {received,forecast:roundMoney(receivable+serviceDue),appointments:appointments.length};
   }
   const monthNumber=m=>Number(m.slice(0,4))*12+Number(m.slice(5,7))-1;
   const monthAt=n=>String(Math.floor(n/12)).padStart(4,"0")+"-"+String(n%12+1).padStart(2,"0");
@@ -765,5 +826,5 @@
     if(old)book.visits[book.visits.indexOf(old)]=visit;else book.visits.push(visit);
     return validateCostBook(draft);
   }
-  return {costBook,effectiveCostVisits,costLotStats,traceCostLot,saveCostLot,closeCostLot,costVisitDetails,saveCostVisit,dayNames,periodsOf,weeklyHours,workHours,fitsWorkPeriod,normalizeWorkDay,normalizeWeeklyHours,blocksOn,blocked,validateBlock,dayCapacity,expenseCategories,paymentDetails,fixedDue,fixedOccurrences,fixedReminders,centers,costCenter,adjustableReceipt,adjustmentBalance,addFinanceAdjustment,recurringClients,agendaMetrics,methods,discount,netPrice,number,serviceDuration,isDate,minutes,roundMoney,effectivePrice,parseRecipe,bookingQuote,inspirationQuote,compatibleAddons,addonLines,addonTotals,noteExtraMinutes,paymentAttention,overdueClientEntries,checkSlot,adminSlotWarnings,pixAdvance,recordPixAdvance,refundPixAdvance,clientPaymentPolicy,setClientPaymentPolicy,bookingPaymentRequirement,bookingAdvancePercent,normalizeAttendance,attendanceProgress,updateAttendance,quickAttendance,changeStatus,completeAppointment,registerPurchase,safeCsvCell,validMonth,monthlyFinance,monthlyFinanceCSV,packageRows,usablePackage,usableStock,stockValue,activateTracking,openTrackedPackage,discardPackage};
+  return {clientFinancialRows,addClientEntry,canSettleClientCharge,settleClientCharge,dailyCashForecast,cardInfo,costBook,effectiveCostVisits,costLotStats,traceCostLot,saveCostLot,closeCostLot,costVisitDetails,saveCostVisit,dayNames,periodsOf,weeklyHours,workHours,fitsWorkPeriod,normalizeWorkDay,normalizeWeeklyHours,blocksOn,blocked,validateBlock,dayCapacity,expenseCategories,paymentDetails,fixedDue,fixedOccurrences,fixedReminders,centers,costCenter,adjustableReceipt,adjustmentBalance,addFinanceAdjustment,recurringClients,agendaMetrics,methods,discount,netPrice,number,serviceDuration,isDate,minutes,roundMoney,effectivePrice,parseRecipe,bookingQuote,inspirationQuote,compatibleAddons,addonLines,addonTotals,noteExtraMinutes,paymentAttention,overdueClientEntries,checkSlot,adminSlotWarnings,pixAdvance,recordPixAdvance,refundPixAdvance,clientPaymentPolicy,setClientPaymentPolicy,bookingPaymentRequirement,bookingAdvancePercent,normalizeAttendance,attendanceProgress,updateAttendance,quickAttendance,changeStatus,completeAppointment,registerPurchase,safeCsvCell,validMonth,monthlyFinance,monthlyFinanceCSV,packageRows,usablePackage,usableStock,stockValue,activateTracking,openTrackedPackage,discardPackage};
 });
