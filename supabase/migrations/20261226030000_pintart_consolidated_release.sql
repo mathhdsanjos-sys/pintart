@@ -1,3 +1,4 @@
+BEGIN;
 -- Permit arbitrary positive integer minutes for add-on services.
 -- Primary services and complete appointments retain the existing minimum of 5.
 -- Applies to the canonical validation and relational projection, not stored durations.
@@ -677,3 +678,45 @@ begin
  select coalesce(jsonb_agg(x order by x->>'created_at' desc),'[]'::jsonb) into rows from (select value x from jsonb_array_elements(rows) union all select jsonb_build_object('id',e.id,'kind',e.kind,'title',e.title,'message',e.message,'tab','booking','created_at',e.created_at,'read_at',e.read_at) from pintart_private.portal_activity e where e.client_id=s.client_id order by 1 limit 250) z;
  return jsonb_build_object('rows',rows,'unread',(select count(*) from pintart_private.relationship_notices n where n.client_id=s.client_id and n.read_at is null and pintart_private.relationship_notice_valid(n))+(select count(*) from pintart_private.portal_activity e where e.client_id=s.client_id and e.read_at is null));
 end $function$;
+-- Synthetic, read-only assertions. No real data is used or mutated.
+DO $verify$
+DECLARE p jsonb:='{"clients":[{"id":"test24"},{"id":"test72","cancelNoticeHours":72}],"services":[{"id":"a","name":"Alongamento","active":true,"price":150,"duration":90,"allowedAddons":["chrome"],"addonRates":{"chrome":{"name":"Pó cromado","price":25,"duration":15,"addonMax":1,"active":true,"applicationKind":"decoration"}}},{"id":"b","name":"Blindagem","active":true,"price":110,"duration":60,"allowedAddons":["chrome"],"addonRates":{"chrome":{"name":"Pó cromado","price":12,"duration":4,"addonMax":1,"active":true,"applicationKind":"decoration"}}},{"id":"chrome","name":"Pó cromado","active":true,"addonOnly":true,"price":20,"duration":10,"addonMax":1}],"revisions":[],"gallery":[{"id":"photo","active":true,"galleryRole":"inspiration","inspirationLinks":[{"serviceId":"a","addons":[{"id":"chrome","qty":1}]},{"serviceId":"b","addons":[]}]}]}'::jsonb;
+a jsonb;b jsonb;
+BEGIN
+ a:=pintart_private.booking_addon_lines(p,'a','2027-01-22','[{"id":"chrome","qty":1}]');
+ b:=pintart_private.booking_addon_lines(p,'b','2027-01-22','[{"id":"chrome","qty":1}]');
+ IF (a->0->>'unitPrice')::numeric<>25 OR (a->0->>'unitDuration')::int<>15 OR (b->0->>'unitPrice')::numeric<>12 OR (b->0->>'unitDuration')::int<>4 THEN RAISE EXCEPTION 'Falha nos preços e durações individuais.';END IF;
+ IF (pintart_private.catalog_addon_config(p,'a','2027-01-22')#>>'{addons,0,price}')::numeric IS DISTINCT FROM 25::numeric THEN RAISE EXCEPTION 'Falha na projeção de preço.';END IF;
+ IF pintart_private.cancel_notice_hours(p,'test24')<>24 OR pintart_private.cancel_notice_hours(p,'test72')<>72 THEN RAISE EXCEPTION 'Falha na política de cancelamento.';END IF;
+ PERFORM pintart_private.validate_release_config(p,'{"gallery":[]}'::jsonb);
+ PERFORM pintart_private.require_inspiration_addons(p,'{"inspiration_id":"photo","service_id":"a","date":"2027-01-22","addons":[{"id":"chrome","qty":1}]}');
+ BEGIN PERFORM pintart_private.require_inspiration_addons(p,'{"inspiration_id":"photo","service_id":"a","date":"2027-01-22","addons":[]}');RAISE EXCEPTION 'Composição incompleta não foi rejeitada';EXCEPTION WHEN SQLSTATE '22023' THEN NULL;END;
+ BEGIN PERFORM pintart_private.require_inspiration_addons(p,'{"inspiration_id":"photo","service_id":"b","date":"2027-01-22","addons":[{"id":"chrome","qty":1}]}');RAISE EXCEPTION 'Decoração extra não foi rejeitada';EXCEPTION WHEN SQLSTATE '22023' THEN NULL;END;
+END $verify$;
+-- Copy the initial values of shared add-on links into individual service records.
+-- No data is deleted and no prices already configured by Raquel are overwritten.
+-- Fail atomically if any future add-on revisions exist or reconstruction differs.
+DO $backfill$
+DECLARE prior jsonb;p jsonb;v integer;new_services jsonb;old_services jsonb;
+BEGIN
+ PERFORM 1 FROM pintart_private.state_head WHERE id=1 FOR UPDATE;
+ SELECT payload,version INTO STRICT prior,v FROM public.pintart_state WHERE id=1;
+ IF NOT pintart_core.snapshot_integrity() OR (SELECT source_version FROM pintart_core.sync_cursor WHERE id=1) IS DISTINCT FROM v THEN RAISE EXCEPTION 'Agenda inconsistente';END IF;
+ IF EXISTS(SELECT 1 FROM jsonb_array_elements(prior->'revisions') r JOIN LATERAL jsonb_array_elements(prior->'services') a ON a->>'id'=r->>'service' WHERE a->'addonOnly'='true'::jsonb) THEN RAISE EXCEPTION 'Existe reajuste de adicional: revisar antes de individualizar';END IF;
+ SELECT jsonb_agg(CASE WHEN jsonb_array_length(coalesce(s->'allowedAddons','[]'))>0 THEN s||jsonb_build_object('addonRates',coalesce((SELECT jsonb_object_agg(a->>'id',jsonb_build_object('name',a->>'name','price',(a->>'price')::numeric,'duration',(a->>'duration')::int,'addonMax',coalesce((a->>'addonMax')::int,1),'active',true,'applicationKind',case when pintart_private.is_repair_addon(a) then 'repair' else 'decoration' end,'rule','')) FROM jsonb_array_elements(prior->'services') a WHERE a->'addonOnly'='true'::jsonb AND coalesce(s->'allowedAddons','[]')?(a->>'id')),'{}'::jsonb)||coalesce(s->'addonRates','{}'::jsonb)) ELSE s END ORDER BY ord) INTO new_services FROM jsonb_array_elements(prior->'services') WITH ORDINALITY t(s,ord);
+ p:=jsonb_set(prior,'{services}',new_services);
+ IF p=prior THEN RETURN; END IF;
+ PERFORM pintart_private.validate_payload(p,prior);
+ IF (p-'services') IS DISTINCT FROM (prior-'services') THEN RAISE EXCEPTION 'Alteração inesperada nos dados';END IF;
+ -- Check every pre-existing service attribute; only the new per-link map changes.
+ IF EXISTS(SELECT 1 FROM jsonb_array_elements(prior->'services') o JOIN jsonb_array_elements(p->'services') n ON n->>'id'=o->>'id' WHERE (o-'addonRates') IS DISTINCT FROM (n-'addonRates')) OR jsonb_array_length(prior->'services')<>jsonb_array_length(p->'services') THEN RAISE EXCEPTION 'Alteração inesperada de serviço'; END IF;
+ INSERT INTO pintart_private.state_backup(id,version,payload,original_updated_at,original_updated_by,captured_at) SELECT 1,v,prior,updated_at,updated_by,now() FROM pintart_private.state_head WHERE id=1 ON CONFLICT(id) DO UPDATE SET version=excluded.version,payload=excluded.payload,original_updated_at=excluded.original_updated_at,original_updated_by=excluded.original_updated_by,captured_at=excluded.captured_at;
+ PERFORM pintart_core.sync_state(p,v+1);
+ PERFORM pintart_core.sync_document_metadata(p);
+ IF NOT pintart_core.snapshot_integrity() OR pintart_core.reconstruct_state() IS DISTINCT FROM p THEN RAISE EXCEPTION 'Reconstrução relacional inconsistente';END IF;
+ UPDATE pintart_private.state_head SET version=v+1,updated_at=now() WHERE id=1 AND version=v;
+ IF NOT FOUND THEN RAISE EXCEPTION 'Alteração concorrente';END IF;
+ INSERT INTO pintart_private.audit(version,actor) VALUES(v+1,NULL);
+END $backfill$;
+
+COMMIT;
