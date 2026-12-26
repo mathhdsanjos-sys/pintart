@@ -370,13 +370,13 @@
    await validateSession();
    return http("/rest/v1/rpc/pintart_portal",{method:"POST",body:JSON.stringify({action:"admin_list",args:{}})},true);
  }
- async function portalAdminDecision(id,decision){
+ async function portalAdminDecision(id,decision,payment=null){
    if(!authorized()||blocked||pending||portalBusy)throw Error("Aguarde a sincronização antes de decidir.");
    if(!uuid(id)||!["approve","reject"].includes(decision))throw Error("Solicitação inválida.");
    portalBusy=true;
    try{
      await validateSession();
-     const result=await http("/rest/v1/rpc/pintart_portal",{method:"POST",body:JSON.stringify({action:"admin_decide",args:{id,decision,version}})},true);
+     const result=await http("/rest/v1/rpc/pintart_portal",{method:"POST",body:JSON.stringify({action:"admin_decide",args:{id,decision,version,...(payment?{payment_confirmed:payment.payment_confirmed===true,credit_date:payment.credit_date,bank_reference:payment.bank_reference}:{})}})},true);
      if(decision==="approve"){
        try{return {result,payload:await load()}}catch(err){blocked=true;emit("error","A confirmação pode ter sido gravada. Recarregue os dados antes de continuar.");throw err}
      }
