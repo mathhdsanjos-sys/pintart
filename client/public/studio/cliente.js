@@ -7,6 +7,8 @@
  const date=v=>String(v).split("-").reverse().join("/");
  let catalog=null, quote=null, selectedInspiration=null, busy=false, studentMode=false, factors=[],productObserver=null,productSeen=new Set();
  const fragment=new URLSearchParams(location.hash.slice(1));
+ const quoteParam=new URLSearchParams(location.search).get("orcamento");
+ let personalQuoteKey=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(quoteParam||"")?quoteParam:null;
  let receiptKey=/^[a-f0-9]{64}$/.test(fragment.get("recibo")||"")?fragment.get("recibo"):null;
  const inviteType=fragment.get("type");
  const inviteTokens=["invite","recovery"].includes(inviteType)&&fragment.has("access_token")&&fragment.has("refresh_token")?
@@ -42,7 +44,7 @@
  function loginPage(message=""){
    studentMode=false;
    imageObserver?.disconnect();productObserver?.disconnect();productSeen.clear();catalog=null;quote=null;factors=[];activeAcademy=null;
-   root.innerHTML='<div class="auth-wrap"><section class="auth-card"><img class="official-login-logo" src="./logo-pintart.webp" alt="Pintart Esmalteria"><h1>Área da cliente</h1><p class="muted">'+(receiptKey?'<strong>Entre para acessar seu recibo de pagamento.</strong>':'Entre com o CPF e a data de nascimento cadastrados no estúdio. Só no primeiro acesso, confirme o código por e-mail.')+'</p><form id="customer-login">'+cpfField()+birthFields()+pinField()+'<div id="customer-message" role="status" class="auth-message">'+e(message)+'</div><button class="btn primary" type="submit">Entrar</button></form><div class="auth-register"><p class="small muted">Ainda não tem cadastro? Crie seu perfil sem precisar agendar.</p><button class="btn" id="create-profile" type="button">Criar meu perfil</button>'+(receiptKey?'':'<button class="btn" id="student-entry" type="button">Área da aluna</button>')+'</div></section></div>';
+   root.innerHTML='<div class="auth-wrap"><section class="auth-card"><img class="official-login-logo" src="./logo-pintart.webp" alt="Pintart Esmalteria"><h1>Área da cliente</h1><p class="muted">'+(receiptKey?'<strong>Entre para acessar seu recibo de pagamento.</strong>':personalQuoteKey?'<strong>Entre para acessar seu orçamento.</strong>':'Entre com o CPF e a data de nascimento cadastrados no estúdio. Só no primeiro acesso, confirme o código por e-mail.')+'</p><form id="customer-login">'+cpfField()+birthFields()+pinField()+'<div id="customer-message" role="status" class="auth-message">'+e(message)+'</div><button class="btn primary" type="submit">Entrar</button></form><div class="auth-register"><p class="small muted">Ainda não tem cadastro? Crie seu perfil sem precisar agendar.</p><button class="btn" id="create-profile" type="button">Criar meu perfil</button>'+(receiptKey?'':'<button class="btn" id="student-entry" type="button">Área da aluna</button>')+'</div></section></div>';
    const form=root.querySelector("form");phoneInput(form);root.querySelector("#create-profile").onclick=()=>registrationPage();
    const studentEntry=root.querySelector("#student-entry");if(studentEntry)studentEntry.onclick=()=>openStudentLogin();
    form.onsubmit=ev=>{ev.preventDefault();const f=new FormData(form);lock(form,async()=>{
@@ -473,6 +475,7 @@
  }
  function startInspirationBooking(photo){
    if(!photo||busy||!catalog.open)return;
+   if(photo.reference_only)return msg("Esta referência exige um orçamento personalizado. Consulte o estúdio.");
    const service=inspirationService(photo),variants=inspirationVariants(photo);
    if(photo.kind==="studio"&&!photo.service_example){
      if(!variants.length)return msg("Esta inspiração ainda não possui ficha técnica disponível. Consulte o estúdio.");
@@ -525,13 +528,13 @@
      const service=inspirationService(x),variants=inspirationVariants(x),isAlbum=x.kind==="studio"&&!x.service_example;
      const estimates=variants.map(inspirationEstimate);
      const isSaved=saved.has(favoriteKey(x)),upload=x.kind==='upload';
-     const canBook=catalog.open&&publicServices().length>0&&(isAlbum?variants.length>0:(!(x.kind==="studio"&&(x.service_id||x.service_example))||!!service));
+     const canBook=!x.reference_only&&catalog.open&&publicServices().length>0&&(isAlbum?variants.length>0:(!(x.kind==="studio"&&(x.service_id||x.service_example))||!!service));
      const book='<button type="button" class="btn primary" data-book-inspiration="'+e(x.id)+'" data-book-kind="'+e(x.kind)+'"'+(canBook?'':' disabled')+'>Agendar com essa inspiração</button>';
      const manage=upload?'<button type="button" class="btn danger" data-delete-upload="'+e(x.id)+'">Excluir foto</button>':'<button type="button" class="btn" data-favorite-id="'+e(x.id)+'" data-kind="'+e(x.kind)+'" data-save="'+(!isSaved)+'">'+(isSaved?'Remover dos salvos':'Salvar no meu perfil')+'</button>';
      return '<article class="editorial-item">'+photo(x)+(x.category?'<small class="muted">'+e(x.category)+'</small>':'')+'<h3>'+e(x.title)+'</h3>'+(x.caption?'<p class="editorial-copy">'+e(isAlbum?String(x.caption).split(/\r?\n/).filter(line=>!/(?:R\$|valor\s+total)/i.test(line)).join("\n"):x.caption)+'</p>':'')+
        (isAlbum?(estimates.length?'<div class="inspiration-estimates">'+estimates.map(t=>'<p><strong>'+e(t.service.name)+' · '+e(money(t.price))+'</strong><br><small>'+e(t.duration)+' min</small></p>').join("")+'<small class="muted">Decorações inclusas. Reposição e reparos não inclusos. Valor e tempo finais confirmados na data.</small></div>':'<p class="small muted">Ficha técnica ainda não disponível.</p>'):(service?'<p><strong>'+e(service.name)+' · '+e(money(service.price))+'</strong><br><small class="muted">Valor vigente; confirme o preço na data escolhida.</small></p>':''))+
        (upload?'<p class="small muted">'+(x.published?'Publicada pelo estúdio':x.allow_publish?'Privada · autorização para publicação concedida':'Privada · somente você e Raquel')+'</p>':'')+
-       (!canBook?'<p class="small muted">'+(!catalog.open?'Agenda online fechada.':'Serviço indisponível no momento.')+'</p>':'')+'<div class="actions editorial-actions">'+book+manage+'</div></article>';
+       (!canBook?'<p class="small muted">'+(x.reference_only?'Referência: solicite um orçamento ao estúdio.':!catalog.open?'Agenda online fechada.':'Serviço indisponível no momento.')+'</p>':'')+'<div class="actions editorial-actions">'+book+manage+'</div></article>';
    };
    const available=all.filter(x=>saved.has(favoriteKey(x)));
    return '<div class="actions overview-head"><h2>Inspirações</h2><button type="button" class="btn smallbtn" data-inspiration-refresh>Atualizar</button></div>'+(editorial.length?Array.from(editorial.reduce((groups,x)=>{const cat=x.category||"Outras referências";if(!groups.has(cat))groups.set(cat,[]);groups.get(cat).push(x);return groups;},new Map()),([cat,items])=>'<details class="service-group inspiration-album"><summary>'+e(cat)+'<span class="service-group-arrow" aria-hidden="true">⌄</span></summary><div class="editorial-grid service-group-body">'+items.map(x=>card(x)).join("")+'</div></details>').join(""):'<p class="muted">Nenhuma inspiração publicada.</p>')+
@@ -656,10 +659,69 @@
   target.innerHTML=(service.description?'<p class="editorial-copy">'+e(service.description)+'</p>':'')+'<p><strong>'+e(money(service.price))+'</strong> · '+e(service.duration)+' min <small class="muted">(valor vigente, consulte a data)</small></p>'+(photos.length?'<details class="booking-examples"><summary>Ver fotos de exemplo (opcional)</summary><p class="small muted">Fotos ilustrativas deste procedimento. Não é necessário selecionar nenhuma.</p><div class="booking-examples-grid">'+photos.map(x=>'<figure class="booking-example" data-example-id="'+e(x.id)+'">'+publicImage(x.image,x.title,"editorial-image")+'<figcaption>'+e(x.title)+'</figcaption></figure>').join('')+'</div></details>':'')+chosenMarkup;
   const clear=target.querySelector("#clear-example");if(clear)clear.onclick=removeBookingReference;
  }
+ function personalQuoteMarkup(q){
+   const rows=(q.addons||[]).map(x=>'<div class="listrow"><span>'+e(x.name)+' × '+e(x.qty)+'</span><strong>'+e(money(Number(x.unitPrice)*Number(x.qty)))+'</strong></div>').join('');
+   const label={offered:"Aguardando sua decisão",accepted:"Aceito",declined:"Recusado",revoked:"Cancelado"};
+   return '<h1>Seu orçamento</h1><h2>'+e(q.title)+'</h2><div class="listrow"><span>'+e(q.service_name)+'</span><strong>'+e(money(q.base_price))+'</strong></div>'+rows+
+     (Number(q.extra_price)>0?'<div class="listrow"><span>Complexidade adicional</span><strong>'+e(money(q.extra_price))+'</strong></div>':'')+
+     '<div class="callout"><strong>Total: '+e(money(q.total_price))+'</strong><p>Tempo estimado: '+e(q.duration_minutes)+' min</p><p>Válido até '+e(date(q.valid_until))+'</p></div>'+
+     (q.note?'<p class="editorial-copy">'+e(q.note)+'</p>':'')+'<p class="small muted">Reparos não descritos neste orçamento não estão inclusos.</p>'+
+     '<p class="small">'+e(q.request_status|| (q.expired?'Expirado':label[q.status]||q.status))+'</p>';
+ }
+ async function personalQuotePage(){
+   const key=personalQuoteKey;
+   if(!key)return;
+   const leave=async()=>{personalQuoteKey=null;history.replaceState(null,"",location.pathname);await showPage()};
+   root.innerHTML='<div class="portal"><section class="card panel"><p>Carregando orçamento…</p></section></div>';
+   let q;
+   try{q=await api.workspace("quote_get",{id:key})}catch(err){
+     root.innerHTML='<div class="portal"><section class="card panel"><div id="customer-message" role="status">'+e(err.message)+'</div><button class="btn" id="quote-leave">Voltar ao portal</button></section></div>';
+     root.querySelector("#quote-leave").onclick=leave;return;
+   }
+   if(key!==personalQuoteKey)return;
+   const terminal=!!q.request_status||q.expired||["declined","revoked"].includes(q.status);
+   const service=(catalog.services||[]).find(s=>s.id===q.service_id),reminder=service?.reminder||"";
+   const actions=terminal?'':q.status==="offered"?'<form id="quote-decision"><div class="actions"><button type="button" class="btn primary" data-decision="accepted">Aceitar orçamento</button><button type="button" class="btn" data-decision="declined">Recusar</button></div></form>':
+     '<form id="quote-search"><div class="field"><label for="quote-date">Data desejada</label><input id="quote-date" name="date" type="date" min="'+e(catalog.today)+'" required></div>'+
+     (reminder?'<p>'+e(reminder)+'</p><label class="customer-consent"><input type="checkbox" name="reminder_ack" value="true" required>Li as informações do serviço.</label>':'')+
+     '<button class="btn primary" type="submit">Ver horários disponíveis</button></form><div id="quote-slots"></div><form id="quote-decision"><button class="btn" type="button" data-decision="declined">Não desejo agendar</button></form>';
+   root.innerHTML='<div class="portal"><header class="portalheader"><strong>Pintart Esmalteria</strong><button class="btn" id="quote-leave">Voltar ao portal</button></header><section class="card panel">'+personalQuoteMarkup(q)+
+      (q.request_status==='Aprovado'?'<p class="callout">Atendimento aprovado. Consulte o agendamento e as opções de pagamento no portal.</p>':q.request_status==='Solicitado'?'<p class="callout">Pedido registrado. Aguarde a confirmação do estúdio.</p>':'')+
+      '<div id="customer-message" role="status" aria-live="polite"></div>'+actions+'</section></div>';
+   root.querySelector("#quote-leave").onclick=leave;
+   const decision=root.querySelector("#quote-decision");
+   if(decision)decision.querySelectorAll("[data-decision]").forEach(button=>button.onclick=()=>{
+     if(button.dataset.decision==="declined"&&!confirm("Recusar este orçamento?"))return;
+     lock(decision,async()=>{await api.workspace("quote_decide",{id:key,decision:button.dataset.decision});await personalQuotePage()});
+   });
+   const search=root.querySelector("#quote-search"),slots=root.querySelector("#quote-slots");
+   if(!search)return;
+   search.onchange=()=>{slots.innerHTML="";msg("")};
+   search.onsubmit=ev=>{
+     ev.preventDefault();if(busy)return;
+     const v=new FormData(search),args={service_id:q.service_id,date:v.get("date"),quote_id:key,reminder_ack:v.get("reminder_ack")==="true"};
+     slots.innerHTML="";
+     lock(search,async()=>{
+       const result=await api.rpc("slots",args);
+       if(result.replacement)throw Error("O prazo de manutenção mudou. Solicite um novo orçamento.");
+       if(!Array.isArray(result.slots))throw Error("Não foi possível consultar os horários.");
+       if(Number(result.price)!==Number(q.total_price)||Number(result.duration)!==Number(q.duration_minutes))throw Error("O valor ou duração mudou. Consulte o estúdio.");
+       if(!result.slots.length){msg(result.priority_limited?"Data ainda não liberada. Escolha outra data.":"Nenhum horário disponível. Escolha outra data.");return;}
+       msg("");
+       slots.innerHTML='<form id="quote-book"><fieldset><legend>Escolha um horário</legend><div class="slot-options">'+result.slots.map(t=>'<label><input type="radio" name="time" value="'+e(t)+'" required>'+e(t)+'</label>').join("")+'</div></fieldset><p><strong>'+e(money(q.total_price))+'</strong> · '+e(q.duration_minutes)+' min</p><button class="btn primary" type="submit">Confirmar agendamento</button></form>';
+       const book=slots.querySelector("#quote-book");
+       book.onsubmit=ev2=>{
+         ev2.preventDefault();const time=new FormData(book).get("time");
+         lock(book,async()=>{try{const r=await api.rpc("request",{...args,time,price:q.total_price,duration:q.duration_minutes});if(!r?.id)throw Error("Não foi possível confirmar. Consulte o histórico antes de tentar novamente.");await personalQuotePage();}catch(err){slots.innerHTML="";msg(err.message+" Consulte os horários novamente.")}});
+       };
+     });
+   };
+ }
  async function showPage(){
    if(receiptKey)return sharedReceiptPage();
    if(catalog.content?.requirements?.length)return showRequirements(catalog.content.requirements);
    if(studentMode)return showStudentWorkspace();
+   if(personalQuoteKey)return personalQuotePage();
    quote=null;clearBookingReference();serviceSaved=null;const content=catalog.content||{};
    root.innerHTML='<div class="portal customer-portal"><header class="portalheader customer-brand-header"><span class="customer-header-label">Área da cliente</span><div class="portal-brand">'+(publicImage(content.logo,content.studio||'Pintart','portal-logo customer-custom-logo')||'<img class="portal-logo official-portal-logo" src="./logo-pintart.webp" alt="Pintart Esmalteria">')+'</div><button class="btn" id="customer-logout">Sair</button></header><section class="customer-hero">'+publicImage(content.cover,'Capa do estúdio','portal-cover')+'<div><p class="portal-greeting">Olá, '+e(catalog.name)+'!</p><h1>'+e(content.title||'Seu tempo, seu cuidado.')+'</h1><p>'+e(content.subtitle||'Escolha seu cuidado e acompanhe suas visitas ao estúdio.')+'</p></div></section>'+portalEditorial(content)+'<div id="customer-message" role="status"></div><section class="card panel" id="customer-overview"><p>Carregando visão geral…</p></section><section class="card panel" id="customer-notifications" hidden></section><section class="card panel" id="customer-profile" hidden></section><section class="card panel" id="customer-services" hidden></section><section class="card panel" id="customer-inspirations" hidden></section><section class="card panel" id="customer-academy" hidden></section><div class="customer-grid" hidden><section class="card panel"><h2>Agendar um horário</h2>'+(catalog.priority_enabled?'<p class="muted small">'+(catalog.recurring?'Você tem acesso preferencial aos novos horários.':'As vagas são abertas quando a meta de recorrentes é atingida ou até '+e(catalog.release_days)+' dias antes da data.')+'</p>':'')+''+(catalog.open&&publicServices().length?'<form id="customer-booking">'+bookingCategoryFields()+'<div id="service-examples"></div><div id="booking-addons"></div><div class="field"><label for="date">Data desejada</label><input type="date" name="date" id="date" min="'+e(catalog.today)+'" required></div><button class="btn primary" type="submit">Ver horários disponíveis</button><p id="booking-status" class="booking-status" role="status" aria-live="polite"></p>'+(catalog.wait_open?'<fieldset id="wait-alternative" hidden disabled class="booking-wait-panel"><h3>Lista de espera</h3><p class="small muted">Sem vaga? Receba um aviso por ordem de chegada quando surgir um horário compatível.</p><div class="field" style="margin-top:18px"><label for="wait-period">Período da lista de espera</label><select id="wait-period" name="period"><option value="any">Qualquer horário</option><option value="morning">Manhã</option><option value="afternoon">Tarde</option><option value="exact">Horários específicos</option></select></div><div class="field" id="wait-exact" hidden><label for="wait-time">Horários desejados nesta data</label><div id="wait-time-list"><input type="time" id="wait-time" name="desired_time" step="60" aria-label="Primeiro horário desejado"></div><button class="btn smallbtn" type="button" id="wait-add-time">+ Adicionar horário</button><p class="small muted">Informe até 12 horários dentro do expediente. As preferências valem para todas as datas selecionadas.</p></div><div class="field"><label>Outras datas disponíveis (opcional)</label><div id="wait-date-list"></div><button class="btn smallbtn" type="button" id="wait-add-date">+ Adicionar data</button><small class="muted">Até 5 datas adicionais. Você poderá receber uma oferta para outra data também.</small></div><div class="field"><label for="wait-note">Observações sobre sua disponibilidade</label><textarea id="wait-note" name="wait_note" maxlength="500" rows="3" placeholder="Ex.: também consigo na terça depois das 14h"></textarea></div><button class="btn smallbtn" type="button" id="wait-join">Entrar na lista de espera</button><p class="small muted">Quando surgir uma vaga compatível, acompanhe o aviso e confirme em Minha lista de espera.</p></fieldset>':'')+'</form><div id="customer-slots"></div><p class="small muted" style="margin-top:14px">O horário é confirmado na hora, exceto quando houver regra especial de aprovação ou sinal obrigatório.</p>':'<div class="callout">'+(catalog.open?'O catálogo ainda não possui serviços ativos.':'A agenda online está fechada no momento.')+'</div>')+'</section><section class="card panel" id="customer-special"><h2>Solicitar horário especial</h2><p class="muted">Precisa de um horário fora da agenda disponível? Envie seu pedido para Raquel. Não é uma reserva automática.</p><form id="special-booking"><div class="field"><label>Data desejada<input type="date" name="date" min="'+e(catalog.today)+'" required></label></div><div class="field"><label>Horário desejado<input type="time" name="time" required></label></div><div class="field"><label>Serviço e motivo do pedido<textarea name="message" rows="3" minlength="3" maxlength="500" required placeholder="Ex.: manutenção, domingo às 10h"></textarea></label></div><button type="submit" class="btn primary">Enviar solicitação</button></form><div id="special-history"></div></section><section class="card panel" id="customer-history"><p class="muted">Carregando seus registros…</p></section></div><section class="card panel" id="customer-rules" hidden><h2>Regras do estúdio</h2>'+(content.rules?'<p class="editorial-copy">'+e(content.rules)+'</p>':'<p class="muted">Nenhuma regra publicada no momento. Consulte o estúdio.</p>')+'</section>'+studioContent(content)+productContent(content)+'</div>';
    bindEditorialTabs();
