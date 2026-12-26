@@ -20,23 +20,59 @@
   if(standalone.addEventListener)standalone.addEventListener("change",update);
   else if(standalone.addListener)standalone.addListener(update);
   update();
-  function instructions(){
+  function platform(){
     const ua=navigator.userAgent||"";
-    const ios=/iPhone|iPad|iPod/i.test(ua)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
-    const android=/Android/i.test(ua);
-    if(ios)return ["Se estiver no WhatsApp ou Instagram, abra este portal no Safari.","No Safari, toque em Compartilhar.","Escolha Adicionar à Tela de Início (ou Adicionar à Tela Inicial).","Se a opção aparecer, ative Abrir como App da Web. Toque em Adicionar."];
-    if(android)return ["Se estiver no WhatsApp ou Instagram, abra este portal no Chrome.","Toque no menu de três pontos do navegador.","Escolha Instalar aplicativo ou Adicionar à tela inicial e confirme."];
-    return ["Abra o portal no Chrome ou Edge.","Procure Instalar aplicativo na barra de endereço ou no menu do navegador.","Confirme a instalação. No Safari do Mac, procure Arquivo → Adicionar ao Dock."];
+    if(/iPhone|iPad|iPod/i.test(ua)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1))return "ios";
+    return /Android/i.test(ua)?"android":"desktop";
+  }
+  function instructions(){
+    const device=platform();
+    if(device==="ios")return {
+      intro:"No iPhone ou iPad, abra o portal no Safari.",
+      steps:[
+        ["share","Compartilhar","Toque no ícone de compartilhar do Safari (quadrado com seta para cima). Se necessário, abra primeiro o menu da página."],
+        ["plus","Adicionar à Tela de Início","Role o menu até encontrar essa opção. Se aparecer, ative Abrir como App da Web."],
+        ["check","Toque em Adicionar","O ícone da Pintart aparecerá na sua tela de início."]
+      ]
+    };
+    if(device==="android")return {
+      intro:"No Android, abra o portal no Chrome.",
+      steps:[
+        ["menu","Abra o menu ⋮","Toque nos três pontinhos do navegador, normalmente no canto superior direito."],
+        ["plus","Instalar aplicativo","Escolha Instalar aplicativo ou Adicionar à tela inicial."],
+        ["check","Confirme a instalação","Toque em Instalar ou Adicionar. O ícone da Pintart aparecerá no celular."]
+      ]
+    };
+    return {
+      intro:"No computador, abra o portal no Chrome ou Edge.",
+      steps:[
+        ["menu","Abra o menu do navegador","Procure a opção Instalar aplicativo na barra de endereço ou no menu."],
+        ["plus","Instalar Pintart","No Safari do Mac, procure Arquivo → Adicionar ao Dock."],
+        ["check","Confirme a instalação","Abra a Pintart pelo ícone criado."]
+      ]
+    };
   }
   function showInstructions(){
-    const dialog=document.getElementById("pintart-install-dialog"),list=document.getElementById("pintart-install-steps"),steps=instructions();
-    if(!dialog||!list||typeof dialog.showModal!=="function"){window.alert(steps.join("\n"));return;}
-    list.replaceChildren(...steps.map(step=>{const item=document.createElement("li");item.textContent=step;return item;}));
-    if(!dialog.open){try{dialog.showModal()}catch{window.alert(steps.join("\n"))}}
+    const dialog=document.getElementById("pintart-install-dialog"),list=document.getElementById("pintart-install-steps"),guide=instructions();
+    const plain=[guide.intro,...guide.steps.map((step,i)=>(i+1)+". "+step[1]+": "+step[2])].join("\n");
+    if(!dialog||!list||typeof dialog.showModal!=="function"){window.alert(plain);return;}
+    const intro=document.getElementById("pintart-install-intro");
+    if(intro)intro.textContent=guide.intro+" Se estiver no WhatsApp ou Instagram, abra no navegador indicado.";
+    list.replaceChildren(...guide.steps.map(([kind,title,description],i)=>{
+      const item=document.createElement("li");item.className="pintart-install-step";
+      const icon=document.createElement("span");icon.className="install-step-icon install-step-icon--"+kind;icon.setAttribute("aria-hidden","true");
+      icon.textContent={share:"↑",menu:"⋮",plus:"+",check:"✓"}[kind];
+      const content=document.createElement("span");content.className="install-step-content";
+      const heading=document.createElement("strong");heading.textContent=(i+1)+". "+title;
+      const detail=document.createElement("span");detail.textContent=description;
+      content.append(heading,detail);item.append(icon,content);return item;
+    }));
+    if(!dialog.open){try{dialog.showModal()}catch{window.alert(plain)}}
   }
   async function requestInstall(button){
     if(inApp()||prompting)return;
     lastButton=button;
+    if(platform()==="ios"){showInstructions();return;}
     // Prefer a browser's native install API when supported; installation still requires consent.
     if(typeof navigator.install==="function"){
       prompting=true;button.disabled=true;
