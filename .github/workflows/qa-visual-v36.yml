@@ -1,0 +1,32 @@
+name: Pintart QA visual v36
+on:
+  push:
+    branches: ['qa/visual-v36-20261226']
+permissions:
+  contents: read
+jobs:
+  responsive:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install isolated browser
+        run: |
+          npm install --prefix "$RUNNER_TEMP/pintart-qa" --no-save --no-package-lock playwright@1.58.2
+          "$RUNNER_TEMP/pintart-qa/node_modules/.bin/playwright" install --with-deps chromium
+          echo "NODE_PATH=$RUNNER_TEMP/pintart-qa/node_modules" >> "$GITHUB_ENV"
+      - name: Responsive audit with synthetic data
+        run: node tests/pintart-final-responsive.cjs
+      - name: Results
+        if: always()
+        run: |
+          if test -f responsive-results/results.json; then cat responsive-results/results.json; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pintart-visual-v36
+          path: responsive-results/
+          retention-days: 3
