@@ -145,6 +145,7 @@ BEGIN
  q:=pintart_private.reschedule_quote(prior,cid,a,r.new_date);
  IF r.revised_quote IS DISTINCT FROM q OR NOT coalesce(pintart_private.portal_change_slot(prior,aid,r.new_date,r.new_time,(q->>'duration')::int),false) THEN RAISE EXCEPTION 'A composição ou horário mudou. Consulte novamente.' USING errcode='22023'; END IF;
  p:=jsonb_set(prior,'{appointments}',(select jsonb_agg(case when j->>'id'=aid then j||jsonb_build_object('service',q->>'service_id','date',r.new_date,'time',to_char(r.new_time,'HH24:MI'),'price',q->'price','duration',q->'duration','addons',q->'addons') else j end order by ord) from jsonb_array_elements(prior->'appointments') with ordinality items(j,ord)));
+ UPDATE pintart_private.portal_changes SET status='Aprovado',decided_at=now(),decided_by=uid,applied_version=v+1 WHERE id=rid;
  PERFORM pintart_private.validate_payload(p,prior);PERFORM pintart_private.validate_care_payload(p,prior);PERFORM pintart_private.validate_phone_format(p,prior);PERFORM pintart_private.validate_recurring_metadata(p,prior);PERFORM pintart_private.validate_finance_transition(p,prior);PERFORM pintart_private.validate_fiscal(p);PERFORM pintart_private.validate_directory(p,prior);PERFORM pintart_private.validate_stock_packages(p,prior);
  INSERT INTO pintart_private.state_backup(id,version,payload,original_updated_at,original_updated_by,captured_at) SELECT 1,v,prior,updated_at,updated_by,now() FROM pintart_private.state_head WHERE id=1 ON CONFLICT(id) DO UPDATE SET version=excluded.version,payload=excluded.payload,original_updated_at=excluded.original_updated_at,original_updated_by=excluded.original_updated_by,captured_at=excluded.captured_at;
  PERFORM pintart_core.sync_state(p,v+1);PERFORM pintart_core.sync_document_metadata(p);PERFORM pintart_private.enqueue_care(p,prior);
@@ -152,7 +153,7 @@ BEGIN
  UPDATE pintart_private.state_head SET version=v+1,updated_at=now(),updated_by=(select id from auth.users where id=uid) WHERE id=1 AND version=v;
  IF NOT FOUND THEN RAISE EXCEPTION 'Agenda desatualizada.' USING errcode='40001';END IF;
  INSERT INTO pintart_private.audit(version,actor) VALUES(v+1,uid);
- UPDATE pintart_private.portal_changes SET status='Aprovado',decided_at=now(),decided_by=uid,applied_version=v+1 WHERE id=rid;
+
  PERFORM pintart_private.refresh_waitlist();
  RETURN jsonb_build_object('id',rid,'status','Aprovado','kind','reschedule','appointment_id',aid,'automatic',true);
 END $fn$;
@@ -512,3 +513,20 @@ RETURNS boolean LANGUAGE sql STABLE SET search_path TO '' AS $fn$
  AND NOT EXISTS(SELECT 1 FROM pintart_private.portal_waitlist w CROSS JOIN LATERAL unnest(case when cardinality(w.offer_times)>0 then w.offer_times else array[to_char(w.offer_time,'HH24:MI')] end) z(ot)
  WHERE w.status='Ofertada' AND w.expires_at>now() AND coalesce(w.offer_date,w.desired_date)=d AND tsrange(d+z.ot::time,d+z.ot::time+w.offer_duration*interval '1 minute','[)') && tsrange(d+t,d+t+dur*interval '1 minute','[)'));
 $fn$;
+
+CREATE OR REPLACE FUNCTION pintart_private.portal_reschedule_transition_ok(old_rec jsonb,r jsonb)
+RETURNS boolean LANGUAGE sql STABLE SET search_path TO '' AS $fn$
+ SELECT old_rec->>'status' IN ('Pendente','Confirmado') AND EXISTS(
+ SELECT 1 FROM pintart_private.portal_changes ch
+ WHERE ch.appointment_id=old_rec->>'id' AND ch.client_id=old_rec->>'client'
+ AND ch.kind='reschedule' AND ch.status='Aprovado' AND ch.revised_quote IS NOT NULL
+ AND ch.applied_version=(SELECT version+1 FROM public.pintart_state WHERE id=1)
+ AND ch.decided_by=auth.uid() AND ch.old_date=(old_rec->>'date')::date AND ch.old_time=(old_rec->>'time')::time
+ AND r=old_rec||jsonb_build_object('service',ch.revised_quote->>'service_id','date',ch.new_date,'time',to_char(ch.new_time,'HH24:MI'),'price',ch.revised_quote->'price','duration',ch.revised_quote->'duration','addons',ch.revised_quote->'addons'));
+$fn$;
+REVOKE ALL ON FUNCTION pintart_private.portal_reschedule_transition_ok(jsonb,jsonb) FROM PUBLIC,anon,authenticated;
+DO $fn$ DECLARE d text; original text:='and not pintart_private.admin_addon_adjustment_ok(p,old_rec,r) and'; BEGIN
+ SELECT pg_get_functiondef('pintart_private.validate_payload(jsonb,jsonb)'::regprocedure) INTO d;
+ IF strpos(d,original)=0 THEN RAISE EXCEPTION 'Validator drift';END IF;
+ EXECUTE replace(d,original,'and not pintart_private.admin_addon_adjustment_ok(p,old_rec,r) and not pintart_private.portal_reschedule_transition_ok(old_rec,r) and');
+END $fn$;
