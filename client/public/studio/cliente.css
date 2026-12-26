@@ -419,3 +419,12 @@ button:disabled,select:disabled,input:disabled,textarea:disabled{cursor:not-allo
 .pintart-installed #customer-app .auth-shortcuts .customer-install-options{display:none}
 @media(display-mode:standalone){#customer-app .auth-shortcuts .customer-install-options{display:none}}
 @media(max-width:360px){#customer-app .auth-shortcuts{gap:8px}#customer-app .auth-shortcuts .btn{font-size:12px;padding:7px 5px}}
+
+/* Private customer statement: concise, separated sections, fixed money alignment. */
+.finance-customer-kpis{margin:16px 0;grid-template-columns:repeat(3,minmax(0,1fr))}
+.finance-customer-list{display:grid;gap:10px}
+.finance-customer-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:start}
+.finance-customer-row p{margin:4px 0}
+.finance-customer-value{display:grid;justify-items:end;gap:6px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.finance-pagination{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:16px}
+@media(max-width:500px){.finance-customer-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.finance-customer-kpis .customer-kpi:last-child{grid-column:1/-1}.finance-customer-row{gap:8px}.finance-customer-value strong{font-size:1rem}}
