@@ -2269,7 +2269,7 @@ function clientProfile(cid){
   clientProfileMetric('Próxima manutenção',e(fmt(nextMaint(c))))+
   clientProfileMetric('Fidelidade',money(c.cashback))+
   clientProfileMetric('Custo histórico de materiais',money(cost))+
-  clientProfileMetric('Faltas',e(c.noshow))+'</section>'+
+  clientProfileMetric('Faltas',e(c.noshow??0))+'</section>'+
   '<section class="client-profile-notes"><h3>Observações internas</h3><p>'+e(c.notes||'Sem observações')+'</p>'+clientAttention(c)+'</section>'+
   '<div class="client-profile-groups">'+
   clientProfileGroup('Cadastro e acesso',btn('Dados pessoais','workspaceProfile:'+cid,'smallbtn')+btn('Editar cadastro','client:'+cid,'smallbtn','edit')+btn('Ciências e termos','portalAccepts:'+cid,'smallbtn')+btn('Acesso por telefone','phoneManage:'+cid,'smallbtn'))+
