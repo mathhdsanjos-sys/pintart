@@ -1551,7 +1551,7 @@ function termTopicsForm(){
 async function portalAccepts(cid=''){
  try{const rows=await StudioCloud.portalReports('admin_acceptances',cid?{client_id:cid}:{});
  if(!state||!StudioCloud.hasSession())return;
- dialog('Histórico de ciência das clientes',table(['Cliente','Registro','Conteúdo','Aceite'],rows.map(x=>[e(x.name),e({term:'Termo',notice:'Comunicado',price:'Reajuste'}[x.kind]||x.kind),e(x.content?.text||x.content?.service+' · '+fmt(x.content?.date)+' · '+money(x.content?.price)),e(new Date(x.accepted_at).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}))]),null,false)+'<p class="muted small">Últimos 250 registros; versões antigas são mantidas no banco.</p>',null);
+ dialog('Histórico de ciência das clientes',table(['Cliente','Registro','Conteúdo','Aceite'],rows.map(x=>[e(x.name),e(x.content?.id==='studio-rules'&&x.kind==='term'?'Regras do estúdio':({term:'Termo',notice:'Comunicado',price:'Reajuste'}[x.kind]||x.kind)),e(x.content?.text||x.content?.service+' · '+fmt(x.content?.date)+' · '+money(x.content?.price)),e(new Date(x.accepted_at).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'}))]),null,false)+'<p class="muted small">Últimos 250 registros; versões antigas são mantidas no banco.</p>',null);
  }catch(err){notify(err.message)}
 }
 function notices(){return head('Comunicados','Programe avisos de férias e informações para as clientes.',btn('Histórico de ciência','portalAccepts','','check')+archiveListButton('notices')+btn('Novo comunicado','notice','primary','plus'))+table(['Título','Início','Fim','Status',''],activeRows('notices').map(n=>[e(n.name)+(n.mandatory?'<small>Ciência obrigatória</small>':''),fmt(n.start),fmt(n.end),status(n.active?'Ativo':'Rascunho'),btn('Editar','notice:'+n.id,'smallbtn','edit')+archiveButton('notices',n.id)]))}
@@ -1692,7 +1692,7 @@ function portalDetailsForm(){
 }
 function portalEditorForm(rulesOnly=false){
  const s=state.settings;
- const fields=rulesOnly?area('portalRules','Regras do estúdio (use # Título em uma linha para criar cada categoria)',s.portalRules):
+ const fields=rulesOnly?area('portalRules','Regras do estúdio (use # Título em uma linha para criar cada categoria)',s.portalRules)+'<p class="callout info field full">Ao publicar regras, a cliente deverá confirmar a ciência da versão atual. Se você alterar o conteúdo, será solicitada uma nova ciência, mantendo o histórico anterior.</p>':
  field('portalTitle','Título principal',s.portalTitle,'text','required maxlength="150"',true)+area('portalSubtitle','Subtítulo',s.portalSubtitle)+area('portalAbout','Apresentação do estúdio',s.portalAbout)+photoField('portalLogo','Link do logotipo',s.portalLogo)+photoField('portalCover','Link da imagem de capa',s.portalCover);
  form(rulesOnly?'Editar regras do portal':'Editar apresentação e imagens',fields,v=>{
   const limits={portalTitle:150,portalSubtitle:600,portalAbout:4000,portalRules:12000,portalLogo:2000,portalCover:2000};
