@@ -516,3 +516,19 @@
   .tablewrap td.table-action-cell .table-actions>.btn{flex:1 1 140px;min-width:0;min-height:44px}
   #customer-app .customer-record>.actions{gap:12px;flex-wrap:wrap}
 }
+
+/* Fichas técnicas por inspiração: agrupamento e controles com respiro. */
+#inspiration-sheet{display:grid;gap:12px;min-width:0}
+#inspiration-sheet[hidden]{display:none!important}
+#inspiration-sheet .inspiration-variant{display:block;border:1px solid var(--line,#dedbd6);border-radius:16px;padding:12px;min-width:0;max-width:100%}
+#inspiration-sheet .inspiration-variant>summary{font-weight:700;cursor:pointer;overflow-wrap:anywhere;padding:6px}
+#inspiration-sheet .inspiration-variant[open]>summary{margin-bottom:12px}
+#inspiration-sheet .inspiration-variant .field{margin:12px 0;padding-top:10px;border-top:1px solid var(--line,#dedbd6);gap:8px}
+#inspiration-sheet .inspiration-variant label.checkbox{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#inspiration-sheet .inspiration-variant select{width:100%;max-width:100%}
+#inspiration-sheet .inspiration-variant select,#inspiration-sheet .inspiration-variant>summary{min-height:44px}
+#customer-app .inspiration-album{margin:12px 0}
+#customer-app .inspiration-album .editorial-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:14px}
+#customer-app .inspiration-estimates{display:grid;gap:8px;min-width:0;overflow-wrap:anywhere}
+#customer-app .inspiration-estimates p{margin:0}
+#customer-app .inspiration-estimates>small{margin-top:4px}

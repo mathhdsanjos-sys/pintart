@@ -1010,7 +1010,7 @@ function taxInvoiceForm(key){
  saveItem(state.fiscalInvoices,{id:key,status:v.status,reference,note,recordedAt:today});
  });
 }
-function mediaCards(type,collection=activeRows(type)){return collection.length?'<div class="grid three">'+collection.map(it=>'<div class="card itemcard">'+(it.image&&/^https?:\/\//i.test(it.image)?'<img class="photo" src="'+e(it.image)+'" alt="'+e(it.name)+'" loading="lazy">':'<div class="tile-icon">'+icon(type==='gallery'?'image':type==='products'?'bag':'course')+'</div>')+'<h3>'+e(it.name)+'</h3><p>'+e(it.cat||'')+'</p><p>'+e(it.desc||'')+'</p>'+(type==='gallery'&&it.serviceId&&state.services.some(s=>s.id===it.serviceId)?'<p><strong>'+e(service(it.serviceId).name)+' · '+money(StudioRules.effectivePrice(state,service(it.serviceId),today))+'</strong></p>':'')+'<div class="actions">'+status(it.active?'Ativo':'Rascunho')+btn('Editar',type+':'+it.id,'smallbtn','edit')+archiveButton(type,it.id)+'</div></div>').join('')+'</div>':panel(type==='gallery'?'Seu portfólio':type==='products'?'Catálogo de recomendações':'Seus cursos','Nenhum conteúdo publicado.',empty('Cadastre o primeiro item para começar.')+btn('Adicionar',type,'primary','plus'))}
+function mediaCards(type,collection=activeRows(type)){return collection.length?'<div class="grid three">'+collection.map(it=>'<div class="card itemcard">'+(it.image&&/^https?:\/\//i.test(it.image)?'<img class="photo" src="'+e(it.image)+'" alt="'+e(it.name)+'" loading="lazy">':'<div class="tile-icon">'+icon(type==='gallery'?'image':type==='products'?'bag':'course')+'</div>')+'<h3>'+e(it.name)+'</h3><p>'+e(it.cat||'')+'</p><p>'+e(type==='gallery'&&it.galleryRole==='inspiration'?String(it.desc||'').split(/\r?\n/).filter(line=>!/(?:R\$|valor\s+total)/i.test(line)).join('\n'):it.desc||'')+'</p>'+(type==='gallery'&&it.galleryRole==='inspiration'?inspirationSheetSummary(it):(type==='gallery'&&it.serviceId&&state.services.some(s=>s.id===it.serviceId)?'<p><strong>'+e(service(it.serviceId).name)+' · '+money(StudioRules.effectivePrice(state,service(it.serviceId),today))+'</strong></p>':''))+'<div class="actions">'+status(it.active?'Ativo':'Rascunho')+btn('Editar',type+':'+it.id,'smallbtn','edit')+archiveButton(type,it.id)+'</div></div>').join('')+'</div>':panel(type==='gallery'?'Seu portfólio':type==='products'?'Catálogo de recomendações':'Seus cursos','Nenhum conteúdo publicado.',empty('Cadastre o primeiro item para começar.')+btn('Adicionar',type,'primary','plus'))}
 function servicePhotoAdmin(){
  const photos=activeRows('gallery').filter(x=>x.serviceId&&x.galleryRole!=='inspiration');
  return panel('Fotos dos serviços','As fotos vinculadas ficam em Serviços e Agenda no portal da cliente. Abra a categoria ou Todos para anexar outras fotos ao procedimento.', '<div class="actions">'+'<button type="button" class="btn smallbtn" data-tab="">Voltar às categorias</button>'+archiveListButton('gallery')+'</div>')+(photos.length?mediaCards('gallery',photos):panel('Fotos vinculadas','Anexe fotos editando o serviço na lista de serviços.',empty('Nenhuma foto vinculada aos serviços.')));
@@ -2272,9 +2272,83 @@ function openCustomerPhoto(photoId,cid){
    const item=rows.find(x=>x.id===photoId);if(!item)return notify('Foto indisponível.');
    await workspaceQuery('admin_image',{id:photoId},data=>{
      if(!/^[A-Za-z0-9+/=]+$/.test(data.photo||''))return notify('Imagem inválida.');
-     dialog(item.title,'<img class="private-review-photo" src="data:image/jpeg;base64,'+e(data.photo)+'" alt="'+e(item.title)+'"><p class="editorial-copy">'+e(item.caption)+'</p><p class="muted">Enviada por '+e(item.client)+'</p><div class="actions">'+btn('Voltar','workspaceInspiration:'+cid,'smallbtn')+(item.published?btn('Retirar do álbum','workspaceUnpublish:'+item.id+':'+cid,'smallbtn danger'):item.allow_publish?btn('Publicar no álbum','workspacePublish:'+item.id+':'+cid,'primary smallbtn'):'<p class="small muted">A cliente não autorizou a publicação.</p>')+'</div>',null);
+     dialog(item.title,'<img class="private-review-photo" src="data:image/jpeg;base64,'+e(data.photo)+'" alt="'+e(item.title)+'"><p class="editorial-copy">'+e(item.caption)+'</p><p class="muted">Enviada por '+e(item.client)+'</p><div class="actions">'+btn('Voltar','workspaceInspiration:'+cid,'smallbtn')+btn('Montar orçamento','workspaceQuote:'+item.id+':'+cid,'primary')+btn('Histórico de orçamentos','workspaceQuoteHistory:'+item.id+':'+cid,'smallbtn')+(item.published?btn('Retirar do álbum','workspaceUnpublish:'+item.id+':'+cid,'smallbtn danger'):item.allow_publish?btn('Adicionar ao álbum','workspaceQuoteAlbum:'+item.id+':'+cid,'smallbtn'):'<p class="small muted">A cliente não autorizou a publicação.</p>')+'</div>',null);
    });
  });
+}
+function inspirationBudgetMessage(q,customerName,studioName,portalUrl){
+ const lines=['Olá, '+customerName+'! Aqui está o orçamento da '+studioName+' para a inspiração '+q.title+'.',
+  q.service_name+' — '+money(q.base_price),...(q.addons||[]).map(a=>a.name+' × '+a.qty+' — '+money(Number(a.unitPrice)*Number(a.qty))),
+  ...(Number(q.extra_price)>0?['Complexidade adicional — '+money(q.extra_price)]:[]),
+  'Valor total: '+money(q.total_price),'Duração estimada: '+q.duration_minutes+' min','Válido até: '+fmt(q.valid_until),
+  'Reparos que não constem no orçamento não estão inclusos.',...(q.note?[q.note]:[]),
+  'Para aceitar ou recusar e agendar, acesse: '+portalUrl+'?orcamento='+encodeURIComponent(q.id)];
+ return lines.join('\n');
+}
+function inspirationBudgetLink(q,c){
+ if(!c?.consent)return '';
+ let phone='';try{phone=normalizePhone(c.phone)}catch{return ''}
+ if(!/^\+55\d{10,11}$/.test(phone))return '';
+ const message=inspirationBudgetMessage(q,c.name.split(' ')[0],state.settings.studio,officialCustomerPortal);
+ return 'https://wa.me/'+phone.slice(1)+'?text='+encodeURIComponent(message);
+}
+function inspirationBudgetSummary(q){
+ const labels={offered:'Disponível',accepted:'Aceito',declined:'Recusado',revoked:'Cancelado'};
+ return '<div class="summary"><strong>'+e(money(q.total_price))+' · '+e(q.duration_minutes)+' min</strong><p>'+e(q.service_name)+'</p><p class="small muted">'+e(q.request_status|| (q.expired?'Expirado':labels[q.status]||q.status))+' · Válido até '+e(fmt(q.valid_until))+'</p></div>'+
+ '<div class="listrow"><span>Serviço principal</span><strong>'+e(money(q.base_price))+'</strong></div>'+addonSummary(q.addons)+
+ (Number(q.extra_price)||Number(q.extra_minutes)?'<p>Complexidade: '+e(money(q.extra_price))+' · '+e(q.extra_minutes)+' min</p>':'')+(q.note?'<p>'+e(q.note)+'</p>':'');
+}
+async function openInspirationBudget(photoId,cid){
+ const photos=await workspaceQuery('admin_inspirations',cid?{client_id:cid}:{});
+ const photo=photos?.find(x=>x.id===photoId);if(!photo)return;
+ const c=state.clients.find(x=>x.id===photo.client_id);
+ if(!c)return notify('Cadastro da cliente indisponível.');
+ const main=activeRows('services').filter(s=>s.active&&!s.addonOnly);
+ if(!main.length)return notify('Cadastre um serviço principal ativo.');
+ form('Orçamento · '+photo.title,
+ '<p class="field full muted">Cliente: '+e(photo.client)+'</p>'+select('service','Serviço principal',main.map(s=>[s.id,s.name]),main[0].id,true)+
+ '<div class="field full" id="budget-addons"></div>'+field('extra_price','Acréscimo por complexidade (R$)',0,'number','min="0" max="999999" step=".01" required',true)+
+ field('extra_minutes','Tempo adicional (min)',0,'number','min="0" max="1440" step="1" required',true)+
+ field('valid_until','Validade',day(7),'date','min="'+e(today)+'" max="'+e(day(90))+'" required',true)+
+ area('note','Observações para a cliente','')+'<div class="summary field full" id="budget-total"></div>',
+ async v=>{
+   const f=document.getElementById('modalForm'),selection=addonSelection(f);
+   const payload={photo_id:photo.id,service_id:v.service,addons:selection,extra_price:v.extra_price,extra_minutes:v.extra_minutes,valid_until:v.valid_until,note:v.note};
+   const q=await workspaceQuery('admin_quote_create',payload);
+   if(q?.id){notify('Orçamento registrado. Confira antes de enviar.');showInspirationBudget(q,c,photoId,cid);}
+ },'Salvar orçamento');
+ const f=document.getElementById('modalForm');
+ const refresh=()=>{try{const v=values(f),q=StudioRules.bookingQuote(state,c.id,v.service,today,0,addonSelection(f)),price=q.price+Number(v.extra_price),duration=q.duration+Number(v.extra_minutes);f.querySelector('#budget-total').textContent=money(price)+' · '+duration+' min (prévia)';}catch(err){f.querySelector('#budget-total').textContent=err.message}};
+ const refreshAddons=()=>{f.querySelector('#budget-addons').innerHTML=adminAddonFields(f.elements.service.value);refresh()};
+ f.elements.service.addEventListener('change',refreshAddons);f.addEventListener('input',refresh);refreshAddons();
+}
+function showInspirationBudget(q,c,photoId,cid){
+ const link=inspirationBudgetLink(q,c),usable=!q.expired&&!q.request_status&&['offered','accepted'].includes(q.status);
+ dialog('Orçamento · '+q.title,inspirationBudgetSummary(q)+'<div class="actions">'+
+ (usable&&link?'<a class="btn primary" href="'+e(link)+'" target="_blank" rel="noopener noreferrer">Enviar orçamento pelo WhatsApp</a>':usable?'<p class="small muted">WhatsApp indisponível: confira o telefone e a autorização de contato.</p>':'')+
+ (usable?btn('Cancelar orçamento','workspaceQuoteRevoke:'+q.id+':'+photoId+':'+cid,'smallbtn danger'):'')+
+ btn('Histórico','workspaceQuoteHistory:'+photoId+':'+cid,'smallbtn')+
+ '</div><p class="small muted">O WhatsApp abre com o texto pronto. Confirme o envio por lá; a Pintart não confirma entrega.</p>',null);
+}
+async function openInspirationBudgetHistory(photoId,cid){
+ const photos=await workspaceQuery('admin_inspirations',cid?{client_id:cid}:{}),photo=photos?.find(x=>x.id===photoId);
+ if(!photo)return;
+ const c=state.clients.find(x=>x.id===photo.client_id);
+ const history=await workspaceQuery('admin_quote_history',{photo_id:photo.id});
+ if(!Array.isArray(history))return;
+ dialog('Orçamentos · '+photo.title,(history.length?history.map(q=>inspirationBudgetSummary(q)+'<div class="actions">'+
+ (!q.expired&&!q.request_status&&['offered','accepted'].includes(q.status)&&inspirationBudgetLink(q,c)?'<a class="btn primary smallbtn" href="'+e(inspirationBudgetLink(q,c))+'" target="_blank" rel="noopener noreferrer">Enviar pelo WhatsApp</a>':'')+
+ (!q.expired&&!q.request_status&&['offered','accepted'].includes(q.status)?btn('Cancelar orçamento','workspaceQuoteRevoke:'+q.id+':'+photoId+':'+cid,'smallbtn danger'):'')+'</div>').join('<hr>'):empty('Nenhum orçamento registrado.'))+
+ '<div class="actions">'+btn('Novo orçamento','workspaceQuote:'+photoId+':'+cid,'primary')+btn('Voltar à foto','workspacePhoto:'+photoId+':'+cid,'smallbtn')+'</div>',null);
+}
+async function revokeInspirationBudget(qid,photoId,cid){
+ if(!confirm('Cancelar este orçamento? O link deixará de permitir o agendamento.'))return;
+ const result=await workspaceQuery('admin_quote_revoke',{id:qid});if(result)openInspirationBudgetHistory(photoId,cid);
+}
+function inspirationAlbumForm(photoId,cid){
+ form('Adicionar ao álbum',select('album','Álbum de destino',[...new Set([...mediaCategories('gallery'),'Sugestões de clientes'])],'Sugestões de clientes',true)+
+ '<p class="small muted field full">A imagem será publicada como referência, sem expor o orçamento individual da cliente. Só publique fotos autorizadas.</p>',
+ async v=>{const r=await workspaceQuery('admin_quote_album',{photo_id:photoId,album:v.album});if(r){notify('Referência adicionada ao álbum.');openCustomerInspirations(cid)}},'Publicar referência');
 }
 async function publishCustomerPhoto(photoId,publish,cid){
  if(!confirm(publish?'Publicar esta foto no álbum de inspirações para todas as clientes?':'Retirar esta foto do álbum geral? Ela continuará no perfil da cliente.'))return;
@@ -2346,8 +2420,8 @@ function serviceForm(sid='',presetCategory=''){if(sid&&archiveRows('services').s
  const primaryOnly=html=>html.replace(/^(<div class="field [^"]*)"/, '$1 svc-type-fields" data-service-type="primary" data-deadline-field="true"'+(s.addonOnly?' hidden':''));
  const addonOptions=activeRows('services').filter(x=>x.id!==s.id&&x.addonOnly===true);
  const primaryOptions=activeRows('services').filter(x=>x.id!==s.id&&!x.addonOnly);
- const type=select('serviceType','Tipo de serviço',[['primary','Serviço principal'],['secondary','Serviço secundário (reposição ou reparo)']],s.addonOnly?'secondary':'primary',true);
- const addonConfig='<section class="field full svc-type-fields" data-service-type="primary"'+(s.addonOnly?' hidden':'')+'><h3>Serviços secundários permitidos</h3><p class="small muted">A cliente poderá selecionar a quantidade dos serviços vinculados junto com este atendimento.</p>'+(addonOptions.length?addonOptions.map((x,i)=>check('allowedAddon'+i,x.name+' · '+money(x.price)+' / unidade',(s.allowedAddons||[]).includes(x.id))).join(''):'<p class="small muted">Cadastre primeiro um serviço secundário.</p>')+area('addonReminder','Lembrete antes de agendar (opcional)',s.addonReminder||'')+'</section><section class="field full svc-type-fields" data-service-type="secondary"'+(!s.addonOnly?' hidden':'')+'><h3>Vincular aos serviços principais</h3><p class="small muted">O preço e a duração são por unidade. Não tem prazo próprio de manutenção e só pode ser agendado com os serviços principais vinculados.</p>'+field('addonMax','Quantidade máxima por atendimento',s.addonMax||(s.addonOnly?1:10),'number','min="1" max="20" step="1"')+(primaryOptions.length?primaryOptions.map((x,i)=>check('allowedPrimary'+i,x.name+' · '+x.cat,(x.allowedAddons||[]).includes(s.id))).join(''):'<p class="small muted">Nenhum serviço principal cadastrado.</p>')+'</section>';
+ const type=select('serviceType','Tipo de serviço',[['primary','Serviço principal'],['secondary','Serviço secundário (decoração, reposição ou reparo)']],s.addonOnly?'secondary':'primary',true);
+ const addonConfig='<section class="field full svc-type-fields" data-service-type="primary"'+(s.addonOnly?' hidden':'')+'><h3>Serviços secundários permitidos</h3><p class="small muted">Os adicionais poderão ser incluídos nas fichas técnicas das inspirações ou selecionados junto com este atendimento.</p>'+(addonOptions.length?addonOptions.map((x,i)=>check('allowedAddon'+i,x.name+' · '+money(x.price)+' / unidade',(s.allowedAddons||[]).includes(x.id))).join(''):'<p class="small muted">Cadastre primeiro um serviço secundário.</p>')+area('addonReminder','Lembrete antes de agendar (opcional)',s.addonReminder||'')+'</section><section class="field full svc-type-fields" data-service-type="secondary"'+(!s.addonOnly?' hidden':'')+'><h3>Vincular aos serviços principais</h3><p class="small muted">O preço e a duração são por unidade. Não tem prazo próprio de manutenção e só pode ser agendado com os serviços principais vinculados.</p>'+field('addonMax','Quantidade máxima por atendimento',s.addonMax||(s.addonOnly?1:10),'number','min="1" max="20" step="1"')+(primaryOptions.length?primaryOptions.map((x,i)=>check('allowedPrimary'+i,x.name+' · '+x.cat,(x.allowedAddons||[]).includes(s.id))).join(''):'<p class="small muted">Nenhum serviço principal cadastrado.</p>')+'</section>';
 
  const linked=gallery.filter(g=>g.serviceId===s.id&&g.galleryRole!=='inspiration'),available=gallery.filter(g=>g.galleryRole!=='inspiration'&&(!g.serviceId||g.serviceId===s.id)&&publicHttps(g.image));
  const examples='<div class="field full"><h3>Fotos de exemplo</h3><p class="small muted">Vincule fotos de exemplo ou anexe novas. As imagens vinculadas aparecem em Serviços e Agenda, com o valor vigente do procedimento; ficam fora do álbum geral de inspirações. Só use fotos autorizadas para publicação.</p><div class="formgrid">'+available.map((g,i)=>'<label class="checkbox field full" style="display:flex;align-items:center;gap:10px;flex-direction:row"><input type="checkbox" name="example'+i+'" '+(g.serviceId===s.id?'checked':'')+'><img src="'+e(publicHttps(g.image))+'" alt="" loading="lazy" style="width:56px;height:56px;object-fit:contain;background:var(--bg);border-radius:8px">'+e(g.name)+(g.active?'':' (rascunho)')+'</label>').join('')+'</div><label for="service-photos">Anexar novas fotos (até 6 por vez)</label><input id="service-photos" type="file" multiple accept="image/jpeg,image/png,image/webp"><small>As novas fotos ficam vinculadas a este procedimento e são publicadas no catálogo quando ativas.</small></div>';
@@ -2534,7 +2608,7 @@ function bindWorkPeriodEditor(){
  f.addEventListener('click',ev=>{const btn=ev.target.closest('[data-hours-add],[data-hours-remove]');if(!btn)return;const box=btn.closest('[data-workday]'),list=box.querySelector('[data-hours-list]');if(btn.hasAttribute('data-hours-add')&&list.children.length<8){list.insertAdjacentHTML('beforeend',workPeriodRow(box.dataset.workday));sync(box);list.lastElementChild.querySelector('[data-hour-start]').focus()}else if(btn.hasAttribute('data-hours-remove')&&list.children.length>1){btn.closest('[data-work-period]').remove();sync(box)}});
 }
 function settingsForm(type){let s=state.settings,fields='';if(type==='profile')fields=field('studio','Nome do estúdio',s.studio,'text','required')+field('professional','Profissional',s.professional,'text','required')+field('phone','WhatsApp (+55, DDD e número)',s.phone||'+55','tel','maxlength="30" placeholder="+55 (47) 99999-9999"')+field('email','E-mail',s.email,'email')+field('pix','Chave Pix cadastrada no banco',s.pix,'text','',true)+field('pixName','Nome do titular da conta Pix',s.pixName||'','text','maxlength="100"',true)+field('pixCity','Cidade do recebedor Pix',s.pixCity||'','text','maxlength="80"',true)+businessHoursFields(s);if(type==='businessHours')fields=businessHoursFields(s);if(type==='agendaSettings')fields=businessHoursFields(s)+numericChoices('priority','Meta diária de capacidade com recorrentes',range(0,100,5),s.priority,'%')+numericChoices('priorityReleaseDays','Liberar para novas clientes (dias antes)',range(0,30),s.priorityReleaseDays)+numericChoices('waitMinutes','Tempo de resposta (min)',[5,10,15,20,30,45,60,90,120,180,240,720,1440],s.waitMinutes);if(type==='policy')fields=numericChoices('maxNoShow','Limite de faltas',range(1,10),s.maxNoShow)+numericChoices('noShowDays','Período (dias)',[7,15,30,45,60,90,120,180,365],s.noShowDays)+select('noShowAction','Restrição',['Exigir sinal','Bloquear','Alerta interno'],s.noShowAction)+numericChoices('signal','Sinal (%)',range(0,100,5),s.signal,'%')+numericChoices('cashback','Cashback (%)',range(0,100,1),s.cashback,'%');if(type==='taxParams')fields=field('limit','Limite de referência (R$)',s.limit,'number','min="1" step=".01"')+field('rate','Percentual de provisão (%)',s.rate,'number','min="0" max="100" step=".01"');form(type==='profile'?'Editar perfil':type==='businessHours'?'Editar horário de funcionamento':'Editar parâmetros',fields,async v=>{if(['profile','businessHours','agendaSettings'].includes(type)){Object.assign(v,StudioRules.normalizeWeeklyHours(StudioRules.dayNames.map((_,i)=>readWorkDay(document.getElementById('modalForm'),i)),s));}if(type==='agendaSettings'){StudioRules.number(v.priority,'Meta de recorrentes',0,100,true);StudioRules.number(v.priorityReleaseDays,'Dias de liberação',0,30,true);}if(type==='profile'){v.studio=v.studio.trim();v.professional=v.professional.trim();if(!v.studio||!v.professional)throw Error('Informe o nome do estúdio e da profissional.');v.phone=normalizePhone(v.phone);v.email=v.email.trim().toLowerCase();if(s.portalPix&&!String(v.pix||'').trim())throw Error('Desative o Pix no portal antes de remover a chave.');}if(type==='profile'&&String(v.pix||'').trim()){v.pix=StudioPix.key(v.pix);StudioPix.merchant(v.pixName,25,'o nome do titular Pix');StudioPix.merchant(v.pixCity,15,'a cidade do recebedor');}const draft=structuredClone(state);for(let k in v)draft.settings[k]=typeof s[k]==='number'?+v[k]:v[k];await masterCommit(draft,'Configurações atualizadas.');});if(['profile','businessHours','agendaSettings'].includes(type))bindWorkPeriodEditor()}
-const mediaDefaults=Object.freeze({gallery:['Unhas feitas por mim','Inspirações da internet'],products:['Cuidados com as unhas','Esmaltes','Alongamento','Acessórios','Outros'],courses:['Curso','Workshop','Aula','Masterclass','Publicação','Evento']});
+const mediaDefaults=Object.freeze({gallery:['Blindagem','Alongamento','Esmaltação em gel','Unhas feitas por mim','Inspirações da internet'],products:['Cuidados com as unhas','Esmaltes','Alongamento','Acessórios','Outros'],courses:['Curso','Workshop','Aula','Masterclass','Publicação','Evento']});
 const categoryKey=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-BR').trim().replace(/\s+/g,' ');
 function mediaCategories(type,source=state){
  const all=[...(mediaDefaults[type]||[]),...((Array.isArray(source.mediaCategories?.[type])?source.mediaCategories[type]:[])),...(source[type]||[]).map(x=>x.cat).filter(Boolean)];
@@ -2559,20 +2633,88 @@ function mediaCategoryDialog(type){
   catch(err){const el=document.getElementById('modalError');if(el)el.textContent=err.message;else notify(err.message)}
  },'Criar categoria');
 }
+// A ficha é armazenada na própria inspiração, sem duplicar o catálogo.
+function inspirationSheetSummary(c){
+ const variants=Array.isArray(c.inspirationVariants)?c.inspirationVariants:[];
+ if(!variants.length)return '<p class="small muted">Ficha técnica pendente: agendamento pelo álbum indisponível.</p>';
+ return variants.map(v=>{try{
+  const sv=state.services.find(x=>x.id===v.serviceId&&x.active&&!x.addonOnly);
+  if(!sv)throw Error('Serviço inativo');
+  const extra=StudioRules.addonTotals(StudioRules.addonLines(state,sv.id,today,v.fixed));
+  return '<p><strong>'+e(sv.name)+' · '+e(money(StudioRules.effectivePrice(state,sv,today)+extra.price))+'</strong> · '+e(Number(sv.duration)+extra.duration)+' min</p>';
+ }catch{return '<p class="small muted">Revise a ficha: procedimento ou adicional indisponível.</p>'}}).join('');
+}
+function inspirationSheetFields(c){
+ const main=activeRows('services').filter(x=>x.active&&!x.addonOnly);
+ const previous=Array.isArray(c.inspirationVariants)?c.inspirationVariants:[];
+ return '<section id="inspiration-sheet" class="field full"><h3>Ficha técnica da inspiração</h3><p class="small muted">Escolha os procedimentos de aplicação ou manutenção que reproduzem esta foto. Para cada um, defina os adicionais inclusos e os reparos que poderão ser solicitados pela cliente. O preço e o tempo são calculados pelo catálogo.</p>'+
+ main.map((sv,i)=>{
+  const v=previous.find(x=>x.serviceId===sv.id), selected=!!v||(!previous.length&&c.serviceId===sv.id);
+  const addons=StudioRules.compatibleAddons(state,sv.id);
+  return '<details class="field full inspiration-variant"'+(selected?' open':'')+'><summary>'+e(sv.name)+' · '+e(money(StudioRules.effectivePrice(state,sv,today)))+'</summary>'+
+  '<label class="checkbox"><input type="checkbox" name="iv_'+i+'"'+(selected?' checked':'')+'> Disponibilizar nesta foto</label>'+
+  addons.map((a,j)=>{const q=v?.fixed?.find(x=>x.id===a.id)?.qty||0,repair=v?.repairs?.includes(a.id);
+   return '<div class="field full"><strong>'+e(a.name)+'</strong><small class="muted">'+e(money(StudioRules.effectivePrice(state,a,today)))+' · '+e(a.duration)+' min por unidade</small>'+
+   '<label>Quantidade já inclusa<select name="iv_fixed_'+i+'_'+j+'">'+Array.from({length:Math.min(20,Number(a.addonMax)||1)+1},(_,n)=>'<option value="'+n+'"'+(n===q?' selected':'')+'>'+n+'</option>').join('')+'</select></label>'+
+   '<label class="checkbox"><input type="checkbox" name="iv_repair_'+i+'_'+j+'"'+(repair?' checked':'')+'> Permitir que a cliente solicite como reparo</label></div>';
+  }).join('')+'<p class="small muted" data-iv-total="'+i+'"></p></details>';
+ }).join('')+'</section>';
+}
+function readInspirationSheet(v,draft){
+ const main=activeRows('services').filter(x=>x.active&&!x.addonOnly);
+ return main.flatMap((sv,i)=>{
+  if(!v['iv_'+i])return [];
+  const options=StudioRules.compatibleAddons(draft,sv.id),fixed=[],repairs=[];
+  options.forEach((a,j)=>{
+   const qty=Number(v['iv_fixed_'+i+'_'+j]||0),repair=!!v['iv_repair_'+i+'_'+j];
+   if(qty&&repair)throw Error('Um adicional não pode ser incluso e também solicitado como reparo: '+a.name);
+   if(qty)fixed.push({id:a.id,qty});
+   if(repair)repairs.push(a.id);
+  });
+  const lines=StudioRules.addonLines(draft,sv.id,today,fixed);
+  if(Number(sv.duration)+StudioRules.addonTotals(lines).duration>1440)throw Error('A duração desta inspiração excede um dia.');
+  return [{serviceId:sv.id,fixed,repairs}];
+ });
+}
+function bindInspirationSheet(){
+ const sheet=document.getElementById('inspiration-sheet'),role=document.getElementById('f_galleryRole'),serviceField=document.getElementById('f_serviceId');
+ if(!sheet||!role)return;
+ const sync=()=>{
+  const inspiration=role.value==='inspiration';
+  sheet.hidden=!inspiration;sheet.querySelectorAll('input,select').forEach(x=>x.disabled=!inspiration);
+  if(serviceField){serviceField.disabled=inspiration;serviceField.closest('.field').hidden=inspiration;}
+  if(!inspiration)return;
+  const vals=values(document.getElementById('modalForm'));
+  const main=activeRows('services').filter(x=>x.active&&!x.addonOnly);
+  main.forEach((sv,i)=>{
+   const addons=StudioRules.compatibleAddons(state,sv.id);
+   const total=addons.reduce((acc,a,j)=>{const qty=Number(vals['iv_fixed_'+i+'_'+j]||0);return {price:acc.price+qty*StudioRules.effectivePrice(state,a,today),duration:acc.duration+qty*Number(a.duration)};},{price:StudioRules.effectivePrice(state,sv,today),duration:Number(sv.duration)});
+   const box=sheet.querySelector('[data-iv-total="'+i+'"]');if(box)box.textContent='Total sem reparos: '+money(total.price)+' · '+total.duration+' min';
+  });
+ };
+ role.addEventListener('change',sync);sheet.addEventListener('change',sync);sync();
+}
 function contentForm(type,cid=''){
  if(cid&&archiveRows(type).some(x=>x.id===cid&&isArchived(x)))return notify('Restaure este cadastro antes de editar.');
  const c=state[type].find(x=>x.id===cid)||{id:id(),name:'',cat:'',desc:'',image:'',url:'',active:false},custom=['gallery','products'].includes(type);
  const cats=mediaCategories(type);if(c.cat&&!cats.includes(c.cat))cats.push(c.cat);
  form(type==='gallery'?'Inspiração':type==='products'?'Produto recomendado':'Curso / workshop',
- field('name','Título',c.name,'text','required',true)+select('cat','Categoria',[['','Selecione uma categoria'],...cats,...(custom?[['__new__','+ Criar nova categoria…']]:[])],c.cat,true)+
+ field('name','Título',c.name,'text','required',true)+select('cat',type==='gallery'?'Álbum':'Categoria',[['','Selecione uma categoria'],...cats,...(custom?[['__new__','+ Criar nova categoria…']]:[])],c.cat,true)+
  (custom?'<div id="newMediaCategory" class="field full" hidden><label for="f_newCategory">Nome da nova categoria</label><input id="f_newCategory" name="newCategory" type="text" maxlength="60" minlength="2" disabled></div>':'')+
- area('desc','Descrição',c.desc)+(type==='gallery'?select('galleryRole','Exibir no portal',[['inspiration','Álbum de inspirações'],['service_example','Fotos de exemplo do serviço']],c.galleryRole||(c.serviceId?'service_example':'inspiration'),true)+select('serviceId','Serviço vinculado (opcional para inspirações)',[['','Sem vínculo'],...state.services.filter(s=>(s.active||s.id===c.serviceId)&&!s.addonOnly).map(s=>[s.id,s.name+' · '+money(StudioRules.effectivePrice(state,s,today))])],c.serviceId||'',true):'')+photoField('image','URL da imagem (https://)',c.image)+(type!=='gallery'?field('url',type==='products'?'Link de compra':'Link da aula',c.url,'url','',true):'')+check('active','Publicar no portal',c.active),
+ area('desc',type==='gallery'?'Descrição (sem preços manuais)':'Descrição',c.desc)+(type==='gallery'?select('galleryRole','Exibir no portal',[['inspiration','Álbum de inspirações'],['service_example','Fotos de exemplo do serviço']],c.galleryRole||(c.serviceId?'service_example':'inspiration'),true)+select('serviceId','Serviço vinculado (opcional para inspirações)',[['','Sem vínculo'],...state.services.filter(s=>(s.active||s.id===c.serviceId)&&!s.addonOnly).map(s=>[s.id,s.name+' · '+money(StudioRules.effectivePrice(state,s,today))])],c.serviceId||'',true)+inspirationSheetFields(c):'')+photoField('image','URL da imagem (https://)',c.image)+(type!=='gallery'?field('url',type==='products'?'Link de compra':'Link da aula',c.url,'url','',true):'')+check('active','Publicar no portal',c.active),
  async v=>{try{
    if(!v.cat)throw Error('Selecione uma categoria.');if([v.image,v.url].some(x=>x&&!publicHttps(x)))throw Error('Use URLs HTTPS válidas.');
    const draft=structuredClone(state),category=v.cat==='__new__'&&custom?addMediaCategory(draft,type,v.newCategory):v.cat;
    if(!mediaCategories(type,draft).includes(category)&&category!==c.cat)throw Error('Categoria inválida.');
    if(type==='gallery'&&v.serviceId&&!draft.services.some(s=>s.id===v.serviceId&&!s.addonOnly))throw Error('Serviço indisponível.');if(type==='gallery'&&v.galleryRole==='service_example'&&!v.serviceId)throw Error('Vincule um serviço à foto de exemplo.');
-   const {newCategory,...saved}=v,item={...c,...saved,cat:category,active:!!v.active},i=draft[type].findIndex(x=>x.id===c.id);
+   const {newCategory,...saved}=v;
+   Object.keys(saved).filter(k=>k.startsWith('iv_')).forEach(k=>delete saved[k]);
+   if(type==='gallery'&&v.galleryRole==='inspiration'){
+    saved.inspirationVariants=readInspirationSheet(v,draft);
+    if(v.active&&!saved.inspirationVariants.length)throw Error('Configure ao menos um procedimento da ficha técnica antes de publicar esta inspiração.');
+    saved.serviceId=saved.inspirationVariants[0]?.serviceId||'';
+   }else if(type==='gallery')saved.inspirationVariants=[];
+   const item={...c,...saved,cat:category,active:!!v.active},i=draft[type].findIndex(x=>x.id===c.id);
    if(i===-1)draft[type].push(item);else draft[type][i]=item;
    await masterCommit(draft,'Conteúdo salvo.',()=>{close();render()});
  }catch(err){const el=document.getElementById('modalError');if(el)el.textContent=err.message;else notify(err.message)}});
@@ -2580,6 +2722,7 @@ function contentForm(type,cid=''){
   const toggle=()=>{const creating=selectCat.value==='__new__';wrapper.hidden=!creating;input.required=creating;input.disabled=!creating;if(creating)input.focus()};
   selectCat?.addEventListener('change',toggle);
  }
+ if(type==='gallery')bindInspirationSheet();
  bindPhotoUploads()
 }
 function exportCSV(type){if(type==='ledger')return exportFinancial('ledger_csv');let arr=type==='shopping'?state.stock.filter(stockAlert).map(p=>({produto:p.name,motivo:stockReason(p),saldoValido:stockTotal(p),unidade:p.measure,status:state.shopping[p.id]||'Pendente'})):type==='ledger'?visibleLedger():state[type];if(!Array.isArray(arr)||!arr.length){notify('Não há dados para exportar.');return}let keys=[...new Set(arr.flatMap(Object.keys))],safe=StudioRules.safeCsvCell;let content='\uFEFF'+[keys.map(safe).join(';'),...arr.map(x=>keys.map(k=>safe(x[k])).join(';'))].join('\n');let url=URL.createObjectURL(new Blob([content],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download='pintart-'+type+'.csv';a.click();URL.revokeObjectURL(url);notify('CSV preparado.')}
@@ -2682,7 +2825,7 @@ function backupDialog(mode){
  });
  password.focus();
 }
-function act(action){let [a,b,c]=action.split(':');if(financeLoading||launchBusy||masterBusy){notify('Aguarde a operação em andamento.');return}
+function act(action){let [a,b,c,d]=action.split(':');if(financeLoading||launchBusy||masterBusy){notify('Aguarde a operação em andamento.');return}
  if(a==='specialRequests')return specialRequests();if(a==='specialReply')return specialReply(b);if(a==='releaseMonth')return releaseMonth();if(a==='closeMonth')return closeMonth(b);
  if(a==='costLot')return costLotForm(b);if(a==='costLotDetail')return costLotDetail(b);if(a==='costClose')return costCloseForm(b);if(a==='costVisit')return costVisitForm(b);if(a==='costVisitDetail')return costVisitDetail(b);if(a==='costAddLine')return costAddLine();if(a==='technicalAddLine')return technicalAddLine();
  if(a==='emailTest')return emailTestForm();if(a==='emailEnable'||a==='emailPause')return emailSetEnabled(a==='emailEnable');
@@ -2714,7 +2857,7 @@ function act(action){let [a,b,c]=action.split(':');if(financeLoading||launchBusy
  if(a==='termTopics')return termTopicsForm();if(a==='portalAccepts')return portalAccepts(b);
  if(a==='productMetrics')return productMetricsForm();if(a==='productMetricsExport')return exportProductMetrics();
  if(a==='workspaceBilling'){go('finance');tab='billing';render();return refreshCustomerBalances()}
- if(a==='workspaceBalanceReminder')return customerBalanceReminder(b);if(a==='workspaceSendReminder'){const c=client(b),f=document.getElementById('payment-draft');if(c.consent&&f&&/^\+55\d{10,11}$/.test(c.phone))window.open('https://wa.me/'+c.phone.slice(1)+'?text='+encodeURIComponent(f.value),'_blank','noopener,noreferrer');return}if(a==='workspaceBalances')return refreshCustomerBalances();if(a==='workspaceBalance')return openCustomerBalance(b);if(a==='workspacePending')return openPendingProfiles();if(a==='workspaceProfile')return openCustomerProfile(b);if(a==='workspaceProfileApprove'||a==='workspaceProfileReject')return decideCustomerProfile(b,c,a==='workspaceProfileApprove');if(a==='workspaceInspiration')return openCustomerInspirations(b||'');if(a==='workspacePhoto')return openCustomerPhoto(b,c||'');if(a==='workspacePublish'||a==='workspaceUnpublish')return publishCustomerPhoto(b,a==='workspacePublish',c||'');
+ if(a==='workspaceBalanceReminder')return customerBalanceReminder(b);if(a==='workspaceSendReminder'){const c=client(b),f=document.getElementById('payment-draft');if(c.consent&&f&&/^\+55\d{10,11}$/.test(c.phone))window.open('https://wa.me/'+c.phone.slice(1)+'?text='+encodeURIComponent(f.value),'_blank','noopener,noreferrer');return}if(a==='workspaceBalances')return refreshCustomerBalances();if(a==='workspaceBalance')return openCustomerBalance(b);if(a==='workspacePending')return openPendingProfiles();if(a==='workspaceProfile')return openCustomerProfile(b);if(a==='workspaceProfileApprove'||a==='workspaceProfileReject')return decideCustomerProfile(b,c,a==='workspaceProfileApprove');if(a==='workspaceInspiration')return openCustomerInspirations(b||'');if(a==='workspacePhoto')return openCustomerPhoto(b,c||'');if(a==='workspaceQuote')return openInspirationBudget(b,c||'');if(a==='workspaceQuoteHistory')return openInspirationBudgetHistory(b,c||'');if(a==='workspaceQuoteAlbum')return inspirationAlbumForm(b,c||'');if(a==='workspaceQuoteRevoke')return revokeInspirationBudget(b,c,d||'');if(a==='workspacePublish'||a==='workspaceUnpublish')return publishCustomerPhoto(b,a==='workspacePublish',c||'');
  if(a==='serviceApproval')return serviceApprovalForm();if(a==='mediaCats')return mediaCategoryDialog(b);
  if(a==='receiptNew')return receiptNew();if(a==='receiptView')return receiptOpen(b);if(a==='receiptRefresh')return loadReceipts(receiptOffset);if(a==='receiptPrev')return loadReceipts(receiptOffset-100);if(a==='receiptNext')return loadReceipts(receiptOffset+100);if(a==='receiptPdf')return receiptDownload();if(a==='receiptShare'||a==='receiptWhatsPdf')return receiptSharePdf();if(a==='receiptWhatsLink')return receiptShareLink();if(a==='receiptEmailPdf')return receiptSendEmailPdf();if(a==='receiptEmailHistory')return receiptEmailHistory();if(a==='receiptEmail')return receiptDraft('email');if(a==='receiptWhatsApp')return receiptDraft('whatsapp');if(a==='receiptVoid')return receiptVoid(b);
  if(a==='launchRefresh')return refreshLaunch();if(a==='launchBind'||a==='launchRevoke')return launchForm(b,a==='launchRevoke');
