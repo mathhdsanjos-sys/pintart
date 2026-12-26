@@ -217,6 +217,22 @@
     draft.ledger.push({id:id(),date:input.date,type:"Saída",desc:"Estorno de sinal Pix · "+(draft.clients.find(x=>x.id===a.client)?.name||""),cat:"Estorno de atendimento",amount:adv.received,status:"Pago",method:"Pix",pixRefundFor:adv.original.id,pixBankRef:ref});
     return draft;
   }
+  // Internal client-specific payment policy. A new unexcused absence always resets to red/100%.
+  function clientPaymentPolicy(c){
+    const flag=["green","yellow","red"].includes(c?.paymentFlag)?c.paymentFlag:(Number(c?.noshow||0)>0?"red":"green");
+    const configured=Number(c?.paymentAdvancePercent);
+    const percent=flag==="green"?0:(c?.paymentAdvancePercent!==undefined&&c?.paymentAdvancePercent!==null&&Number.isInteger(configured)&&configured>=1&&configured<=100?configured:flag==="yellow"?50:100);
+    return {flag,percent};
+  }
+  function setClientPaymentPolicy(c,flag,percent){
+    if(!["green","yellow","red"].includes(flag))throw Error("Classificação inválida.");
+    const amount=flag==="green"?0:number(percent,"Percentual de pagamento antecipado",1,100,true);
+    return {...c,paymentFlag:flag,paymentAdvancePercent:amount};
+  }
+  function bookingAdvancePercent(c,service){
+    const newExtension=String(service?.cat||service?.category||"").trim().toLowerCase()==="alongamento"&&Number(service?.max||0)===0&&/^alongamento\b/i.test(String(service?.name||"").trim());
+    return Math.max(clientPaymentPolicy(c).percent,newExtension?50:0);
+  }
   function changeStatus(state,aid,target){
     const draft=clone(state),a=draft.appointments.find(x=>x.id===aid);
     if(!a)throw Error("Atendimento não encontrado.");
@@ -237,6 +253,7 @@
       const c=draft.clients.find(x=>x.id===a.client);
       if(!c)throw Error("Cliente não encontrada.");
       c.noshow=number(c.noshow??0,"Faltas",0,1000000,true)+1;
+      Object.assign(c,setClientPaymentPolicy(c,"red",100));
     }
     a.status=target;
     return draft;
@@ -705,5 +722,5 @@
     if(old)book.visits[book.visits.indexOf(old)]=visit;else book.visits.push(visit);
     return validateCostBook(draft);
   }
-  return {costBook,effectiveCostVisits,costLotStats,traceCostLot,saveCostLot,closeCostLot,costVisitDetails,saveCostVisit,dayNames,periodsOf,weeklyHours,workHours,fitsWorkPeriod,normalizeWorkDay,normalizeWeeklyHours,blocksOn,blocked,validateBlock,dayCapacity,expenseCategories,paymentDetails,fixedDue,fixedOccurrences,fixedReminders,centers,costCenter,adjustableReceipt,adjustmentBalance,addFinanceAdjustment,recurringClients,agendaMetrics,methods,discount,netPrice,number,serviceDuration,isDate,minutes,roundMoney,effectivePrice,parseRecipe,bookingQuote,inspirationQuote,compatibleAddons,addonLines,addonTotals,noteExtraMinutes,paymentAttention,overdueClientEntries,checkSlot,adminSlotWarnings,pixAdvance,recordPixAdvance,refundPixAdvance,changeStatus,completeAppointment,registerPurchase,safeCsvCell,validMonth,monthlyFinance,monthlyFinanceCSV,packageRows,usablePackage,usableStock,stockValue,activateTracking,openTrackedPackage,discardPackage};
+  return {costBook,effectiveCostVisits,costLotStats,traceCostLot,saveCostLot,closeCostLot,costVisitDetails,saveCostVisit,dayNames,periodsOf,weeklyHours,workHours,fitsWorkPeriod,normalizeWorkDay,normalizeWeeklyHours,blocksOn,blocked,validateBlock,dayCapacity,expenseCategories,paymentDetails,fixedDue,fixedOccurrences,fixedReminders,centers,costCenter,adjustableReceipt,adjustmentBalance,addFinanceAdjustment,recurringClients,agendaMetrics,methods,discount,netPrice,number,serviceDuration,isDate,minutes,roundMoney,effectivePrice,parseRecipe,bookingQuote,inspirationQuote,compatibleAddons,addonLines,addonTotals,noteExtraMinutes,paymentAttention,overdueClientEntries,checkSlot,adminSlotWarnings,pixAdvance,recordPixAdvance,refundPixAdvance,clientPaymentPolicy,setClientPaymentPolicy,bookingAdvancePercent,changeStatus,completeAppointment,registerPurchase,safeCsvCell,validMonth,monthlyFinance,monthlyFinanceCSV,packageRows,usablePackage,usableStock,stockValue,activateTracking,openTrackedPackage,discardPackage};
 });
