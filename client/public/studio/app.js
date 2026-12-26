@@ -84,6 +84,76 @@ async function specialRequests(){
  }catch(err){notify(err.message)}
 }
 function specialReply(rid){const r=specialRequestCache.find(x=>x.id===rid);if(!r)return;form('Responder solicitação de '+r.client,'<p class="muted field full">'+e(fmt(r.desired_date))+' às '+e(String(r.desired_time).slice(0,5))+' · '+e(r.message)+'</p>'+select('status','Decisão',[['Respondido','Enviar mensagem'],['Aprovado','Enviar proposta'],['Recusado','Recusar']],'Respondido')+field('base_amount','Valor base do atendimento (R$; para proposta)','','number','min="0.01" step="0.01"')+select('surcharge_kind','Tipo de acréscimo',[['percent','Percentual (%)'],['fixed','Valor fixo (R$)']],'percent')+field('surcharge','Acréscimo (zero = mesma tarifa)',0,'number','min="0" step="0.01"')+field('reply','Mensagem para a cliente','','text','required minlength="2" maxlength="1000"',true),async v=>{await StudioCloud.customerWorkspace('admin_special_reply',{id:rid,status:v.status,reply:v.reply,base_amount:v.base_amount,surcharge:v.surcharge,surcharge_kind:v.surcharge_kind});notify('Resposta disponível no portal da cliente.');});}
+function attendanceToday(){return new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date())}
+function attendanceNow(){return new Intl.DateTimeFormat('en-GB',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date())}
+function attendanceStage(a){
+ const x=StudioRules.attendanceProgress(a);
+ if(a.status==='No show')return status('No show');
+ if(a.status==='Cancelado'||a.status==='Concluído')return apptStatus(a);
+ if(x.stage==='finished')return status('Procedimento encerrado');
+ if(x.stage==='in_progress')return '<span class="status green">Em atendimento</span>';
+ if(x.stage==='arrived')return '<span class="status '+(x.lateMinutes?'amber':'green')+'">'+(x.lateMinutes?'Chegou '+x.lateMinutes+' min atrasada':'Chegou no horário')+'</span>';
+ return apptStatus(a);
+}
+function attendanceActions(a,compact=false){
+ const x=StudioRules.attendanceProgress(a),active=['Pendente','Confirmado'].includes(a.status),sameDay=a.date===attendanceToday();
+ if(['Cancelado','No show'].includes(a.status))return '';
+ const next=!x.arrival?['arrival','Chegou agora']:!x.start?['start','Iniciar atendimento']:!x.end?['end','Encerrar procedimento']:null;
+ return '<div class="actions attendance-actions">'+(active&&sameDay&&next?btn(next[1],'attendanceQuick:'+a.id+':'+next[0],'primary smallbtn'):'')+btn(compact?'Registrar ocorrência / editar':'Editar andamento','attendanceEdit:'+a.id,'smallbtn','edit')+'</div>';
+}
+function attendanceLivePanel(ap){
+ if(date!==attendanceToday())return '';
+ const current=ap.filter(a=>['Pendente','Confirmado'].includes(a.status)&&StudioRules.attendanceProgress(a).stage==='in_progress');
+ const waiting=ap.filter(a=>['Pendente','Confirmado'].includes(a.status)&&StudioRules.attendanceProgress(a).stage==='arrived');
+ const next=ap.find(a=>['Pendente','Confirmado'].includes(a.status)&&StudioRules.attendanceProgress(a).stage==='scheduled'&&a.time>=attendanceNow());
+ const row=(label,a)=>'<div class="listrow"><div><small>'+e(label)+'</small><strong style="display:block">'+e(client(a.client).name)+'</strong><small>'+e(service(a.service).name)+' · '+e(a.time)+'</small></div>'+btn('Abrir atendimento','appointment:'+a.id,'smallbtn')+'</div>';
+ return '<section class="card panel attendance-live" aria-label="Acompanhamento do dia"><div class="calendar-head"><h2>Acompanhamento do dia</h2><strong data-attendance-clock>'+e(attendanceNow())+'</strong></div><div data-attendance-live-rows>'+ (current.length?current.map(a=>row('Em atendimento',a)).join(''):'<p class="muted small">Nenhum atendimento iniciado.</p>')+waiting.map(a=>row('Aguardando início',a)).join('')+(next?row('Próximo horário',next):'')+'</div></section>';
+}
+function attendanceDetails(a){
+ const x=StudioRules.attendanceProgress(a),events=[];
+ if(x.arrival)events.push('Chegada: '+x.arrival+(x.lateMinutes?' · '+x.lateMinutes+' min de atraso':' · no horário'));
+ if(x.start)events.push('Início: '+x.start);
+ if(x.end)events.push('Término: '+x.end);
+ if(x.unreportedBroken)events.push(x.unreportedBroken+' unha(s) quebrada(s) não informada(s)');
+ if(x.unreportedCorner)events.push(x.unreportedCorner+' canto(s) não informado(s)');
+ if(x.missingInfo)events.push('Informação do procedimento incompleta');
+ if(x.procedureChanged)events.push('Procedimento alterado durante o atendimento');
+ if(x.extraMinutes)events.push('Tempo adicional estimado: '+x.extraMinutes+' min');
+ return '<section class="card panel attendance-detail"><h3>Andamento do atendimento</h3>'+attendanceStage(a)+(events.length?'<ul>'+events.map(v=>'<li>'+e(v)+'</li>').join('')+'</ul>':'<p class="muted small">Nenhuma etapa registrada.</p>')+attendanceActions(a)+'</section>';
+}
+async function attendanceQuick(aid,step){
+ const a=state.appointments.find(x=>x.id===aid);
+ if(!a||a.date!==attendanceToday())return notify('Use editar registro para atendimento de outra data.');
+ try{
+  const reopen=modalEl?.querySelector('.attendance-detail');
+  const draft=StudioRules.quickAttendance(state,aid,step,attendanceNow());
+  await masterCommit(draft,'Andamento atualizado.',()=>{if(reopen)appointment(aid);else close()});
+ }catch(err){notify(err.message)}
+}
+function attendanceEdit(aid){
+ const a=state.appointments.find(x=>x.id===aid);if(!a)return;
+ const x=StudioRules.attendanceProgress(a);
+ form('Andamento · '+client(a.client).name,
+  field('arrival','Chegada',x.arrival||'','time')+field('start','Início',x.start||'','time')+field('end','Término',x.end||'','time')+
+  field('unreportedBroken','Unhas quebradas não informadas',x.unreportedBroken||0,'number','min="0" max="10" step="1"')+
+  field('unreportedCorner','Cantos quebrados não informados',x.unreportedCorner||0,'number','min="0" max="10" step="1"')+
+  check('missingInfo','Informação do procedimento incompleta',x.missingInfo)+check('procedureChanged','Procedimento alterado durante o atendimento',x.procedureChanged)+
+  field('extraMinutes','Tempo adicional estimado (min)',x.extraMinutes||0,'number','min="0" max="720" step="1"')+
+  '<p class="muted small field full">Horários e ocorrências objetivas ficam disponíveis no histórico da cliente. Não escreva observações privadas aqui. O registro não modifica cobrança, serviço ou outros agendamentos.</p>',
+  async v=>{const draft=StudioRules.updateAttendance(state,aid,v);await masterCommit(draft,'Andamento salvo.',()=>appointment(aid));});
+}
+function refreshAttendanceClock(){
+ if(!state||page!=='agenda'||tab)return;
+ const node=document.querySelector('[data-attendance-clock]');
+ if(node)node.textContent=attendanceNow();
+ const rows=document.querySelector('[data-attendance-live-rows]');
+ if(rows&&date===attendanceToday()){
+  const ap=state.appointments.filter(a=>a.date===date&&a.status!=='Cancelado').sort((a,b)=>a.time.localeCompare(b.time));
+  const holder=document.createElement('div');holder.innerHTML=attendanceLivePanel(ap);
+  const next=holder.querySelector('[data-attendance-live-rows]');
+  if(next&&rows.innerHTML!==next.innerHTML)rows.innerHTML=next.innerHTML;
+ }
+}
 function agenda(){
  const waiting=tab==='wait',rules=tab==='rules',blocks=StudioRules.blocksOn(state,date),hours=StudioRules.workHours(state.settings,date);
  const ap=state.appointments.filter(a=>a.date===date&&a.status!=='Cancelado').sort((a,b)=>a.time.localeCompare(b.time));
@@ -105,12 +175,12 @@ function agenda(){
   const overlapping=ap.some(a=>!['No show','Cancelado'].includes(a.status)&&mins(a.time)<t&&mins(a.time)+a.duration>t);
   const isBlocked=StudioRules.blocked(state,date,t,t+1);
   const available=hours&&hours.periods.some(r=>t>=mins(r.start)&&t<mins(r.end))&&!overlapping&&!appointments.some(a=>!['No show','Cancelado'].includes(a.status))&&!isBlocked;
-  const items=appointments.map(x=>'<button class="slot" style="width:100%" data-act="appointment:'+e(x.id)+'"><div><strong>'+e(client(x.client).name)+'</strong><small>'+e(service(x.service).name)+' · '+e(x.time)+'–'+hour(mins(x.time)+x.duration)+' · '+money(x.price)+'</small></div>'+apptStatus(x)+'</button>').join('')+personal.map(b=>'<button class="slot personal-slot" data-act="agendaBlock:'+e(b.id)+'"><div><strong>'+e(b.title)+'</strong><small>Compromisso pessoal · '+e(b.start)+'–'+e(b.end)+'</small></div>'+status('Bloqueado')+'</button>').join('');
+  const items=appointments.map(x=>'<div class="attendance-slot"><button class="slot" style="width:100%" data-act="appointment:'+e(x.id)+'"><div><strong>'+e(client(x.client).name)+'</strong><small>'+e(service(x.service).name)+' · '+e(x.time)+'–'+hour(mins(x.time)+x.duration)+' · '+money(x.price)+'</small></div>'+attendanceStage(x)+'</button>'+ (x.date===attendanceToday()&&['Pendente','Confirmado'].includes(x.status)?attendanceActions(x,true):'')+'</div>').join('')+personal.map(b=>'<button class="slot personal-slot" data-act="agendaBlock:'+e(b.id)+'"><div><strong>'+e(b.title)+'</strong><small>Compromisso pessoal · '+e(b.start)+'–'+e(b.end)+'</small></div>'+status('Bloqueado')+'</button>').join('');
   const special=(!isBlocked&&!available)?'<button class="btn smallbtn admin-override-slot" data-act="booking:'+hour(t)+'">'+icon('plus')+' Encaixar atendimento</button>':'';
   return '<div class="schedline"><span class="time">'+hour(t)+'</span><div class="agenda-slot-stack">'+items+(isBlocked?(items?'':'<span class="muted small">Horário bloqueado</span>'):pauses.has(t)?'<div class="schedule-break">'+icon('clock')+' <strong>Intervalo</strong><span>até '+e(pauses.get(t))+'</span></div>':available?'<button class="slot open" style="width:100%" data-act="slotMenu:'+hour(t)+'">'+icon('plus')+' Horário disponível</button>':items?'':overlapping?'<span class="muted small">Atendimento em andamento</span>':'<span class="muted small">Fora do funcionamento</span>')+special+'</div></div>';
 
  }).join('');
- return title+tabs+'<div class="card panel"><div class="calendar-head"><div><h2>'+fmt(date,{month:'long',year:'numeric'})+'</h2><p class="muted small">'+fmt(date,{weekday:'long',day:'numeric',month:'long'})+' · '+(hours?e(formatWorkPeriods(hours)):'Sem atendimento')+'</p></div><div class="actions">'+btn('','prev','smallbtn','left')+btn('Hoje','today','smallbtn')+btn('','next','smallbtn','right')+'</div></div>'+weekhtml+(!hours?'<div class="callout info">Dia fechado para o portal. Você pode criar um agendamento manual pelo botão Novo agendamento.</div>':'')+'<div class="sched">'+(timeline||empty('Não há registros nesta data.'))+'</div></div>';
+ return title+tabs+attendanceLivePanel(ap)+'<div class="card panel"><div class="calendar-head"><div><h2>'+fmt(date,{month:'long',year:'numeric'})+'</h2><p class="muted small">'+fmt(date,{weekday:'long',day:'numeric',month:'long'})+' · '+(hours?e(formatWorkPeriods(hours)):'Sem atendimento')+'</p></div><div class="actions">'+btn('','prev','smallbtn','left')+btn('Hoje','today','smallbtn')+btn('','next','smallbtn','right')+'</div></div>'+weekhtml+(!hours?'<div class="callout info">Dia fechado para o portal. Você pode criar um agendamento manual pelo botão Novo agendamento.</div>':'')+'<div class="sched">'+(timeline||empty('Não há registros nesta data.'))+'</div></div>';
 }
 function agendaExceptionsPage(){
  const rows=(state.settings.agendaExceptions||[]).slice().sort((a,b)=>a.date.localeCompare(b.date));
@@ -2199,7 +2269,7 @@ function careRule(r){
  });
 }
 
-function appointment(aid){let a=state.appointments.find(a=>a.id===aid);if(!a)return;let c=client(a.client),s=service(a.service);dialog('Detalhes do atendimento','<div class="listrow"><div><h3>'+e(c.name)+'</h3><p class="muted">'+e(s.name)+'</p></div>'+apptStatus(a)+'</div><div class="listrow"><span>Horário</span><b>'+fmt(a.date)+' · '+e(a.time)+'</b></div><div class="listrow"><span>Duração</span><b>'+a.duration+' min</b></div><div class="listrow"><span>Valor</span><b>'+money(a.price)+'</b></div><div class="listrow"><span>Observações</span><span>'+e(a.notes||'—')+'</span></div>'+addonSummary(a.addons)+clientAttention(c)+lastCareSummary(a)+'<div class="callout info">Ao concluir um atendimento, apenas o saldo ainda não recebido será lançado; o cashback é atualizado. O consumo é registrado separadamente na aba Consumo e custos.</div>'+pixAppointmentPanel(a)+(['Concluído','Cancelado','No show'].includes(a.status)?(a.status==='Concluído'?(a.cost>0?'<div class="listrow"><span>Custo histórico de materiais</span><b>'+money(a.cost)+'</b></div>':'')+'<div class="listrow"><span>Pagamento</span><b>'+e(a.paymentMethod||'Não informado')+'</b></div>':'<div class="callout">Atendimento encerrado.</div>'):'<div class="actions">'+btn('Concluir e receber','complete:'+a.id,'primary','check')+btn('Editar adicionais','appointmentAddons:'+a.id,'smallbtn','edit')+btn('Confirmar','confirm:'+a.id,'smallbtn')+btn('No show','noshow:'+a.id,'danger smallbtn')+btn('Cancelar','cancel:'+a.id,'smallbtn')+'</div>')+'<div class="actions" style="margin-top:12px">'+btn(careRecord(a.id)?'Consultar ficha':'Ficha de atendimento','exam:'+a.id,'smallbtn','edit')+btn('Ver perfil','clientProfile:'+a.client,'smallbtn')+'</div>',null)}
+function appointment(aid){let a=state.appointments.find(a=>a.id===aid);if(!a)return;let c=client(a.client),s=service(a.service);dialog('Detalhes do atendimento','<div class="listrow"><div><h3>'+e(c.name)+'</h3><p class="muted">'+e(s.name)+'</p></div>'+apptStatus(a)+'</div><div class="listrow"><span>Horário</span><b>'+fmt(a.date)+' · '+e(a.time)+'</b></div><div class="listrow"><span>Duração</span><b>'+a.duration+' min</b></div><div class="listrow"><span>Valor</span><b>'+money(a.price)+'</b></div><div class="listrow"><span>Observações</span><span>'+e(a.notes||'—')+'</span></div>'+addonSummary(a.addons)+attendanceDetails(a)+clientAttention(c)+lastCareSummary(a)+'<div class="callout info">Ao concluir um atendimento, apenas o saldo ainda não recebido será lançado; o cashback é atualizado. O consumo é registrado separadamente na aba Consumo e custos.</div>'+pixAppointmentPanel(a)+(['Concluído','Cancelado','No show'].includes(a.status)?(a.status==='Concluído'?(a.cost>0?'<div class="listrow"><span>Custo histórico de materiais</span><b>'+money(a.cost)+'</b></div>':'')+'<div class="listrow"><span>Pagamento</span><b>'+e(a.paymentMethod||'Não informado')+'</b></div>':'<div class="callout">Atendimento encerrado.</div>'):'<div class="actions">'+btn('Concluir e receber','complete:'+a.id,'primary','check')+btn('Editar adicionais','appointmentAddons:'+a.id,'smallbtn','edit')+btn('Confirmar','confirm:'+a.id,'smallbtn')+btn('No show','noshow:'+a.id,'danger smallbtn')+btn('Cancelar','cancel:'+a.id,'smallbtn')+'</div>')+'<div class="actions" style="margin-top:12px">'+btn(careRecord(a.id)?'Consultar ficha':'Ficha de atendimento','exam:'+a.id,'smallbtn','edit')+btn('Ver perfil','clientProfile:'+a.client,'smallbtn')+'</div>',null)}
 function appointmentAddonsForm(aid){
  const a=state.appointments.find(x=>x.id===aid);
  if(!a||!['Pendente','Confirmado'].includes(a.status))return;
@@ -2821,7 +2891,7 @@ function backupDialog(mode){
  password.focus();
 }
 function act(action){let [a,b,c]=action.split(':');if(financeLoading||launchBusy||masterBusy){notify('Aguarde a operação em andamento.');return}
- if(a==='changePolicyForm')return changePolicyForm();if(a==='specialRequests')return specialRequests();if(a==='specialReply')return specialReply(b);if(a==='releaseMonth')return releaseMonth();if(a==='closeMonth')return closeMonth(b);
+ if(a==='attendanceQuick')return attendanceQuick(b,c);if(a==='attendanceEdit')return attendanceEdit(b);if(a==='changePolicyForm')return changePolicyForm();if(a==='specialRequests')return specialRequests();if(a==='specialReply')return specialReply(b);if(a==='releaseMonth')return releaseMonth();if(a==='closeMonth')return closeMonth(b);
  if(a==='costLot')return costLotForm(b);if(a==='costLotDetail')return costLotDetail(b);if(a==='costClose')return costCloseForm(b);if(a==='costVisit')return costVisitForm(b);if(a==='costVisitDetail')return costVisitDetail(b);if(a==='costAddLine')return costAddLine();if(a==='technicalAddLine')return technicalAddLine();
  if(a==='emailTest')return emailTestForm();if(a==='emailEnable'||a==='emailPause')return emailSetEnabled(a==='emailEnable');
  if(a==='whatsappNext')return nextWhatsApp();if(a==='whatsappRefresh')return refreshWhatsAppQueue();if(a==='whatsappCopy')return copyWhatsAppDraft(b);if(a==='relationshipNext')return nextRelationship();if(a==='relationshipRefresh')return loadRelationships('refresh');if(a==='relationshipPreview')return relationshipPreview(b);if(a==='relationshipWhats')return relationshipWhats(b);if(a==='relationshipDismiss')return relationshipDismiss(b);
@@ -2955,6 +3025,10 @@ async function startAdministrative(){
 window.addEventListener('focus',checkAdministrativeExpiry);
 window.addEventListener('storage',checkAdministrativeExpiry);
 if(typeof setInterval==='function')setInterval(checkAdministrativeExpiry,30000);
+if(typeof setInterval==='function'){
+ setInterval(refreshAttendanceClock,15000);
+ setInterval(()=>{if(state&&page==='agenda'&&!tab&&date===attendanceToday()&&!document.hidden&&modalEl.classList.contains('hidden')&&!masterBusy&&!portalLoading&&!StudioCloud.hasPending()&&!StudioCloud.isBlocked())refreshPortal(true)},90000);
+}
 startAdministrative();
 
 
