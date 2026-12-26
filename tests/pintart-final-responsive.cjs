@@ -123,6 +123,7 @@ async function serviceInteractions(page){
   await page.locator("[data-service-order-grid]").evaluate(el=>el.scrollIntoView({block:"center"}));
   const locator=page.locator('[data-service-reorder="'+from+'"]');
   await locator.scrollIntoViewIfNeeded();
+  await page.waitForFunction(from=>{const el=document.querySelector('[data-service-reorder="'+from+'"]');if(!el)return false;const r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));},from,{timeout:5000});
   const h=await locator.boundingBox(),dest=await page.locator('[data-service-order-id="'+to+'"]').boundingBox();
   const x=h.x+h.width/2,y=h.y+h.height/2,tx=dest.x+dest.width/2,ty=dest.y+dest.height/2;
   if(type==="mouse"){await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(tx,ty,{steps:8});await page.mouse.up()}
