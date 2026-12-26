@@ -143,7 +143,20 @@ async function main(){
   for(const width of widths){
    await page.setViewportSize({width,height:width===740?390:width<600?667:900});
    for(const key of ["overview","notifications","services","booking","inspirations","academy","products","profile","rules","about"]){
+    if(key==="booking")await page.evaluate(()=>window.scrollTo(0,0));
     await page.locator('[data-customer-tab="'+key+'"]').click();
+    if(key==="booking"){
+      const paths=page.locator(".booking-paths");
+      await paths.waitFor({state:"visible"});
+      const layout=await paths.evaluate(el=>{const rect=el.getBoundingClientRect(),last=el.lastElementChild.getBoundingClientRect();return {top:rect.top,bottom:last.bottom,viewport:innerHeight,scrollY:window.scrollY}});
+      if(width<=720){assert.ok(layout.scrollY>0,"Agenda deve rolar no celular");assert.ok(layout.top>=-1&&layout.top<=24,"Os atalhos devem começar no topo");assert.ok(layout.bottom<=layout.viewport,"Os dois atalhos devem estar visíveis");}
+      else assert.equal(layout.scrollY,0,"A Agenda não deve rolar automaticamente no computador");
+      console.log("Agenda: rolagem automática apenas no celular",width,JSON.stringify(layout));
+      await page.screenshot({path:path.join(captures,"agenda-rolagem-"+width+".png"),fullPage:false});
+      // Abertura programática (serviços/inspirações) não deve roubar o foco ou a posição.
+      await page.evaluate(()=>{window.scrollTo(0,0);document.querySelector('[data-customer-tab="booking"]').click()});
+      assert.equal(await page.evaluate(()=>window.scrollY),0);
+    }
     await page.evaluate(()=>window.scrollTo(0,0));
     if(key==="inspirations"){await page.locator("#inspiration-category").selectOption({label:"Alongamento"});}
     if(key==="services"){await page.locator("#customer-services summary").evaluateAll(nodes=>nodes.forEach(n=>n.parentElement.open=true))}
