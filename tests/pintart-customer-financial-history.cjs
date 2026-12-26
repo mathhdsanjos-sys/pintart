@@ -1,0 +1,15 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
+const source=fs.readFileSync(path.join(__dirname,'../client/public/studio/cliente.js'),'utf8');
+const slice=(a,b)=>source.slice(source.indexOf(' function '+a+'('),source.indexOf(' function '+b+'('));
+const ctx={date:d=>d,money:v=>Number(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}),e:v=>String(v).replace(/[<>&"]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c]))};
+vm.createContext(ctx);
+vm.runInContext(slice('customerTopic','customerRequestsSection')+slice('financialHistoryMarkup','profileMarkup').split(' async function loadFinancialHistory')[0],ctx);
+const render=data=>vm.runInContext('financialHistoryMarkup(data)',Object.assign(ctx,{data}));
+const html=render({paid:290,pending:150,refunded:0,manual_debt:50,credit:10,history_count:51,history:[{status:'paid',label:'Pagamento · Alongamento',day:'2026-12-26',amount:100,method:'Misto',card_kind:'Crédito',parts:[{method:'Pix',amount:40},{method:'Cartão',amount:35},{method:'Dinheiro',amount:25}],notes:'SEGREDO',pixBankRef:'SEGREDO2'},{status:'paid',label:'<script>texto</script>',day:'2026-12-26',amount:50,method:'Cartão',card_kind:'Débito'}],pending_rows:[{status:'scheduled',label:'Manutenção',day:'2026-12-28',amount:150}]});
+for(const s of ['Meus pagamentos','Total pago','Valores pendentes','Histórico financeiro','R$ 290,00','R$ 150,00','Pix · R$ 40,00','Cartão · R$ 35,00','Dinheiro · R$ 25,00','Débito','Crédito','Saldo manual devedor','Próxima'])assert.ok(html.includes(s),s);
+assert.ok(!html.includes('SEGREDO'));assert.ok(!html.includes('<script>'));assert.ok(html.includes('&lt;script&gt;'));
+const empty=render({paid:0,pending:0,refunded:0,history_count:0,history:[],pending_rows:[]});
+assert.ok(empty.includes('Nenhum valor pendente'));assert.ok(empty.includes('Nenhum pagamento registrado'));
+assert.match(source,/finance:"#customer-finance"/);assert.match(source,/api.workspace\("financial_history",\{offset\}\)/);
+console.log('PASS: resumo, lista, pagamento misto, débito, crédito, pendências, paginação, estado vazio, escape HTML e ausência de campos internos.');
