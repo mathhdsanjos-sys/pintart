@@ -23,3 +23,10 @@ assert.deepEqual(r.clientPaymentPolicy(result.clients[0]),{flag:'red',percent:10
 assert.equal(original.clients[0].paymentFlag,'green');
 assert.equal(r.changeStatus(result,'a','No show'),result);
 console.log('16 verificações de classificação individual e sinal aprovadas.');
+
+assert.deepEqual(r.bookingPaymentRequirement(forgiven,maintenance),{percent:0,manualApproval:false,confirmationHours:null,newExtension:false});
+assert.deepEqual(r.bookingPaymentRequirement(yellow,maintenance),{percent:25,manualApproval:true,confirmationHours:null,newExtension:false});
+assert.deepEqual(r.bookingPaymentRequirement(red,maintenance),{percent:75,manualApproval:true,confirmationHours:null,newExtension:false});
+assert.deepEqual(r.bookingPaymentRequirement(green,extension),{percent:50,manualApproval:true,confirmationHours:48,newExtension:true});
+assert.deepEqual(r.bookingPaymentRequirement(red,extension),{percent:75,manualApproval:true,confirmationHours:48,newExtension:true});
+console.log('5 cenários de prazo e aprovação aprovados.');
