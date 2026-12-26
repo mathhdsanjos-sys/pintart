@@ -331,3 +331,10 @@ button:disabled,select:disabled,input:disabled,textarea:disabled{cursor:not-allo
 .pintart-install-note{padding:12px;border-radius:10px;background:#faf8f4;font-size:13px}
 .pintart-install-dialog > .btn{width:100%;min-height:44px}
 @media(max-width:580px){#customer-app .customer-portal .customer-install-row{grid-row:3}#customer-app .customer-install-row .customer-install-button{width:100%}}
+
+/* Maintenance deadline decisions stay directly below available-hours action. */
+#customer-app .maintenance-deadline{display:grid;gap:14px;margin-top:16px;min-width:0;overflow-wrap:anywhere}
+#customer-app .maintenance-deadline h3,#customer-app .maintenance-deadline p{margin:0}
+#customer-app .maintenance-option{display:grid;gap:10px;padding:14px;border-radius:12px;background:#fff;border:1px solid #e3e0da;min-width:0}
+#customer-app .maintenance-option .btn{white-space:normal;min-height:44px;justify-self:start;max-width:100%}
+@media(max-width:580px){#customer-app .maintenance-option .btn{width:100%;justify-self:stretch}}

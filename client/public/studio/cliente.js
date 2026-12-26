@@ -476,7 +476,7 @@
    if(!publicServices().length)return msg("Nenhum serviço ativo no momento.");
    const combination=inspirationPackage(photo,service);if(!combination)return msg("Os adicionais desta inspiração precisam ser revisados pelo estúdio.");
    const ref=photo.kind==="studio"?photo.id:"upload:"+photo.id;
-   openBooking(service?.id,{ref,title:photo.title,serviceId:service?.id||null,addons:combination.selection,locked:photo.kind==="studio"&&!!service});
+   openBooking(service?.id,{ref,title:photo.title,serviceId:service?.id||null,addons:combination.selection,locked:photo.kind==="studio"&&!!service,photo});
  }
  function renderServices(){
    const target=root.querySelector("#customer-services");if(!target)return;
@@ -600,7 +600,7 @@
  }
  function bookingMonthClosed(catalog,date){return Array.isArray(catalog.open_months)&&!catalog.open_months.includes(String(date).slice(0,7));}
  function bookingSlotDisposition(result,catalog){
-   if(!Array.isArray(result?.slots)||result.replacement)return "invalid";
+   if(!Array.isArray(result?.slots)||result.replacement||result.maintenance_deadline)return "invalid";
    if(result.slots.length)return "available";
    if(result.priority_limited)return "priority";
    return catalog.wait_open?"wait":"unavailable";
@@ -687,12 +687,41 @@
      if(period)period.onchange=()=>{exact.hidden=period.value!=="exact"};
      const add=root.querySelector("#wait-add-time"),timeList=root.querySelector("#wait-time-list");
      if(add)add.onclick=()=>{if(timeList.querySelectorAll('input').length>=12)return msg("Você pode selecionar até 12 horários.");const holder=document.createElement("div");holder.className="actions";holder.style.marginTop="6px";const input=document.createElement("input");input.type="time";input.name="desired_time";input.step="60";input.setAttribute("aria-label","Horário adicional");const remove=document.createElement("button");remove.type="button";remove.className="btn smallbtn";remove.textContent="Remover";remove.onclick=()=>holder.remove();holder.append(input,remove);timeList.append(holder);input.focus();};
-     if(join)join.onclick=()=>{if(root.querySelector("#wait-alternative")?.hidden||!quote||busy)return;if(!f.reportValidity()||bookingRepairUnconfigured(f))return;const data=new FormData(f),chosenAddons=customerAddonSelection(f),specific=data.get("period")==="exact",times=specific?[...new Set(data.getAll("desired_time").filter(Boolean))].sort():[];if(specific&&!times.length)return msg("Selecione pelo menos um horário desejado.");lock(f,async()=>{try{const args={service_id:data.get("service"),date:data.get("date"),addons:chosenAddons,reminder_ack:data.get("reminder_ack")==="true",...(selectedInspiration?{inspiration_id:selectedInspiration}:{})};const latest=await api.rpc("slots",args);if(bookingSlotDisposition(latest,catalog)!=="wait"){if(Array.isArray(latest?.slots)&&!latest.replacement)renderSlots(latest,args);else{resetQuote();bookingStatus("Consulte os horários novamente.");}return;}const res=await api.rpc("wait_join",{service_id:data.get("service"),date:data.get("date"),period:specific?"any":data.get("period"),desired_times:times,desired_dates:[...new Set([data.get("date"),...data.getAll("extra_date").filter(Boolean)])],note:String(data.get("wait_note")||""),inspiration_id:selectedInspiration,addons:chosenAddons,reminder_ack:data.get("reminder_ack")==="true"});await refreshCustomerHistory();const message=res.status==="Ofertada"?"Há uma oferta disponível na sua lista de espera.":"Você entrou na fila. Acompanhe os avisos em Minha lista de espera.";resetQuote();bookingStatus(message);msg(message)}catch(err){resetQuote();bookingStatus(err.message);if(!api.hasSession())msg(err.message)}})};
+     if(join)join.onclick=()=>{if(root.querySelector("#wait-alternative")?.hidden||!quote||busy)return;if(!f.reportValidity()||bookingRepairUnconfigured(f))return;const data=new FormData(f),chosenAddons=customerAddonSelection(f),specific=data.get("period")==="exact",times=specific?[...new Set(data.getAll("desired_time").filter(Boolean))].sort():[];if(specific&&!times.length)return msg("Selecione pelo menos um horário desejado.");lock(f,async()=>{try{const args={service_id:data.get("service"),date:data.get("date"),addons:chosenAddons,reminder_ack:data.get("reminder_ack")==="true",...(selectedInspiration?{inspiration_id:selectedInspiration}:{})};const latest=await api.rpc("slots",args);if(bookingSlotDisposition(latest,catalog)!=="wait"){if(Array.isArray(latest?.slots)&&!latest.replacement&&!latest.maintenance_deadline)renderSlots(latest,args);else{resetQuote();bookingStatus("Consulte os horários novamente.");}return;}const res=await api.rpc("wait_join",{service_id:data.get("service"),date:data.get("date"),period:specific?"any":data.get("period"),desired_times:times,desired_dates:[...new Set([data.get("date"),...data.getAll("extra_date").filter(Boolean)])],note:String(data.get("wait_note")||""),inspiration_id:selectedInspiration,addons:chosenAddons,reminder_ack:data.get("reminder_ack")==="true"});await refreshCustomerHistory();const message=res.status==="Ofertada"?"Há uma oferta disponível na sua lista de espera.":"Você entrou na fila. Acompanhe os avisos em Minha lista de espera.";resetQuote();bookingStatus(message);msg(message)}catch(err){resetQuote();bookingStatus(err.message);if(!api.hasSession())msg(err.message)}})};
      let slotTimer=null;
      const waitPanel=root.querySelector("#wait-alternative"),slots=root.querySelector("#customer-slots"),status=root.querySelector("#booking-status");
      const bookingStatus=text=>{if(status)status.textContent=text;};
      const setWait=visible=>{if(waitPanel){waitPanel.hidden=!visible;waitPanel.disabled=!visible;}};
      const resetQuote=()=>{quote=null;slots.innerHTML="";setWait(false);bookingStatus("");};
+     const renderMaintenanceDeadline=(q,args)=>{
+       resetQuote();
+       const info=q.maintenance_deadline||{},current=publicServices().find(s=>s.id===args.service_id),r=q.replacement;
+       const next=r&&publicServices().find(s=>s.id===r.id&&categoryOf(s)===categoryOf(current||{}));
+       const earlier=info.last_valid_date&&info.last_valid_date>=catalog.today;
+       const oldRef=selectedEditorial,photo=oldRef?.photo;
+       const pkg=next&&photo&&inspirationServices(photo).some(s=>s.id===next.id)?inspirationPackage(photo,next):null;
+       const keepPhoto=!!(next&&photo&&pkg),lostPhoto=!!oldRef&&!keepPhoto;
+       const oldRows=args.addons||[],presetIds=new Set((pkg?.selection||[]).map(a=>a.id));
+       const transferable=next?oldRows.filter(row=>{const a=(next.addons||[]).find(x=>x.id===row.id);return a&&row.qty<=Math.min(20,Number(a.max_qty)||1)&&(!keepPhoto||isRepairAddon(a));}):[];
+       const removed=next?oldRows.filter(row=>!transferable.some(x=>x.id===row.id)&&!presetIds.has(row.id)):[];
+       bookingStatus("O prazo desta manutenção foi excedido.");
+       slots.innerHTML='<div class="callout maintenance-deadline"><h3>Escolha como continuar</h3>'+
+         (info.elapsed_days!=null?'<p>Na data escolhida serão <strong>'+e(info.elapsed_days)+' dias</strong> desde o último atendimento. O serviço atual permite até '+e(info.maximum_days)+' dias.</p>':'<p>O intervalo selecionado não atende ao prazo deste serviço.</p>')+
+         (next?'<div class="maintenance-option"><strong>'+e(r.name)+'</strong><p>'+e(money(r.price))+' · '+e(r.duration)+' min <small class="muted">(serviço principal; o total será atualizado com os adicionais)</small></p>'+
+           (lostPhoto?'<p class="small">Esta inspiração não está vinculada à nova manutenção. Ao trocar, a referência será removida; você pode manter a data anterior para preservar a inspiração.</p>':'')+
+           (removed.length?'<p class="small">Alguns adicionais não são compatíveis com o novo serviço. Confira a composição antes de confirmar.</p>':'')+
+           '<button type="button" class="btn primary" id="replace-service">Atualizar para esta manutenção</button></div>':'<p>Não há outra manutenção compatível configurada para esta modalidade e prazo. Fale com o estúdio se precisar manter a data.</p>')+
+         (earlier?'<div class="maintenance-option"><strong>Manter o serviço atual</strong><p>Escolha uma data até '+e(date(info.last_valid_date))+'.</p><button type="button" class="btn" id="maintenance-earlier">Escolher uma data mais próxima</button></div>':'<p class="small muted">O prazo do serviço atual já terminou. Você pode solicitar orientação ao estúdio.</p>')+'</div>';
+       const earlierButton=slots.querySelector("#maintenance-earlier");if(earlierButton)earlierButton.onclick=()=>{if(busy)return;f.elements.date.value=bookingMonthClosed(catalog,info.last_valid_date)?"":info.last_valid_date;resetQuote();f.elements.date.focus();bookingStatus("Escolha uma data até "+date(info.last_valid_date)+".");autoSlots();};
+       const replaceButton=slots.querySelector("#replace-service");if(replaceButton)replaceButton.onclick=()=>{
+         if(busy)return;
+         syncBookingCategory(f,next.id);f.elements.service.value=next.id;
+         if(keepPhoto){selectedEditorial={...oldRef,serviceId:next.id,addons:pkg.selection,locked:true};selectedInspiration=oldRef.ref;}else clearBookingReference();
+         renderServiceExamples();renderBookingAddons();
+         for(const row of transferable){const field=Array.from(f.querySelectorAll("[data-customer-addon]")).find(el=>el.dataset.customerAddon===row.id&&el.tagName==="SELECT");if(field&&Array.from(field.options).some(o=>o.value===String(row.qty)))field.value=String(row.qty);}
+         updateBookingAddonTotal();resetQuote();bookingStatus("Confira o novo valor e os adicionais. Os horários serão recalculados para esta manutenção.");f.elements.service.focus();autoSlots();
+       };
+     };
      const renderSlots=(q,args,previousTime="",previousAck="")=>{
        if(!Array.isArray(q?.slots))throw Error("Não foi possível consultar os horários. Tente novamente.");
        const disposition=bookingSlotDisposition(q,catalog);
@@ -720,7 +749,8 @@
        try{
          const latest=await api.rpc("slots",{service_id:captured.service_id,date:captured.date,addons:captured.addons,reminder_ack:captured.reminder_ack,...(captured.inspiration_id?{inspiration_id:captured.inspiration_id}:{})});
          if(quote!==captured||busy||(request&&!request.isConnected))return;
-         if(!Array.isArray(latest?.slots)||latest.replacement){resetQuote();bookingStatus("A disponibilidade mudou. Consulte os horários novamente.");return;}
+         if(latest?.maintenance_deadline||latest?.replacement){resetQuote();renderMaintenanceDeadline(latest,captured);return;}
+         if(!Array.isArray(latest?.slots)){resetQuote();bookingStatus("A disponibilidade mudou. Consulte os horários novamente.");return;}
          const previous=Array.from(request?.querySelectorAll('input[name="time"]')||[]).map(r=>r.value);
          const previousAck=request?.querySelector('[name="price_ack"]');
          if(JSON.stringify(previous)!==JSON.stringify(latest.slots)||latest.priority_limited||latest.price!==captured.price||latest.duration!==captured.duration||String(previousAck?.value||"")!==String(latest.price_ack?.version||""))
@@ -748,11 +778,7 @@
              if(bookingMonthClosed(catalog,args.date)){bookingStatus("Este mês ainda não foi liberado pelo estúdio. Escolha uma data liberada ou solicite um horário especial.");return;}
            }
            const q=await api.rpc("slots",args);
-           if(q.replacement){const r=q.replacement;
-             bookingStatus("O prazo de manutenção foi excedido. Confira o procedimento sugerido.");
-             slots.innerHTML='<div class="callout"><strong>Prazo de manutenção excedido</strong><p>O procedimento mais adequado para esta data é '+e(r.name)+' · '+e(money(r.price))+' · '+e(r.duration)+' min.</p><button type="button" class="btn primary" id="replace-service">Selecionar procedimento sugerido</button></div>';
-             slots.querySelector('#replace-service').onclick=()=>{syncBookingCategory(f,r.id);f.elements.service.value=r.id;keepReferenceForService(r.id);renderServiceExamples();renderBookingAddons();resetQuote();bookingStatus("Confira os adicionais do novo procedimento antes de continuar.");f.elements.service.focus();autoSlots()};return;
-           }
+           if(q.maintenance_deadline||q.replacement){renderMaintenanceDeadline(q,args);return;}
            renderSlots(q,args);msg("");
          }catch(err){resetQuote();bookingStatus(err.message||"Não foi possível consultar os horários. Tente novamente.");if(!api.hasSession())msg(err.message);}
        });

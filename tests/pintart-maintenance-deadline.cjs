@@ -1,0 +1,14 @@
+const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
+const src=fs.readFileSync(path.join(__dirname,'../client/public/studio/cliente.js'),'utf8');
+function setup(services,ref=null){
+ const buttons={};let calls=[];
+ const slots={innerHTML:'',querySelector(id){if(!this.innerHTML.includes('id="'+id.slice(1)+'"'))return null;return buttons[id]??=( {} );}};
+ const f={elements:{service:{value:'old',focus(){}},date:{value:'2027-01-22',focus(){calls.push('dateFocus')}}},querySelectorAll:()=>[]};
+ const context={slots,f,catalog:{today:'2027-01-01'},selectedEditorial:ref,selectedInspiration:null,publicServices:()=>services,categoryOf:s=>s.category||'',inspirationServices:()=>[],inspirationPackage:()=>null,isRepairAddon:()=>false,e:x=>String(x),money:x=>'R$ '+x,date:x=>x,resetQuote:()=>{slots.innerHTML=''},bookingStatus:x=>calls.push(x),bookingMonthClosed:()=>false,busy:false,syncBookingCategory:(form,id)=>calls.push(id),renderServiceExamples:()=>{},renderBookingAddons:()=>{},updateBookingAddonTotal:()=>{},clearBookingReference:()=>calls.push('clearRef'),autoSlots:()=>calls.push('autoSlots')};
+ vm.createContext(context);vm.runInContext(src.slice(src.indexOf('     const renderMaintenanceDeadline='),src.indexOf('     const renderSlots='))+'\nthis.render=renderMaintenanceDeadline;',context);
+ return {context,buttons,slots,f,calls};
+}
+const base={id:'old',category:'Alongamento',addons:[]},next={id:'next',category:'Alongamento',addons:[]},info={elapsed_days:22,maximum_days:21,last_valid_date:'2027-01-21'},replacement={id:'next',name:'Manutenção de 22 a 28 dias',price:150,duration:90};
+test('valid same-modality proposal offers the new maintenance or earlier date',()=>{const x=setup([base,next]);x.context.render({maintenance_deadline:info,replacement},{service_id:'old',addons:[]});assert.match(x.slots.innerHTML,/22 a 28 dias/);assert.match(x.slots.innerHTML,/Escolher uma data mais próxima/);x.buttons['#replace-service'].onclick();assert.equal(x.f.elements.service.value,'next');assert.ok(x.calls.includes('autoSlots'));});
+test('cross-modality response never offers an inappropriate service',()=>{const x=setup([base,{...next,category:'Blindagem'}]);x.context.render({maintenance_deadline:info,replacement},{service_id:'old',addons:[]});assert.doesNotMatch(x.slots.innerHTML,/Atualizar para esta manutenção/);assert.match(x.slots.innerHTML,/Não há outra manutenção compatível/);x.buttons['#maintenance-earlier'].onclick();assert.equal(x.f.elements.date.value,'2027-01-21');assert.ok(x.calls.includes('autoSlots'));});
+test('expired date cannot offer earlier date in the past',()=>{const x=setup([base]);x.context.render({maintenance_deadline:{...info,last_valid_date:'2026-12-31'}},{service_id:'old',addons:[]});assert.doesNotMatch(x.slots.innerHTML,/maintenance-earlier/);assert.match(x.slots.innerHTML,/prazo do serviço atual já terminou/);});
