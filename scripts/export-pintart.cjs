@@ -11,6 +11,9 @@ const files = [
   "app.js",
   "attendance-report.js",
   "backup.js",
+  "bio.css",
+  "bio.html",
+  "bio.js",
   "care.js",
   "cliente.css",
   "cliente.html",
@@ -33,6 +36,7 @@ const files = [
   "fonts/PlayfairDisplay-OFL.txt",
   "fonts/PlayfairDisplay-Regular.ttf",
   "index.html",
+  "install-cliente.js",
   "logo-pintart-pdf.jpg",
   "logo-pintart.webp",
   "phone.js",
@@ -54,6 +58,16 @@ for(const name of files){
   const dest=out+'/studio/'+name;
   fs.mkdirSync(require('node:path').dirname(dest),{recursive:true});
   fs.copyFileSync(src,dest);
+}
+// Fail deployment rather than publishing a page with a missing local script or stylesheet.
+for (const page of files.filter(name => name.endsWith('.html'))) {
+  const html = fs.readFileSync(out+'/studio/'+page, 'utf8');
+  for (const [, ref] of html.matchAll(/(?:src|href)="(\.\/[^"#?]+)(?:[?#][^"]*)?"/g)) {
+    const asset = require('node:path').resolve(out+'/studio', ref);
+    if (!fs.existsSync(asset) || !fs.statSync(asset).isFile()) {
+      throw Error('Missing public asset: '+page+' -> '+ref);
+    }
+  }
 }
 fs.writeFileSync(out+'/_redirects',config.redirects.map(r=>{
   if(!['/studio/index.html','/studio/cliente.html'].includes(r.destination)) throw Error(r.destination);
