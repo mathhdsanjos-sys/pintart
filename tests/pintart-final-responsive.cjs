@@ -112,6 +112,35 @@ async function serviceInteractions(page){
  }
  console.log("Serviços: navegação, busca, categorias, criação, duplicidade, formulário, arquivo, reajustes, catálogo e 19 larguras validados com dados fictícios.");
 }
+async function profileInteractions(page){
+ await page.goto("https://pintart.invalid/studio/admin-fixture");
+ await page.addScriptTag({content:'window.StudioCloud={configured:true,subscribe(){},hasSession:()=>true,hasPending:()=>false,isBlocked:()=>false,hasRemembered:()=>false,customerWorkspace:async (action,args)=>{if(action!=="admin_profile")throw Error("Unexpected action");window.emergencyReads.push(args.client_id);if(args.client_id==="c1")return {emergency_name:"Contato fictício",emergency_phone:"+5547999991234"};return {emergency_name:"",emergency_phone:""};}};window.emergencyReads=[];'});
+ for(const m of [...modules,"app.js"])await page.addScriptTag({content:read(m)});
+ await page.evaluate(()=>{state=hydrate({clients:[{id:"c1",name:"Cliente fictícia",phone:"+5547999994321",notes:"Observação fictícia"},{id:"c2",name:"Outra cliente",phone:"+5547999994322"}]});cloudStatus="online";page="clients";render();clientProfile("c1")});
+ const contact=page.locator("#client-emergency-contact");
+ await contact.getByText("Contato fictício").waitFor({state:"visible"});
+ assert.equal(await contact.locator('a[href="tel:+5547999991234"]').count(),1);
+ assert.equal(await contact.locator('a[href="https://wa.me/5547999991234"]').count(),1);
+ assert.match(await contact.innerText(),/\+55 \(47\) 9 9999-1234/);
+ assert.equal(await page.locator(".client-profile-actions button").count(),10);
+ assert.equal(await page.locator(".client-profile-metric").count(),6);
+ assert.equal(await page.locator(".client-emergency-card [data-act='workspaceProfile:c1']").count(),1);
+ for(const width of [320,390,1280]){
+  await page.setViewportSize({width,height:width<600?667:900});
+  const result=await measure(page,"modal");
+  assert.ok(!result.overlap.length&&!result.overflow.length&&result.body<=result.viewport+2,JSON.stringify(result));
+  const top=await page.locator(".client-emergency-card").evaluate(el=>{const r=el.getBoundingClientRect();return {top:r.top,bottom:r.bottom,height:innerHeight}});
+  assert.ok(top.top>=0&&top.bottom<top.height,"Contato de emergência deve aparecer ao abrir o perfil");
+  await page.screenshot({path:path.join("responsive-results","admin-perfil-emergencia-"+width+".png"),fullPage:false});
+  console.log("Perfil de cliente: contato prioritário, ações e layout",width);
+ }
+ await page.evaluate(()=>clientProfile("c2"));
+ await page.locator("#client-emergency-contact").getByText("Telefone não cadastrado").waitFor({state:"visible"});
+ assert.equal(await page.locator("#client-emergency-contact a").count(),0);
+ assert.doesNotMatch(await page.locator("#client-emergency-contact").innerText(),/Contato fictício/);
+ assert.deepEqual(await page.evaluate(()=>window.emergencyReads),["c1","c2"]);
+ console.log("Contato de emergência: ausência sem links incorretos, dados isolados por cliente");
+}
 async function main(){
  const onlyServices=process.argv.includes('--services-only');const fixtures=adminFixtures().filter(f=>!onlyServices||f.name.startsWith('services'));
  if(process.argv.includes("--fixtures-only")){console.log("Admin fixtures:",fixtures.map(x=>x.name).join(", "));return}
@@ -121,6 +150,7 @@ async function main(){
   const page=await browser.newPage();await page.route("**/*",async route=>{const u=new URL(route.request().url());if(u.hostname!=="pintart.invalid")return route.abort();const name=u.pathname.split("/studio/")[1];if(name==="customer-fixture")return route.fulfill({contentType:"text/html",body:wrapper('<main id="customer-app"></main>',true)});if(name==="admin-fixture")return route.fulfill({contentType:"text/html",body:wrapper('<div id="app"></div><div id="modal" class="modal hidden"></div><div id="toast"></div>')});const file=path.resolve(dir,name||"");if(!file.startsWith(dir+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile())return route.abort();return route.fulfill({path:file})});
   const report=async (id,width,kind)=>{await page.evaluate(()=>document.fonts.ready);const result=await measure(page,kind);const bad=result.body>result.viewport+2||result.overlap.length||result.overflow.length||result.square.length;count++;if(bad){issues.push({screen:id,width,...result});console.log("ISSUE",JSON.stringify(issues.at(-1)));if(issues.length<=12)await page.screenshot({path:path.join(captures,id+"-"+width+".png"),fullPage:true})}if([320,390,768,1440,1920].includes(width)&&["admin-dashboard","admin-services","admin-modal-expediente","admin-automations","client-overview","client-services","client-booking","client-inspirations"].includes(id))await page.screenshot({path:path.join(captures,id+"-"+width+".png"),fullPage:true})};
   await serviceInteractions(page);
+  await profileInteractions(page);
   await page.goto("https://pintart.invalid/studio/admin-fixture");
   await page.addScriptTag({content:read("fiscal.js")+"\nwindow.FiscalFixture=StudioFiscal;"});
   const xmlCases=await page.evaluate(()=>{
