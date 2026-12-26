@@ -1,0 +1,34 @@
+name: Pintart · QA rolagem mobile
+on:
+  push:
+    branches: [qa/agenda-rolagem-mobile-20261226]
+permissions:
+  contents: read
+jobs:
+  visual:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Logic regression
+        run: |
+          printf '{"type":"commonjs"}' > client/public/studio/package.json
+          node --test tests/pintart-inspiration-addons.cjs tests/pintart-booking-flow.cjs tests/pintart-maintenance-deadline.cjs tests/pintart-private-booking.cjs tests/pintart-catalog-addons.cjs tests/pintart-customer-requests-section.cjs tests/pintart-topic-layout.cjs
+          rm client/public/studio/package.json
+      - name: Install browser
+        run: |
+          test_deps="$RUNNER_TEMP/pintart-qa"
+          npm install --prefix "$test_deps" --no-save --no-package-lock playwright@1.58.2
+          "$test_deps/node_modules/.bin/playwright" install --with-deps chromium
+          echo "NODE_PATH=$test_deps/node_modules" >> "$GITHUB_ENV"
+      - name: Visual and interaction tests in Chromium
+        run: node tests/pintart-final-responsive.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pintart-visual-rolagem
+          path: responsive-results/
+          retention-days: 3
