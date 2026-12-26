@@ -2238,7 +2238,46 @@ function paymentReminder(cid){
  const message='Olá, '+c.name.split(' ')[0]+'! Tudo bem? Passando para lembrar do pagamento de '+money(total)+' que consta pendente em nosso controle. Se já realizou o pagamento, por favor nos avise para conferirmos. Obrigada, '+state.settings.studio+'.';
  dialog('Lembrete de pagamento','<p>Confira o valor e o histórico antes de enviar. A observação interna não é incluída na mensagem.</p>'+entries.map(x=>'<div class="listrow"><span>'+e(x.desc)+' · '+fmt(x.date)+'</span><b>'+money(x.amount)+'</b></div>').join('')+'<div class="field"><label for="payment-draft">Mensagem editável</label><textarea id="payment-draft" rows="5">'+e(message)+'</textarea></div><div class="actions">'+btn('Copiar mensagem','copyPaymentDraft','smallbtn')+(c.consent&&/^\+55\d{10,11}$/.test(c.phone)?btn('Abrir WhatsApp','sendPaymentDraft:'+c.id,'primary smallbtn'):'<p class="muted small">WhatsApp só disponível com autorização registrada.</p>')+'</div>',null);
 }
-function clientProfile(cid){let c=client(cid);let a=state.appointments.filter(a=>a.client===cid).sort((a,b)=>b.date.localeCompare(a.date)),cost=a.reduce((s,x)=>s+(x.cost||0),0);dialog('Perfil · '+c.name,'<div class="listrow"><span>Agendamento online (privado)</span><b class="'+(c.onlineBookingBlocked===true?'negative':'positive')+'">'+(c.onlineBookingBlocked===true?'Suspenso':'Liberado')+'</b></div><div class="listrow"><span>WhatsApp</span><b>'+e(PintartPhone.displayPhone(c.phone)||'—')+'</b></div><div class="listrow"><span>Próxima manutenção</span><b>'+fmt(nextMaint(c))+'</b></div><div class="listrow"><span>Fidelidade</span><b>'+money(c.cashback)+'</b></div><div class="listrow"><span>Custo histórico de materiais</span><b>'+money(cost)+'</b></div><div class="listrow"><span>Faltas</span><b>'+c.noshow+'</b></div><p style="margin:12px 0">'+e(c.notes||'Sem observações')+'</p>'+clientAttention(c)+'<div class="actions">'+btn('Dados pessoais','workspaceProfile:'+cid,'smallbtn')+btn('Ciências e termos','portalAccepts:'+cid,'smallbtn')+btn('Saldo e cobrança','workspaceBalance:'+cid,'smallbtn')+btn('Referências enviadas','workspaceInspiration:'+cid,'smallbtn')+btn('Editar cadastro','client:'+cid,'smallbtn','edit')+btn('Duração personalizada','duration:'+cid,'smallbtn')+btn('Acesso por telefone','phoneManage:'+cid,'smallbtn')+btn('Perdoar faltas','forgive:'+cid,'smallbtn')+btn('Filtrar histórico','careTimeline:'+cid,'smallbtn','list')+btn('Acompanhamentos','careClient:'+cid,'smallbtn','message')+'</div>'+nailHistorySummary(cid)+'<h3 style="margin-top:20px">Linha do tempo</h3>'+timelineMarkup(StudioCare.history(state,cid).slice(0,15))+(a.length>15?btn('Ver todo o histórico','careTimeline:'+cid,'smallbtn'):'') ,null)}
+function clientProfileMetric(label,value){return '<div class="client-profile-metric"><span>'+e(label)+'</span><strong>'+value+'</strong></div>';}
+function clientProfileGroup(title,actions){return '<section class="client-profile-group"><h3>'+e(title)+'</h3><div class="client-profile-actions">'+actions+'</div></section>';}
+function clientEmergencyMarkup(data){
+ const name=String(data?.emergency_name||'').trim(),raw=String(data?.emergency_phone||'').trim();
+ let phone='';try{phone=PintartPhone.normalize(raw)}catch{}
+ const whatsapp=phone?PintartPhone.whatsappUrl(phone):'';
+ return '<div class="client-emergency-details">'+(name?'<strong>'+e(name)+'</strong>':'<strong>Nome não cadastrado</strong>')+(raw?'<span>'+e(PintartPhone.displayPhone(raw))+'</span>':'<span>Telefone não cadastrado</span>')+'</div>'+
+ (phone?'<div class="client-emergency-actions"><a class="btn primary" href="tel:'+e(phone)+'">Ligar</a>'+(whatsapp?'<a class="btn" href="'+e(whatsapp)+'" target="_blank" rel="noopener noreferrer">'+icon('message')+' WhatsApp</a>':'')+'</div>':raw?'<p class="small muted">Confira o telefone cadastrado antes de ligar.</p>':'');
+}
+async function loadClientEmergency(cid,target){
+ if(!target)return;
+ const epoch=workspaceEpoch;
+ try{
+  const data=await StudioCloud.customerWorkspace('admin_profile',{client_id:cid});
+  if(!state||!StudioCloud.hasSession()||epoch!==workspaceEpoch||!target.isConnected)return;
+  target.innerHTML=clientEmergencyMarkup(data);
+ }catch{
+  if(state&&epoch===workspaceEpoch&&target.isConnected)target.textContent='Não foi possível consultar o contato. Abra Dados pessoais para tentar novamente.';
+ }
+}
+function clientProfile(cid){
+ const c=client(cid),a=state.appointments.filter(a=>a.client===cid).sort((a,b)=>b.date.localeCompare(a.date)),cost=a.reduce((s,x)=>s+(x.cost||0),0);
+ const contact=PintartPhone.whatsappUrl(c.phone),phone=e(PintartPhone.displayPhone(c.phone)||'—');
+ dialog('Perfil · '+c.name,'<div class="client-profile-layout">'+
+  '<section class="client-emergency-card" aria-labelledby="client-emergency-title"><div class="client-emergency-head"><h3 id="client-emergency-title">'+icon('alert')+' Contato de emergência</h3>'+btn('Cadastrar / editar','workspaceProfile:'+cid,'smallbtn','edit')+'</div><div id="client-emergency-contact" aria-live="polite"><p class="muted">Consultando contato…</p></div></section>'+
+  '<section class="client-profile-summary" aria-label="Resumo da cliente">'+
+  clientProfileMetric('Agendamento online (privado)','<span class="'+(c.onlineBookingBlocked===true?'negative':'positive')+'">'+(c.onlineBookingBlocked===true?'Suspenso':'Liberado')+'</span>')+
+  clientProfileMetric('WhatsApp',contact?'<a href="'+e(contact)+'" target="_blank" rel="noopener noreferrer">'+phone+'</a>':phone)+
+  clientProfileMetric('Próxima manutenção',e(fmt(nextMaint(c))))+
+  clientProfileMetric('Fidelidade',money(c.cashback))+
+  clientProfileMetric('Custo histórico de materiais',money(cost))+
+  clientProfileMetric('Faltas',e(c.noshow))+'</section>'+
+  '<section class="client-profile-notes"><h3>Observações internas</h3><p>'+e(c.notes||'Sem observações')+'</p>'+clientAttention(c)+'</section>'+
+  '<div class="client-profile-groups">'+
+  clientProfileGroup('Cadastro e acesso',btn('Dados pessoais','workspaceProfile:'+cid,'smallbtn')+btn('Editar cadastro','client:'+cid,'smallbtn','edit')+btn('Ciências e termos','portalAccepts:'+cid,'smallbtn')+btn('Acesso por telefone','phoneManage:'+cid,'smallbtn'))+
+  clientProfileGroup('Financeiro e regras',btn('Saldo e cobrança','workspaceBalance:'+cid,'smallbtn')+btn('Duração personalizada','duration:'+cid,'smallbtn')+btn('Perdoar faltas','forgive:'+cid,'smallbtn'))+
+  clientProfileGroup('Atendimentos e histórico',btn('Referências enviadas','workspaceInspiration:'+cid,'smallbtn')+btn('Acompanhamentos','careClient:'+cid,'smallbtn','message')+btn('Filtrar histórico','careTimeline:'+cid,'smallbtn','list'))+
+  '</div><section class="client-profile-history">'+nailHistorySummary(cid)+'<h3>Linha do tempo</h3>'+timelineMarkup(StudioCare.history(state,cid).slice(0,15))+(a.length>15?btn('Ver todo o histórico','careTimeline:'+cid,'smallbtn'):'')+'</section></div>',null);
+ loadClientEmergency(cid,modalEl.querySelector('#client-emergency-contact'));
+}
 // Separate customer workspace: no PII or images are cached in the main business snapshot.
 let workspaceEpoch=0,workspaceBalances=null;
 async function workspaceQuery(action,args={},fn){
