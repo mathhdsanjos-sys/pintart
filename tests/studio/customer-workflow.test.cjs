@@ -6,7 +6,7 @@ const source=fs.readFileSync(path.join(__dirname,"../../client/public/studio/cli
 const final=source.slice(source.lastIndexOf(' if(inviteTokens)invitePage(inviteTokens);'),source.lastIndexOf('})();')).trim();
  assert.ok(final.startsWith('if(inviteTokens)invitePage(inviteTokens);'));
 assert.ok(source.includes(final));
-const ctx={document:{getElementById:()=>({})},window:{PintartPortal:{}},location:{hash:""},URLSearchParams,URL,Intl,Number};
+const ctx={document:{getElementById:()=>({})},window:{PintartPortal:{},PintartPhone:require('../../client/public/studio/phone.js')},location:{hash:""},URLSearchParams,URL,Intl,Number};
 vm.createContext(ctx);vm.runInContext(source.replace(final,'globalThis.views={record,changeRecord,waitRecord,cashbackRecord,studioContent,portalEditorial};'),ctx);
 const {record,changeRecord,waitRecord,cashbackRecord,studioContent,portalEditorial}=ctx.views;
 const a={id:"a1",service:"<script>teste</script>",date:"2099-01-01",time:"10:00",price:100,status:"Pendente"};

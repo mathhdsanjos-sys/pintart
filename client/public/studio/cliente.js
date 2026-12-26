@@ -23,7 +23,7 @@
  function cpfField(){return '<div class="field"><label for="cpf-login">CPF</label><input id="cpf-login" name="cpf" inputmode="numeric" maxlength="14" pattern="[0-9]{11}|[0-9]{3}\\.[0-9]{3}\\.[0-9]{3}\\x2d[0-9]{2}" placeholder="000.000.000-00" required></div>'}
  function pinField(){return '<div class="field" id="pin-box" hidden><label for="pin">Código do primeiro acesso</label><input id="pin" name="pin" autocomplete="one-time-code" inputmode="numeric" maxlength="6" pattern="[0-9]{6}"></div>'}
  function phoneField(){return '<div class="field"><label for="phone">WhatsApp com código do país e DDD</label><input type="tel" id="phone" name="phone" autocomplete="tel" inputmode="tel" value="+55" placeholder="+55 (47) 99999-9999" maxlength="30" required><small class="muted">Brasil: +55 · informe o DDD da sua região e o número.</small></div>'}
- function phoneInput(form){form.elements.phone?.addEventListener("blur",()=>{try{form.elements.phone.value=window.PintartPhone.normalize(form.elements.phone.value,true)}catch{}})}
+ function phoneInput(form){form.elements.phone?.addEventListener("blur",()=>{try{form.elements.phone.value=window.PintartPhone.displayPhone(form.elements.phone.value)}catch{}})}
  // Use explicit day/month/year selections so the browser locale cannot invert a date.
  function birthFields(){
    const year=Number(new Date().toLocaleDateString("sv-SE",{timeZone:"America/Sao_Paulo"}).slice(0,4));
@@ -41,7 +41,7 @@
  }
  // UI stays available after login/logout; the browser owns the installation permission.
  function customerInstallButton(){
-   return '<div class="customer-install-options"><button class="btn customer-install-button" type="button" data-pintart-install aria-haspopup="dialog"><span class="customer-install-icon" aria-hidden="true">↓</span><span>Adicionar app à tela inicial</span></button><details class="customer-install-help"><summary>Como instalar no iPhone ou Android</summary><p><strong>iPhone:</strong> abra no Safari, toque em Compartilhar → Adicionar à Tela de Início → Adicionar.</p><p><strong>Android:</strong> abra no Chrome, toque no menu ⋮ → Instalar aplicativo ou Adicionar à tela inicial.</p></details></div>';
+   return '<div class="customer-install-options"><button class="btn customer-install-button" type="button" data-pintart-install aria-haspopup="dialog"><span class="customer-install-icon" aria-hidden="true">↓</span><span>Instalar app Pintart</span></button></div>';
  }
  function loginPage(message=""){
    studentMode=false;
@@ -200,15 +200,37 @@
  function studioContent(c){
    const groups={courses:"Cursos e workshops"};
    const links=(Array.isArray(c.media)?c.media:[]).filter(x=>x&&groups[x.type]);
-   const contactRows=[['Profissional',c.professional],['WhatsApp',c.phone],['E-mail',c.email],['Endereço',c.address],...(c.weekly_hours&&typeof c.weekly_hours==='object'?[['Horários de funcionamento',[1,2,3,4,5,6,0].map(i=>['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'][i]+': '+(c.weekly_hours[i]?.enabled?(Array.isArray(c.weekly_hours[i].periods)&&c.weekly_hours[i].periods.length?c.weekly_hours[i].periods.map(r=>r.start+' – '+r.end).join(' / '):c.weekly_hours[i].start+' – '+c.weekly_hours[i].end):'Fechado')).join('\n')]]:[['Dias de atendimento',c.days],['Horário',c.start&&c.end?c.start+' – '+c.end:'']])].filter(([,value])=>value);
-   const pix=c.pix?'<div class="studio-pix"><h3>Pagamento via Pix</h3><label for="studio-pix">Chave Pix</label><div class="studio-pix-row"><input id="studio-pix" type="text" readonly value="'+e(c.pix)+'"><button class="btn smallbtn" type="button" data-copy-studio-pix>Copiar chave</button></div>'+(c.pix_name?'<p class="small muted">Titular: '+e(c.pix_name)+'</p>':'')+'<p class="small muted">Confira o recebedor no aplicativo do banco e o valor com o estúdio antes de pagar.</p></div>':'';
+   const contactRows=[['Profissional',c.professional],['WhatsApp',c.phone],['E-mail',c.email],['Endereço',c.address]].filter(([,value])=>value);
+   const periods=row=>row?.enabled?(Array.isArray(row.periods)&&row.periods.length?row.periods.map(r=>r.start+' – '+r.end).join(' / '):[row.start,row.end].filter(Boolean).join(' – ')):'Fechado';
+   const days=['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'];
+   const weekly=c.weekly_hours&&typeof c.weekly_hours==='object'?[1,2,3,4,5,6,0].map(i=>'<div class="studio-hours-line"><span>'+days[i]+'</span><strong>'+e(periods(c.weekly_hours[i]))+'</strong></div>').join(''):'<p>'+e([c.days,c.start&&c.end?c.start+' – '+c.end:''].filter(Boolean).join(' · ')||'Consulte o estúdio.')+'</p>';
+   const specials=(Array.isArray(c.special_hours)?c.special_hours:[]).filter(r=>r?.enabled&&/^\d{4}-\d{2}-\d{2}$/.test(r.date));
+   const hours='<div class="studio-hours-grid"><section class="studio-hours-block"><h3>Horários de funcionamento</h3>'+weekly+'</section><section class="studio-hours-block studio-special-hours"><h3>Horários especiais</h3>'+(specials.length?specials.map(r=>'<div class="studio-hours-line"><span>'+e(date(r.date))+'</span><strong>'+e(periods(r))+'</strong></div>').join(''):'<p class="muted">Nenhum horário especial liberado no momento.</p>')+'</section></div>';
+   const whatsapp=window.PintartPhone.whatsappUrl(c.phone);
+   const contactValue=(label,value)=>label==='Endereço'?'<a class="studio-map-link" href="https://www.google.com/maps/search/?api=1&amp;query='+e(encodeURIComponent(value))+'" target="_blank" rel="noopener noreferrer">'+e(value)+' <span>Abrir no mapa ↗</span></a>':label==='WhatsApp'&&whatsapp?'<a class="studio-map-link" href="'+e(whatsapp)+'" target="_blank" rel="noopener noreferrer">'+e(window.PintartPhone.displayPhone(value))+' <span>Conversar no WhatsApp ↗</span></a>':label==='WhatsApp'?e(window.PintartPhone.displayPhone(value)):e(value);
+   const pix=c.pix?'<div class="studio-pix"><h3>Pagamento via Pix</h3><label for="studio-pix">Chave Pix</label><div class="studio-pix-row"><input id="studio-pix" type="text" readonly value="'+e(window.PintartPhone.displayPix(c.pix))+'"><button class="btn smallbtn" type="button" data-copy-studio-pix>Copiar chave</button></div><p class="small"><strong>Banco:</strong> '+e(c.pix_bank||'Banco Itaú Unibanco S.A.')+'</p>'+(c.pix_name?'<p class="small muted">Titular: '+e(c.pix_name)+'</p>':'')+'<p class="small muted">Confira o recebedor no aplicativo do banco e o valor com o estúdio antes de pagar.</p></div>':'';
    return '<section class="card panel" id="customer-about" hidden><h2>Sobre o estúdio</h2>'+
    (c.about?'<p class="editorial-copy">'+e(c.about)+'</p>':'')+
-   (contactRows.length?'<dl class="studio-contact">'+contactRows.map(([label,value])=>'<div><dt>'+e(label)+'</dt><dd>'+(label==='Endereço'?'<a class="studio-map-link" href="https://www.google.com/maps/search/?api=1&amp;query='+e(encodeURIComponent(value))+'" target="_blank" rel="noopener noreferrer">'+e(value)+' <span>Abrir no mapa ↗</span></a>':e(value))+'</dd></div>').join('')+'</dl>':'')+
-   pix+(c.additional?customerTopic('studio-additional','Informações adicionais','<p class="editorial-copy">'+e(c.additional)+'</p>'):'')+
+   (contactRows.length?'<dl class="studio-contact">'+contactRows.map(([label,value])=>'<div><dt>'+e(label)+'</dt><dd>'+contactValue(label,value)+'</dd></div>').join('')+'</dl>':'')+
+   hours+pix+(c.additional?customerTopic('studio-additional','Informações adicionais','<p class="editorial-copy">'+e(c.additional)+'</p>'):'')+
    Object.entries(groups).map(([type,label])=>{const entries=links.filter(x=>x.type===type);
      return entries.length?customerTopic('studio-'+type,label,'<div class="editorial-grid">'+entries.map(x=>'<article class="editorial-item">'+publicImage(x.image,x.title,"editorial-image")+(x.category?'<p class="small muted">'+e(x.category)+'</p>':'')+'<h3>'+e(x.title)+'</h3><p class="editorial-copy">'+e(x.description)+'</p>'+(safeHttps(x.url)?'<a class="btn smallbtn" rel="noopener noreferrer" target="_blank" href="'+e(safeHttps(x.url))+'">Saiba mais</a>':'')+'</article>').join('')+'</div>'):'';
    }).join('')+'</section>';
+ }
+ function bindStudioPixCopy(){
+   const copyPix=root.querySelector('[data-copy-studio-pix]');
+   if(copyPix)copyPix.onclick=async()=>{const field=root.querySelector('#studio-pix');try{await navigator.clipboard.writeText(StudioPix.key(catalog.content.pix));msg("Chave Pix copiada.")}catch{const raw=String(catalog.content.pix||"");field.value=raw;field.focus();field.select();msg("Selecione e copie a chave Pix.");field.addEventListener("blur",()=>{field.value=window.PintartPhone.displayPix(raw)},{once:true})}};
+ }
+ async function refreshStudioAbout(){
+   const previous=root.querySelector("#customer-about");
+   if(!previous||previous.hidden)return;
+   const fresh=await api.rpc("catalog");
+   if(!previous.isConnected||previous.hidden||!fresh?.content)return;
+   catalog.content=fresh.content;
+   if(Array.isArray(fresh.open_months))catalog.open_months=fresh.open_months;
+   previous.outerHTML=studioContent(fresh.content);
+   const current=root.querySelector("#customer-about");if(current)current.hidden=false;
+   bindStudioPixCopy();
  }
  function productContent(c){
    const products=(c.media||[]).filter(x=>x.type==='products');
@@ -315,7 +337,7 @@
      tabs.forEach(b=>{const active=b===btn;b.classList.toggle("primary",active);if(active)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")});
      msg("");
      if(tab!=="products")productObserver?.disconnect();if(tab!=="academy"){activeAcademy=null;const a=root.querySelector("#customer-academy");if(a)a.innerHTML="";}
-     const fn={overview:loadOverview,notifications:loadCustomerNotices,profile:loadProfile,services:loadServices,inspirations:loadInspirations,academy:loadAcademy,booking:async()=>{await refreshCustomerHistory();await onBooking?.()},products:async()=>bindProducts()}[tab];
+     const fn={overview:loadOverview,notifications:loadCustomerNotices,profile:loadProfile,services:loadServices,inspirations:loadInspirations,academy:loadAcademy,booking:async()=>{await refreshCustomerHistory();await onBooking?.()},products:async()=>bindProducts(),about:refreshStudioAbout}[tab];
      if(fn)fn().catch(err=>msg(err.message));
    });
  }
@@ -388,7 +410,7 @@
  }
  function profileMarkup(data){
    const p=data.pending||data;
-   const field=(name,label,val,type="text",attr="")=>'<div class="field"><label for="profile-'+name+'">'+label+'</label><input id="profile-'+name+'" name="'+name+'" type="'+type+'" value="'+e(val||"")+'" '+attr+'></div>';
+   const field=(name,label,val,type="text",attr="")=>'<div class="field"><label for="profile-'+name+'">'+label+'</label><input id="profile-'+name+'" name="'+name+'" type="'+type+'" value="'+e(window.PintartPhone.displayField(name,val,type))+'" '+attr+'></div>';
    return '<h2>Meu perfil</h2>'+(data.pending?'<div class="callout info">Alterações de cadastro aguardando aprovação da Raquel. Continue usando os dados atuais para entrar.</div>':'')+
    '<form id="personal-profile"><div class="profile-grid">'+field("name","Nome completo",p.name,"text",'required maxlength="120" autocomplete="name"')+
    field("cpf","CPF"+(data.cpf?' (cadastrado: '+e(data.cpf)+')':''),"","text",'inputmode="numeric" maxlength="14" placeholder="000.000.000-00"')+
@@ -402,7 +424,7 @@
    const target=root.querySelector("#customer-profile");if(!target)return;
    const data=await loadWorkspaceSection(target,"profile","seu perfil",loadProfile);if(!target.isConnected)return;
    target.innerHTML=profileMarkup(data);const f=target.querySelector("form");phoneInput(f);
-   f.elements.emergency_phone.addEventListener("blur",()=>{try{if(f.elements.emergency_phone.value)f.elements.emergency_phone.value=window.PintartPhone.normalize(f.elements.emergency_phone.value,true)}catch{}});
+   f.elements.emergency_phone.addEventListener("blur",()=>{try{if(f.elements.emergency_phone.value)f.elements.emergency_phone.value=window.PintartPhone.displayPhone(f.elements.emergency_phone.value)}catch{}});
    f.onsubmit=ev=>{ev.preventDefault();const payload=Object.fromEntries(new FormData(f));lock(f,async()=>{payload.phone=window.PintartPhone.normalize(payload.phone,true);if(payload.emergency_phone)payload.emergency_phone=window.PintartPhone.normalize(payload.emergency_phone,true);const result=await api.workspace("profile_save",payload);await loadProfile();msg(result.pending?"Perfil salvo. As alterações de identificação aguardam aprovação.":"Perfil atualizado.")})};
  }
  // The public catalog and booking use the very same service and photo IDs.
@@ -549,9 +571,9 @@
    if(inspirationCategory&&!cats.includes(inspirationCategory)&&inspirationCategory!=="__unlinked")inspirationCategory="";
    const filtered=inspirationCategory==="__unlinked"?unlinked:editorial.filter(x=>inspirationServices(x).some(s=>categoryOf(s)===inspirationCategory));
    const categoryPicker='<div class="field"><label for="inspiration-category">Escolha a modalidade</label><select id="inspiration-category"><option value="">Selecione uma categoria</option>'+cats.map(c=>'<option value="'+e(c)+'"'+(inspirationCategory===c?' selected':'')+'>'+e(c)+'</option>').join('')+(unlinked.length?'<option value="__unlinked"'+(inspirationCategory==="__unlinked"?' selected':'')+'>Outras referências</option>':'')+'</select></div>';
-   return customerTopic('inspiration-album','Inspirações',categoryPicker+'<div class="editorial-grid">'+(inspirationCategory?(filtered.length?filtered.map(x=>card(x,inspirationCategory==="__unlinked"?"":inspirationCategory)).join(""):'<p class="muted">Nenhuma inspiração nesta categoria.</p>'):'<p class="muted">Selecione a modalidade para visualizar as inspirações.</p>')+'</div>' ,{primary:true,action:'<button type="button" class="btn smallbtn" data-inspiration-refresh>Atualizar</button>'})+
-   customerTopic('saved-references','Minhas referências salvas','<div class="editorial-grid">'+(available.length?available.map(x=>card(x)).join(""):'<p class="muted">Salve as inspirações de que gostar para consultar aqui.</p>')+'</div>')+
-   customerTopic('private-photos','Minhas fotos','<p class="small muted topic-intro">As fotos que você anexar ficam privadas para você e Raquel; elas só aparecem no álbum geral se você autorizar e Raquel publicar.</p><div class="editorial-grid">'+((data.uploads||[]).length?data.uploads.map(x=>card(x)).join(""):'<p class="muted">Nenhuma foto anexada.</p>')+'</div>')+
+   return customerTopic('inspiration-album','Inspirações',categoryPicker+'<div class="editorial-grid inspiration-grid">'+(inspirationCategory?(filtered.length?filtered.map(x=>card(x,inspirationCategory==="__unlinked"?"":inspirationCategory)).join(""):'<p class="muted">Nenhuma inspiração nesta categoria.</p>'):'<p class="muted">Selecione a modalidade para visualizar as inspirações.</p>')+'</div>' ,{primary:true,action:'<button type="button" class="btn smallbtn" data-inspiration-refresh>Atualizar</button>'})+
+   customerTopic('saved-references','Minhas referências salvas','<div class="editorial-grid inspiration-grid">'+(available.length?available.map(x=>card(x)).join(""):'<p class="muted">Salve as inspirações de que gostar para consultar aqui.</p>')+'</div>')+
+   customerTopic('private-photos','Minhas fotos','<p class="small muted topic-intro">As fotos que você anexar ficam privadas para você e Raquel; elas só aparecem no álbum geral se você autorizar e Raquel publicar.</p><div class="editorial-grid inspiration-grid">'+((data.uploads||[]).length?data.uploads.map(x=>card(x)).join(""):'<p class="muted">Nenhuma foto anexada.</p>')+'</div>')+
    customerTopic('attach-reference','Anexar referência','<form id="inspiration-upload" class="reference-form"><div class="field"><label>Título<input name="title" maxlength="120" required placeholder="Ex.: francesinha delicada"></label></div><div class="field"><label>Observação (opcional)<textarea name="caption" maxlength="500" rows="3"></textarea></label></div><div class="field"><label>Foto (JPG, PNG ou WebP, até 15 MB antes da compactação)<input name="photo" type="file" accept="image/jpeg,image/png,image/webp" required></label></div><label class="customer-consent"><input type="checkbox" name="allow_publish"><span>Autorizo Raquel a publicar esta foto como inspiração para outras clientes, se desejar.</span></label><p class="small muted">Não envie documentos, imagens íntimas ou fotos de outras pessoas sem permissão. Até 12 fotos por perfil. A foto será compactada.</p><button type="submit" class="btn primary">Salvar referência privada</button></form>');
  }
  async function compactReference(file){
@@ -690,8 +712,7 @@
 
    const academyTab=root.querySelector('[data-customer-tab="academy"]');
    api.academy("list").then(rows=>{if(academyTab?.isConnected&&api.hasSession())academyTab.hidden=!(Array.isArray(rows)&&rows.length>0)}).catch(()=>{});
-   const copyPix=root.querySelector('[data-copy-studio-pix]');
-   if(copyPix)copyPix.onclick=async()=>{const field=root.querySelector('#studio-pix');try{await navigator.clipboard.writeText(field.value);msg("Chave Pix copiada.")}catch{field.focus();field.select();msg("Selecione e copie a chave Pix.")}};
+   bindStudioPixCopy();
    const logout=root.querySelector("#customer-logout");
    logout.onclick=async()=>{if(busy)return;busy=true;try{await api.logout();loginPage()}finally{busy=false}};
    const f=root.querySelector("#customer-booking");

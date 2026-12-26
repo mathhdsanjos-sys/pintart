@@ -37,6 +37,14 @@
   async function requestInstall(button){
     if(inApp()||prompting)return;
     lastButton=button;
+    // Prefer a browser's native install API when supported; installation still requires consent.
+    if(typeof navigator.install==="function"){
+      prompting=true;button.disabled=true;
+      try{await navigator.install();installed=true;update();}
+      catch(err){if(err?.name!=="AbortError"&&!inApp())showInstructions();}
+      finally{prompting=false;button.disabled=false;}
+      return;
+    }
     if(!deferredPrompt){showInstructions();return;}
     const event=deferredPrompt;deferredPrompt=null;prompting=true;
     button.disabled=true;

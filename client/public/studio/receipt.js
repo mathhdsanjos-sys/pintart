@@ -6,6 +6,7 @@
  const date=v=>/^\d{4}-\d{2}-\d{2}$/.test(v||'')?v.split('-').reverse().join('/'):'—';
  const money=v=>Number(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}).replace(/\u00a0/g,' ');
  const clean=v=>String(v??'').replace(/[\u0000-\u001f\u007f]/g,' ').replace(/\s+/g,' ').trim();
+ const documentDisplay=v=>{const formatter=globalThis.PintartPhone||(typeof module==='object'&&module.exports?require('./phone.js'):null);return formatter?formatter.displayDocument(v):v;};
  const summary=r=>[
    'RECIBO DE PAGAMENTO '+number(r),
    r.voided_at?'CANCELADO — sem validade.':'Recebemos de '+clean(r.client_name)+' o valor de '+money(r.amount)+'.',
@@ -15,7 +16,7 @@
    'Forma de pagamento: '+clean(r.payment_method),
    'Emitente: '+clean(r.issuer_name),
    ...(r.issuer_professional?['Responsável: '+clean(r.issuer_professional)]:[]),
-   ...(r.issuer_document?['CPF/CNPJ do emitente: '+clean(r.issuer_document)]:[]),
+   ...(r.issuer_document?['CPF/CNPJ do emitente: '+clean(documentDisplay(r.issuer_document))]:[]),
    ...(r.note?['Informações: '+clean(r.note)]:[]),
    'Este recibo não substitui a nota fiscal.'
  ].join('\n');
@@ -58,7 +59,7 @@
    add('Data do pagamento: ',date(r.payment_date));if(r.service_date)add('Data do procedimento: ',date(r.service_date));
    add('Forma de pagamento: ',r.payment_method);
    ensure(60);y-=5;content+='0.96 0.93 0.89 rg 46 '+(y-28)+' 503 42 re f\n';text('VALOR RECEBIDO',58,y,10,true);text(money(r.amount),325,y-7,18,true);y-=47;
-   add('Emitente: ',r.issuer_name);add('Responsável: ',r.issuer_professional);add('CPF/CNPJ do emitente: ',r.issuer_document);
+   add('Emitente: ',r.issuer_name);add('Responsável: ',r.issuer_professional);add('CPF/CNPJ do emitente: ',documentDisplay(r.issuer_document));
    if(r.note)add('Informações adicionais: ',r.note);
    if(r.voided_at)add('Motivo do cancelamento: ',r.void_reason);
    ensure(48);

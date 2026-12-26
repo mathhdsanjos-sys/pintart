@@ -9,6 +9,10 @@
   function key(value){
     const raw=String(value??"").trim();
     if(/^\+[1-9]\d{7,14}$/.test(raw))return raw;
+    if(/^\+55[0-9 ()-]+$/.test(raw)){
+      const n=raw.replace(/\D/g,"");
+      if(/^55[1-9][0-9][0-9]{8,9}$/.test(n))return "+"+n;
+    }
     if(/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(raw))return raw.toLowerCase();
     if(raw.length<=77&&/^[\x21-\x7e]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(raw)&&raw.split("@").length===2)
       return raw.toLowerCase();

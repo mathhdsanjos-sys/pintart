@@ -5,7 +5,7 @@ const source=fs.readFileSync(path.join(dir,"cliente.js"),"utf8");
 const final=source.slice(source.lastIndexOf(' if(inviteTokens)invitePage(inviteTokens);'),source.lastIndexOf('})();')).trim();
  assert.ok(final.startsWith('if(inviteTokens)invitePage(inviteTokens);'));
 assert.ok(source.includes(final));
-const ctx={document:{getElementById:()=>({})},window:{PintartPortal:{}},location:{hash:""},URLSearchParams,URL,Intl,Number};
+const ctx={document:{getElementById:()=>({})},window:{PintartPortal:{},PintartPhone:require('../../client/public/studio/phone.js')},location:{hash:""},URLSearchParams,URL,Intl,Number};
 vm.createContext(ctx);vm.runInContext(source.replace(final,'catalog={today:"2026-12-20"};globalThis.views={overviewMarkup,profileMarkup,inspirationMarkup,studioContent,portalEditorial,waitRecord,relationshipMarkup};'),ctx);
 const {overviewMarkup,profileMarkup,inspirationMarkup,studioContent,portalEditorial,waitRecord,relationshipMarkup}=ctx.views;
 test("visão geral mostra crédito, atrasos, cashback e próximos atendimentos sem observações",()=>{
@@ -15,7 +15,7 @@ test("visão geral mostra crédito, atrasos, cashback e próximos atendimentos s
 test("perfil possui todos os campos, CPF mascarado e aviso de aprovação",()=>{
  const html=profileMarkup({name:"Cliente",phone:"+5547999999999",birth:"1990-01-02",cpf:"***.***.***-25",pending:{name:"Cliente",phone:"+5547999999998",birth:"1990-01-02",email:"a@example.com"}});
  for(const name of ["name","cpf","birth","email","phone","emergency_name","emergency_phone"])assert.match(html,new RegExp('name="'+name+'"'));
- assert.match(html,/CPF fica mascarado/);assert.match(html,/aguardando aprovação/);assert.match(html,/\+5547999999998/);
+ assert.match(html,/CPF fica mascarado/);assert.match(html,/aguardando aprovação/);assert.match(html,/\+55 \(47\) 9 9999-9998/);
 });
 test("inspirações em aba apartada, favoritas e envios privados com autorização opcional",()=>{
  const input={studio:[{kind:"studio",id:"g1",title:"<Teste>",image:"javascript:alert(1)",caption:"Referência"}],shared:[],uploads:[{kind:"upload",id:"u1",title:"minha foto",allow_publish:false}],favorites:[{kind:"studio",id:"g1"}]};

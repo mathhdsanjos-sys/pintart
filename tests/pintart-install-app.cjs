@@ -1,10 +1,10 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 const dir=path.resolve(__dirname,'../client/public/studio'),source=fs.readFileSync(path.join(dir,'install-cliente.js'),'utf8');
-function fixture({ua='Android',platform='',touch=0,standalone=false,display=false}={}){
+function fixture({ua='Android',platform='',touch=0,standalone=false,display=false,install}={}){
  const wh={},dh={},classes=new Set(),list={items:[],replaceChildren(...items){this.items=items}},dialog={open:false,showModal(){this.open=true},close(){this.open=false;this.onclose?.()},addEventListener(n,f){this['on'+n]=f}},media={matches:display,addEventListener(n,f){this['on'+n]=f}};
  const document={documentElement:{classList:{toggle(n,on){if(on)classes.add(n);else classes.delete(n)}}},getElementById:id=>id==='pintart-install-dialog'?dialog:list,addEventListener:(n,h)=>dh[n]=h,createElement:()=>({textContent:''})};
  const window={matchMedia:()=>media,addEventListener:(n,h)=>wh[n]=h,alert:()=>{}};
- const navigator={userAgent:ua,platform,maxTouchPoints:touch,standalone};
+ const navigator={userAgent:ua,platform,maxTouchPoints:touch,standalone,...(install?{install}:{})};
  vm.runInNewContext(source,{window,document,navigator});dh.DOMContentLoaded();
  const button={disabled:false,isConnected:true,focused:false,focus(){this.focused=true},closest:s=>s==='[data-pintart-install]'?button:null};
  const click=()=>dh.click({target:button,preventDefault(){}});
@@ -34,4 +34,9 @@ test('existing manifest is preserved and install button is wired only to custome
  assert.equal(manifest.display,'standalone');assert.equal(manifest.start_url,'/studio/cliente.html');assert.equal(manifest.icons.length,2);
  for(const icon of manifest.icons)assert.ok(fs.existsSync(path.join(dir,icon.src)));
  assert.match(html,/install-cliente\.js\?v=/);assert.match(html,/dialog id="pintart-install-dialog"/);assert.match(js,/data-pintart-install/);assert.match(js,/customer-install-row">'\+customerInstallButton\(\)/);assert.doesNotMatch(admin,/install-cliente\.js/);
+});
+
+test('native install API is triggered only by a user click and cancellation does not pretend installation',async()=>{
+ let calls=0;const f=fixture({install:async()=>{calls++}});assert.equal(calls,0);f.click();await flush();assert.equal(calls,1);assert.ok(f.classes.has('pintart-installed'));
+ const g=fixture({install:async()=>{throw {name:"AbortError"}}});g.click();await flush();assert.ok(!g.classes.has('pintart-installed'));assert.equal(g.button.disabled,false);
 });
