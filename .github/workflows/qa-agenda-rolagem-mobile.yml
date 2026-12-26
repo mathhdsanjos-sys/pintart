@@ -13,6 +13,18 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Fetch the published production frontend (read-only)
+        run: |
+          base=https://pintart-esmalteria.pintartesmalteriaa.workers.dev/studio
+          curl --fail --silent --show-error --location --dump-header /tmp/pintart-html-headers "$base/cliente" -o /tmp/pintart-live.html
+          grep -i 'content-type: text/html' /tmp/pintart-html-headers
+          grep -q 'cliente.js?v=20261226-booking-scroll' /tmp/pintart-live.html
+          grep -q 'cliente.css?v=20261226-booking-scroll' /tmp/pintart-live.html
+          curl --fail --silent --show-error --location "$base/cliente.js?v=20261226-booking-scroll" -o client/public/studio/cliente.js
+          curl --fail --silent --show-error --location "$base/cliente.css?v=20261226-booking-scroll" -o client/public/studio/cliente.css
+          grep -F 'event?.isTrusted&&window.matchMedia("(max-width: 720px)").matches' client/public/studio/cliente.js
+          grep -F 'booking-paths{scroll-margin-top:12px;' client/public/studio/cliente.css
+          echo 'Production HTML references correct version; production JS and CSS loaded into isolated fixture.'
       - name: Logic regression
         run: |
           printf '{"type":"commonjs"}' > client/public/studio/package.json
