@@ -32,7 +32,7 @@
     const dialog=document.getElementById("pintart-install-dialog"),list=document.getElementById("pintart-install-steps"),steps=instructions();
     if(!dialog||!list||typeof dialog.showModal!=="function"){window.alert(steps.join("\n"));return;}
     list.replaceChildren(...steps.map(step=>{const item=document.createElement("li");item.textContent=step;return item;}));
-    if(!dialog.open)dialog.showModal();
+    if(!dialog.open){try{dialog.showModal()}catch{window.alert(steps.join("\n"))}}
   }
   async function requestInstall(button){
     if(inApp()||prompting)return;

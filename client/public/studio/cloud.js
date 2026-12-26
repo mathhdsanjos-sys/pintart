@@ -426,7 +426,7 @@
  }
  async function customerWorkspace(action,args={}){
    if(!authorized()||blocked||pending||portalBusy||aal()!=="aal2")throw Error("Aguarde a sincronização e confirme o segundo fator.");
-   if(!["admin_balances","admin_balance","admin_balance_add","admin_pending","admin_profile","admin_details_save","admin_approve_profile","admin_reject_profile","admin_inspirations","admin_image","admin_publish"].includes(action))throw Error("Ação inválida.");
+   if(!["admin_balances","admin_balance","admin_balance_add","admin_pending","admin_profile","admin_details_save","admin_approve_profile","admin_reject_profile","admin_inspirations","admin_image","admin_publish","admin_special_list","admin_special_reply"].includes(action))throw Error("Ação inválida.");
    portalBusy=true;
    try{
      await validateSession();
