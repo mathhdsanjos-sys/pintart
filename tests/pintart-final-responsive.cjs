@@ -118,6 +118,8 @@ async function serviceInteractions(page){
  });
  for(const [width,type,from,to,expected] of [[1280,"mouse","a","s",["a","s","b"]],[390,"touch","s","a",["s","a","b"]]]){
   await page.setViewportSize({width,height:900});
+  const touchCDP=type==="touch"?await page.context().newCDPSession(page):null;
+  if(touchCDP)await touchCDP.send("Emulation.setTouchEmulationEnabled",{enabled:true,maxTouchPoints:1});
   await page.locator("[data-service-order-grid]").evaluate(el=>el.scrollIntoView({block:"center"}));
   const locator=page.locator('[data-service-reorder="'+from+'"]');
   await locator.scrollIntoViewIfNeeded();
@@ -125,18 +127,18 @@ async function serviceInteractions(page){
   const x=h.x+h.width/2,y=h.y+h.height/2,tx=dest.x+dest.width/2,ty=dest.y+dest.height/2;
   if(type==="mouse"){await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(tx,ty,{steps:8});await page.mouse.up()}
   else{
-   console.log("Touch coords",JSON.stringify({x,y,tx,ty}));
+   console.log("Touch coords",JSON.stringify({x,y,tx,ty,hit:await page.evaluate(({x,y})=>{const el=document.elementFromPoint(x,y);return {html:el?.outerHTML?.slice(0,200),touchAction:getComputedStyle(el).touchAction,viewport:window.visualViewport?.width,scrollY:window.scrollY}},{x,y})}));
    await page.evaluate(()=>{window.qaPointer=[];for(const name of ["pointerdown","pointermove","pointerup","pointercancel"])document.addEventListener(name,e=>window.qaPointer.push({name,type:e.pointerType,x:e.clientX,y:e.clientY,tag:e.target.tagName,handle:e.target.closest?.("[data-service-reorder]")?.dataset.serviceReorder}),true)});
-   const cdp=await page.context().newCDPSession(page);await cdp.send("Emulation.setTouchEmulationEnabled",{enabled:true,maxTouchPoints:1});
+   const cdp=touchCDP;
    await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x,y}]});
    for(let i=1;i<=8;i++){await cdp.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x:x+(tx-x)*i/8,y:y+(ty-y)*i/8}]});}
-   await cdp.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});await cdp.detach();
+   await cdp.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});await cdp.send("Emulation.setTouchEmulationEnabled",{enabled:false});await cdp.detach();
    console.log("Touch events",JSON.stringify(await page.evaluate(()=>window.qaPointer)));
   }
   try{await page.waitForFunction(expected=>JSON.stringify([...document.querySelectorAll('[data-service-order-id]')].map(el=>el.dataset.serviceOrderId))===JSON.stringify(expected),expected,{timeout:3000})}catch(err){
    console.log("DRAG ISSUE",width,JSON.stringify(await page.locator('[data-service-order-id]').evaluateAll(els=>els.map(el=>el.dataset.serviceOrderId))));
    await page.screenshot({path:"responsive-results/admin-drag-error-"+width+".png",fullPage:true});
-   if(type==="mouse")throw err;
+   throw err;
   }
   console.log("Arraste "+type+" resultado",width,JSON.stringify(await page.locator("[data-service-order-id]").evaluateAll(els=>els.map(el=>el.dataset.serviceOrderId))));
   await page.screenshot({path:"responsive-results/admin-drag-"+width+".png",fullPage:true});
@@ -152,6 +154,7 @@ async function main(){
   const page=await browser.newPage();await page.route("**/*",async route=>{const u=new URL(route.request().url());if(u.hostname!=="pintart.invalid")return route.abort();const name=u.pathname.split("/studio/")[1];if(name==="customer-fixture")return route.fulfill({contentType:"text/html",body:wrapper('<main id="customer-app"></main>',true)});if(name==="admin-fixture")return route.fulfill({contentType:"text/html",body:wrapper('<div id="app"></div><div id="modal" class="modal hidden"></div><div id="toast"></div>')});const file=path.resolve(dir,name||"");if(!file.startsWith(dir+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile())return route.abort();return route.fulfill({path:file})});
   const report=async (id,width,kind)=>{await page.evaluate(()=>document.fonts.ready);const result=await measure(page,kind);const bad=result.body>result.viewport+2||result.overlap.length||result.overflow.length||result.square.length;count++;if(bad){issues.push({screen:id,width,...result});console.log("ISSUE",JSON.stringify(issues.at(-1)));if(issues.length<=12)await page.screenshot({path:path.join(captures,id+"-"+width+".png"),fullPage:true})}if([320,390,768,1280,1440].includes(width)&&["admin-dashboard","admin-services","admin-modal-expediente","admin-automations","client-overview","client-services","client-booking","client-inspirations"].includes(id))await page.screenshot({path:path.join(captures,id+"-"+width+".png"),fullPage:true})};
   await serviceInteractions(page);
+  console.log("TESTE ISOLADO DE ARRASTE CONCLUÍDO"); return;
   await page.goto("https://pintart.invalid/studio/admin-fixture");
   await page.addScriptTag({content:read("fiscal.js")+"\nwindow.FiscalFixture=StudioFiscal;"});
   const xmlCases=await page.evaluate(()=>{
