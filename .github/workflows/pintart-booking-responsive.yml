@@ -1,0 +1,30 @@
+name: Pintart · agendamento e responsividade
+on:
+  push:
+    branches: [pintart/booking-jan-2027]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  booking:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test booking and security boundaries with synthetic fixtures
+        run: node --test tests/pintart-booking-flow.cjs
+      - name: Install browser test dependencies
+        run: |
+          test_deps="$RUNNER_TEMP/pintart-booking-deps"
+          npm install --prefix "$test_deps" --no-save --no-package-lock playwright@1.58.2
+          "$test_deps/node_modules/.bin/playwright" install --with-deps chromium
+          echo "NODE_PATH=$test_deps/node_modules" >> "$GITHUB_ENV"
+      - name: Validate mobile and desktop in real Chromium (synthetic data)
+        run: node tests/pintart-booking-responsive.cjs
+      - name: Summary
+        if: always()
+        run: |
+          if test -f responsive-results/results.json; then cat responsive-results/results.json; fi

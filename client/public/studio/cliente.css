@@ -256,3 +256,12 @@ button:disabled,select:disabled,input:disabled,textarea:disabled{cursor:not-allo
  #customer-app .customer-portal .overview-arrow{right:12px;top:14px}
  #customer-app .customer-portal .overview-section{padding:16px}
 }
+
+/* Booking: illustrations and inline feedback, without mandatory choices. */
+#customer-app .booking-status{margin:0;line-height:1.5;overflow-wrap:anywhere}
+#customer-app .booking-status:empty{display:none}
+#customer-app .booking-examples{margin:12px 0;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:#faf8f4}
+#customer-app .booking-examples summary{cursor:pointer;font-weight:600;min-height:30px;line-height:1.5}
+#customer-app .booking-example{margin:0;border:1px solid var(--line);border-radius:12px;background:#fff}
+#customer-app .booking-example figcaption{font-size:13px;overflow-wrap:anywhere}
+#customer-app .booking-wait-panel{min-width:0;min-inline-size:0;width:100%;box-sizing:border-box}
