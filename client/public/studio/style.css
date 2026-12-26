@@ -313,3 +313,15 @@ button:disabled,select:disabled,input:disabled,textarea:disabled{cursor:not-allo
 .client-profile-actions>.btn svg{flex-shrink:0}
 .client-profile-history .care-timeline{flex-wrap:wrap;gap:10px}
 @media(max-width:360px){.client-profile-actions{grid-template-columns:minmax(0,1fr)}.client-emergency-head .btn{width:100%}}
+
+/* Acompanhamento operacional, sem interferir nos cartões normais da agenda. */
+.attendance-live{margin-bottom:18px;border-left:4px solid var(--accent,#173249)}
+.attendance-live .calendar-head{gap:12px;align-items:center}
+.attendance-live [data-attendance-clock]{font-variant-numeric:tabular-nums;font-size:1.25rem;white-space:nowrap}
+.attendance-slot{display:grid;gap:6px;margin:4px 0 10px;min-width:0}
+.attendance-slot .slot{min-width:0;min-height:48px}
+.attendance-actions{display:flex;flex-wrap:wrap;gap:8px;padding:3px 0 8px}
+.attendance-actions .btn{min-height:38px}
+.attendance-detail{margin:14px 0;padding:14px}
+.attendance-detail li{margin:6px 0;overflow-wrap:anywhere}
+@media(max-width:600px){.attendance-actions .btn{flex:1 1 140px;min-height:44px}.attendance-live .listrow{gap:8px;flex-wrap:wrap}.attendance-live .listrow .btn{min-height:44px}}
