@@ -91,6 +91,22 @@
    root.querySelector("#back").onclick=async()=>{await api.logout();loginPage()};
  }
  const kindLabel=kind=>kind==="cancel"?"Cancelamento":kind==="reschedule"?"Reagendamento":"Reserva";
+ function attendanceHistory(r){
+   const x=r.attendance;
+   if(!x||typeof x!=="object")return "";
+   const rows=[];
+   const safeTime=v=>typeof v==="string"&&/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(v);
+   const count=(v,max)=>Number.isInteger(v)&&v>0&&v<=max?v:0;
+   if(safeTime(x.arrival))rows.push("Chegada: "+x.arrival+(count(x.lateMinutes,1439)?" · "+x.lateMinutes+" min de atraso":" · no horário"));
+   if(safeTime(x.start))rows.push("Início: "+x.start);
+   if(safeTime(x.end))rows.push("Término: "+x.end);
+   if(count(x.unreportedBroken,10))rows.push(x.unreportedBroken+" unha(s) quebrada(s) não informada(s)");
+   if(count(x.unreportedCorner,10))rows.push(x.unreportedCorner+" canto(s) quebrado(s) não informado(s)");
+   if(x.missingInfo===true)rows.push("Informações do procedimento incompletas");
+   if(x.procedureChanged===true)rows.push("Procedimento alterado durante o atendimento");
+   if(count(x.extraMinutes,720))rows.push("Tempo adicional estimado: "+x.extraMinutes+" min");
+   return rows.length?'<details class="customer-detail"><summary>Registro do atendimento</summary><ul>'+rows.map(v=>'<li>'+e(v)+'</li>').join("")+'</ul></details>':"";
+ }
  function record(r,request=false){
    const active=["Pendente","Confirmado"].includes(r.status);
    const paid=Number(r.signal_received||0),required=Number(r.signal_required||0),discount=Number(r.cashback_discount||0);
@@ -99,7 +115,7 @@
    const redemption=!request&&discount>0?'<p class="small muted">Desconto de cashback: '+e(money(discount))+(active?' · Saldo a pagar: '+e(money(Math.max(0,Number(r.price)-discount-paid))):'')+'</p>':'';
    const controls=request&&r.status==="Solicitado"?'<button class="btn smallbtn" data-cancel="'+e(r.id)+'">Cancelar solicitação</button>':!request?
       '<div class="actions">'+(Number(r.cashback_max||0)>0?'<button class="btn smallbtn" data-cashback="'+e(r.id)+'">Usar cashback</button>':'')+(r.can_pix?'<button class="btn smallbtn" data-pay="'+e(r.id)+'">Pagar por Pix</button>':'')+(r.can_change?'<button class="btn smallbtn" data-reschedule="'+e(r.id)+'">Reagendar</button><button class="btn smallbtn" data-ask-cancel="'+e(r.id)+'">'+(r.can_cancel_direct?'Cancelar atendimento':'Solicitar cancelamento')+'</button>':'')+'</div>':'';
-   return '<article class="customer-record customer-record-expanded"><div><strong>'+e(r.service)+'</strong><p class="muted">'+e(date(r.date))+' · '+e(r.time)+' · '+e(money(r.price))+'</p><span class="status '+(r.status==="Confirmado"||r.status==="Aprovado"?"green":r.status==="Solicitado"||r.status==="Pendente"?"amber":"")+'">'+e(r.status)+'</span>'+payment+redemption+'</div>'+controls+(!request?'<div data-detail="'+e(r.id)+'" class="customer-detail"></div>':'')+'</article>';
+   return '<article class="customer-record customer-record-expanded"><div><strong>'+e(r.service)+'</strong><p class="muted">'+e(date(r.date))+' · '+e(r.time)+' · '+e(money(r.price))+'</p><span class="status '+(r.status==="Confirmado"||r.status==="Aprovado"?"green":r.status==="Solicitado"||r.status==="Pendente"?"amber":"")+'">'+e(r.status)+'</span>'+payment+redemption+'</div>'+controls+(!request?attendanceHistory(r):'')+(!request?'<div data-detail="'+e(r.id)+'" class="customer-detail"></div>':'')+'</article>';
  }
  const waitPeriod=p=>({morning:"Manhã",afternoon:"Tarde",any:"Qualquer horário"}[p]||p);
  function waitRecord(r){
@@ -132,7 +148,7 @@
    const panel=document.getElementById("customer-history");if(!panel)return;
    const openOffers=(data.waitlist||[]).filter(w=>w.status==="Ofertada").length,agendaTab=root.querySelector('[data-customer-tab="booking"]');
    if(agendaTab)agendaTab.textContent="Agenda"+(openOffers?" ("+openOffers+" oferta"+(openOffers===1?"":"s")+")":"");
-   panel.innerHTML=customerTopic('appointments','Meus atendimentos','<p class="muted topic-intro">Saldo de cashback: <strong>'+e(money(data.cashback))+'</strong></p><div class="customer-list">'+(data.appointments.length?data.appointments.map(r=>record(r)).join(""):'<p class="muted">Nenhum atendimento registrado.</p>')+'</div>',{primary:true,action:'<button class="btn smallbtn" type="button" data-refresh-history>Atualizar</button>'})+
+   panel.innerHTML=customerTopic('appointments','Meus atendimentos','<p class="muted topic-intro">Saldo de cashback: <strong>'+e(money(data.cashback))+'</strong></p>'+ (Number.isInteger(data.attendance_no_shows)?'<p class="muted">Faltas registradas: <strong>'+e(data.attendance_no_shows)+'</strong></p>':'')+'<div class="customer-list">'+(data.appointments.length?data.appointments.map(r=>record(r)).join(""):'<p class="muted">Nenhum atendimento registrado.</p>')+'</div>',{primary:true,action:'<button class="btn smallbtn" type="button" data-refresh-history>Atualizar</button>'})+
    customerRequestsSection(data.requests)+
    customerTopic('changes','Alterações solicitadas','<div class="customer-list">'+((data.changes||[]).length?data.changes.map(changeRecord).join(""):'<p class="muted">Nenhuma alteração registrada.</p>')+'</div>')+
    ((data.waitlist||[]).length?customerTopic('wait-history','Minha lista de espera','<div class="customer-list">'+data.waitlist.map(waitRecord).join("")+'</div>'):'')+
