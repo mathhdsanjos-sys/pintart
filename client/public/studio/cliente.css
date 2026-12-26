@@ -384,3 +384,18 @@ button:disabled,select:disabled,input:disabled,textarea:disabled{cursor:not-allo
  #customer-app .inspiration-grid .editorial-actions{display:grid;gap:8px}
  #customer-app .inspiration-grid .editorial-actions .btn{width:100%;margin:0}
 }
+
+/* Agenda: caminhos distintos e visíveis sem rolar a página. */
+#customer-app .booking-paths{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;min-width:0}
+#customer-app .booking-path{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:7px;min-width:0;min-height:100px;width:100%;padding:18px 20px;text-align:left;white-space:normal;overflow-wrap:anywhere;border:2px solid var(--navy);border-radius:16px;cursor:pointer;font:inherit;line-height:1.35}
+#customer-app .booking-path strong{font-size:clamp(17px,2vw,21px);font-weight:700;line-height:1.25}
+#customer-app .booking-path span{font-size:14px;line-height:1.35}
+#customer-app .booking-path-normal{background:var(--navy);color:#fff}
+#customer-app .booking-path-special{background:#f7eee6;color:var(--navy);border-color:var(--nude)}
+#customer-app .booking-path:focus-visible{outline:3px solid var(--nude);outline-offset:3px}
+#customer-app .booking-destination{scroll-margin-top:24px}
+#customer-app .booking-destination:focus{outline:2px solid var(--nude);outline-offset:2px}
+#customer-app .booking-destination .booking-section-title{font-size:clamp(22px,2.4vw,27px);line-height:1.2;margin-bottom:16px;color:var(--navy)}
+#customer-app .booking-special-panel{border-top:4px solid var(--nude)}
+#customer-app .booking-special-explanation{background:#f7eee6;border-radius:12px;padding:12px 14px;margin:0 0 16px;color:var(--ink);line-height:1.5}
+@media(max-width:720px){#customer-app .booking-paths{grid-template-columns:minmax(0,1fr);gap:12px}#customer-app .booking-path{min-height:84px;padding:15px 16px}}
