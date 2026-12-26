@@ -238,6 +238,44 @@
   function bookingAdvancePercent(c,service){
     return bookingPaymentRequirement(c,service).percent;
   }
+  // Attendance progress contains only structured operational data, never internal notes.
+  const attendanceTime=v=>typeof v==="string"&&/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(v);
+  function normalizeAttendance(input={}){
+    const result={};
+    for(const k of ["arrival","start","end"]){
+      if(input[k]===undefined||input[k]===null||input[k]==="")continue;
+      if(!attendanceTime(input[k]))throw Error("Horário inválido.");
+      result[k]=input[k];
+    }
+    if(result.start&&(!result.arrival||result.start<result.arrival))throw Error("O início deve ser posterior ou igual à chegada.");
+    if(result.end&&(!result.start||result.end<result.start))throw Error("O término deve ser posterior ou igual ao início.");
+    for(const k of ["unreportedBroken","unreportedCorner","extraMinutes"]){
+      const value=number(input[k]??0,"Quantidade",0,k==="extraMinutes"?720:10,true);
+      if(value)result[k]=value;
+    }
+    for(const k of ["missingInfo","procedureChanged"])if(input[k]===true)result[k]=true;
+    return result;
+  }
+  function attendanceProgress(a){
+    let record;
+    try{record=normalizeAttendance(a.attendance||{})}catch{record={};}
+    const lateMinutes=record.arrival&&attendanceTime(a.time)?Math.max(0,minutes(record.arrival)-minutes(a.time)):null;
+    return {...record,lateMinutes,stage:record.end?"finished":record.start?"in_progress":record.arrival?"arrived":"scheduled"};
+  }
+  function updateAttendance(state,aid,input){
+    const draft=clone(state),a=draft.appointments.find(x=>x.id===aid);
+    if(!a||["Cancelado","No show"].includes(a.status))throw Error("Atendimento indisponível.");
+    a.attendance=normalizeAttendance(input);
+    return draft;
+  }
+  function quickAttendance(state,aid,step,time){
+    const a=state.appointments.find(x=>x.id===aid);
+    if(!a||!["Pendente","Confirmado"].includes(a.status)||!attendanceTime(time)||!["arrival","start","end"].includes(step))throw Error("Registro indisponível.");
+    const x=attendanceProgress(a);
+    if(x[step])throw Error("Horário já registrado. Use editar registro para corrigir.");
+    if(step==="start"&&!x.arrival||step==="end"&&!x.start)throw Error("Registre a etapa anterior primeiro.");
+    return updateAttendance(state,aid,{...x,[step]:time});
+  }
   function changeStatus(state,aid,target){
     const draft=clone(state),a=draft.appointments.find(x=>x.id===aid);
     if(!a)throw Error("Atendimento não encontrado.");
@@ -727,5 +765,5 @@
     if(old)book.visits[book.visits.indexOf(old)]=visit;else book.visits.push(visit);
     return validateCostBook(draft);
   }
-  return {costBook,effectiveCostVisits,costLotStats,traceCostLot,saveCostLot,closeCostLot,costVisitDetails,saveCostVisit,dayNames,periodsOf,weeklyHours,workHours,fitsWorkPeriod,normalizeWorkDay,normalizeWeeklyHours,blocksOn,blocked,validateBlock,dayCapacity,expenseCategories,paymentDetails,fixedDue,fixedOccurrences,fixedReminders,centers,costCenter,adjustableReceipt,adjustmentBalance,addFinanceAdjustment,recurringClients,agendaMetrics,methods,discount,netPrice,number,serviceDuration,isDate,minutes,roundMoney,effectivePrice,parseRecipe,bookingQuote,inspirationQuote,compatibleAddons,addonLines,addonTotals,noteExtraMinutes,paymentAttention,overdueClientEntries,checkSlot,adminSlotWarnings,pixAdvance,recordPixAdvance,refundPixAdvance,clientPaymentPolicy,setClientPaymentPolicy,bookingPaymentRequirement,bookingAdvancePercent,changeStatus,completeAppointment,registerPurchase,safeCsvCell,validMonth,monthlyFinance,monthlyFinanceCSV,packageRows,usablePackage,usableStock,stockValue,activateTracking,openTrackedPackage,discardPackage};
+  return {costBook,effectiveCostVisits,costLotStats,traceCostLot,saveCostLot,closeCostLot,costVisitDetails,saveCostVisit,dayNames,periodsOf,weeklyHours,workHours,fitsWorkPeriod,normalizeWorkDay,normalizeWeeklyHours,blocksOn,blocked,validateBlock,dayCapacity,expenseCategories,paymentDetails,fixedDue,fixedOccurrences,fixedReminders,centers,costCenter,adjustableReceipt,adjustmentBalance,addFinanceAdjustment,recurringClients,agendaMetrics,methods,discount,netPrice,number,serviceDuration,isDate,minutes,roundMoney,effectivePrice,parseRecipe,bookingQuote,inspirationQuote,compatibleAddons,addonLines,addonTotals,noteExtraMinutes,paymentAttention,overdueClientEntries,checkSlot,adminSlotWarnings,pixAdvance,recordPixAdvance,refundPixAdvance,clientPaymentPolicy,setClientPaymentPolicy,bookingPaymentRequirement,bookingAdvancePercent,normalizeAttendance,attendanceProgress,updateAttendance,quickAttendance,changeStatus,completeAppointment,registerPurchase,safeCsvCell,validMonth,monthlyFinance,monthlyFinanceCSV,packageRows,usablePackage,usableStock,stockValue,activateTracking,openTrackedPackage,discardPackage};
 });
