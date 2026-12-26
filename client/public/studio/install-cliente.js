@@ -30,7 +30,8 @@
     if(device==="ios")return {
       intro:"No iPhone ou iPad, abra o portal no Safari.",
       steps:[
-        ["share","Compartilhar","Toque no ícone de compartilhar do Safari (quadrado com seta para cima). Se necessário, abra primeiro o menu da página."],
+        ["page-menu","Abra o menu da página","Toque nas três barrinhas ao lado do endereço do Safari. Se o ícone Compartilhar já estiver visível, pule esta etapa."],
+        ["share","Compartilhar","No menu, toque em Compartilhar (quadrado com seta para cima)."],
         ["plus","Adicionar à Tela de Início","Role o menu até encontrar essa opção. Se aparecer, ative Abrir como App da Web."],
         ["check","Toque em Adicionar","O ícone da Pintart aparecerá na sua tela de início."]
       ]
@@ -61,7 +62,7 @@
     list.replaceChildren(...guide.steps.map(([kind,title,description],i)=>{
       const item=document.createElement("li");item.className="pintart-install-step";
       const icon=document.createElement("span");icon.className="install-step-icon install-step-icon--"+kind;icon.setAttribute("aria-hidden","true");
-      icon.textContent={share:"↑",menu:"⋮",plus:"+",check:"✓"}[kind];
+      icon.textContent={"page-menu":"",share:"↑",menu:"⋮",plus:"+",check:"✓"}[kind];
       const content=document.createElement("span");content.className="install-step-content";
       const heading=document.createElement("strong");heading.textContent=(i+1)+". "+title;
       const detail=document.createElement("span");detail.textContent=description;

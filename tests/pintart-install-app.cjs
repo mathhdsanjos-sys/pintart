@@ -43,12 +43,11 @@ test('native install API is triggered only by a user click and cancellation does
  const g=fixture({install:async()=>{throw {name:"AbortError"}}});g.click();await flush();assert.ok(!g.classes.has('pintart-installed'));assert.equal(g.button.disabled,false);
 });
 
-test('iPhone and Android each display three visual steps with accessible icon and caption',()=>{
- for(const [ua,first,firstHeading] of [['iPhone','share','Compartilhar'],['Android','menu','Abra o menu']]){
-  const f=fixture({ua});f.click();assert.equal(f.dialog.open,true);assert.equal(f.list.items.length,3);
-  const [a,b,c]=f.list.items;assert.ok(a.children[0].className.endsWith('--'+first));assert.match(a.textContent,new RegExp(firstHeading));
-  assert.ok(b.children[0].className.endsWith('--plus'));assert.ok(c.children[0].className.endsWith('--check'));
-  for(const step of f.list.items){assert.equal(step.children[0].attrs['aria-hidden'],'true');assert.equal(step.children[1].children.length,2)}
+test('iPhone displays four visual steps and Android preserves its three steps',()=>{
+ for(const [ua,icons,titles] of [['iPhone',['page-menu','share','plus','check'],['Abra o menu da página','Compartilhar','Adicionar à Tela de Início','Toque em Adicionar']],['Android',['menu','plus','check'],['Abra o menu','Instalar aplicativo','Confirme a instalação']]]){
+  const f=fixture({ua});f.click();assert.equal(f.dialog.open,true);assert.equal(f.list.items.length,icons.length);
+  f.list.items.forEach((step,i)=>{assert.ok(step.children[0].className.endsWith('--'+icons[i]));assert.match(step.textContent,new RegExp(titles[i]));assert.equal(step.children[0].attrs['aria-hidden'],'true');assert.equal(step.children[1].children.length,2)});
+  if(ua==='iPhone')assert.match(f.list.items[0].textContent,/três barrinhas ao lado do endereço do Safari/);
  }
 });
 test('iOS falls back to manual guide even if an experimental native install method exists',()=>{
