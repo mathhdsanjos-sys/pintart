@@ -325,3 +325,29 @@ button:disabled,select:disabled,input:disabled,textarea:disabled{cursor:not-allo
 .attendance-detail{margin:14px 0;padding:14px}
 .attendance-detail li{margin:6px 0;overflow-wrap:anywhere}
 @media(max-width:600px){.attendance-actions .btn{flex:1 1 140px;min-height:44px}.attendance-live .listrow{gap:8px;flex-wrap:wrap}.attendance-live .listrow .btn{min-height:44px}}
+
+/* Calendar cash preview and customer-specific receipts. */
+.agenda-cash-day{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0 16px}
+.agenda-cash-day>div{padding:12px;background:#f6f4f0;border:1px solid var(--line);border-radius:12px;min-width:0}
+.agenda-cash-day span{display:block;font-size:12px;color:var(--muted);margin-bottom:5px}
+.agenda-cash-day strong{font-size:clamp(15px,2vw,20px);overflow-wrap:anywhere}
+.client-cash-summary{grid-template-columns:repeat(3,minmax(0,1fr))}
+.client-payment-section{margin-top:20px;padding-top:16px;border-top:1px solid var(--line)}
+.client-money-row>div:last-child{display:grid;gap:8px;text-align:right}
+.forecast-dialog{width:min(740px,100%);max-width:740px}
+.forecast-header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.forecast-header h3{text-transform:capitalize;margin:0}
+.forecast-header .actions{gap:8px}
+.forecast-key{display:flex;gap:12px;flex-wrap:wrap;font-size:12px}
+.forecast-calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
+.forecast-weekday{text-align:center;color:var(--muted);font-size:11px;padding:4px 0}
+.forecast-day{display:flex;flex-direction:column;align-items:center;gap:4px;min-height:70px;min-width:0;padding:6px 2px;background:#fff;border:1px solid var(--line);font-size:12px;color:var(--ink);line-height:1.15}
+.forecast-day b{font-size:14px}
+.forecast-day.selected{outline:2px solid var(--navy);outline-offset:-2px;background:#f0f4f8}
+.forecast-day.current b{color:var(--navy);text-decoration:underline}
+.forecast-received{color:#21684f;font-weight:650}
+.forecast-due{color:#93601b;font-weight:650}
+.forecast-day span{font-size:clamp(9px,1.6vw,12px);max-width:100%;overflow-wrap:anywhere}
+@media(max-width:480px){.forecast-calendar{gap:3px}.forecast-day{min-height:60px;padding:5px 1px;gap:3px}.forecast-key{gap:8px}.client-cash-summary{grid-template-columns:1fr 1fr}.client-cash-summary>div:last-child{grid-column:1/-1}.forecast-header .actions .btn{font-size:12px;padding:6px 9px}}
+
+.client-name-link{display:block;text-align:left;border:0;background:transparent;color:var(--navy);font-weight:700;padding:0;cursor:pointer}.client-name-link:hover{text-decoration:underline}
