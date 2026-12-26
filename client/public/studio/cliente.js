@@ -16,7 +16,10 @@
  function lock(form,fn){
    if(busy)return;
    busy=true;const disabledBefore=new Map(Array.from(form.querySelectorAll("button, input, select, textarea"),x=>[x,x.disabled]));disabledBefore.forEach((_,x)=>x.disabled=true);
-   Promise.resolve().then(fn).catch(err=>{const box=form.querySelector("#pin-box");if(box&&err.message.startsWith("Se os dados")){box.hidden=false;form.querySelector('[type="submit"]').textContent="Confirmar código"}msg(err.message)}).finally(()=>{
+   Promise.resolve().then(fn).catch(err=>{const box=form.querySelector("#pin-box");if(box){
+       if(err.firstAccessPending){box.hidden=false;const label=box.querySelector("label");if(label)label.textContent=err.recovery?"Código de segurança":"Código do primeiro acesso";form.querySelector('[type="submit"]').textContent="Confirmar código";}
+       else if(err.accessStatus){box.hidden=true;const input=box.querySelector("input");if(input)input.value="";form.querySelector('[type="submit"]').textContent=form.id==="customer-registration"?"Criar meu perfil":"Entrar";}
+     }msg(err.message)}).finally(()=>{
      busy=false;disabledBefore.forEach((wasDisabled,x)=>{if(x.isConnected)x.disabled=wasDisabled});
    });
  }
@@ -46,7 +49,7 @@
  function loginPage(message=""){
    studentMode=false;
    imageObserver?.disconnect();productObserver?.disconnect();productSeen.clear();catalog=null;quote=null;factors=[];activeAcademy=null;
-   root.innerHTML='<div class="auth-wrap"><section class="auth-card"><img class="official-login-logo" src="./logo-pintart.webp" alt="Pintart Esmalteria"><h1>Área da cliente</h1><p class="muted">'+(receiptKey?'<strong>Entre para acessar seu recibo de pagamento.</strong>':'Entre com o CPF e a data de nascimento cadastrados no estúdio. Só no primeiro acesso, confirme o código por e-mail.')+'</p><form id="customer-login">'+cpfField()+birthFields()+pinField()+'<div id="customer-message" role="status" class="auth-message">'+e(message)+'</div><button class="btn primary" type="submit">Entrar</button></form><div class="auth-register"><p class="small muted">Ainda não tem cadastro? Crie seu perfil sem precisar agendar.</p><button class="btn" id="create-profile" type="button">Criar meu perfil</button>'+(receiptKey?'':'<button class="btn" id="student-entry" type="button">Área da aluna</button>')+'</div>'+(receiptKey?'':customerInstallButton())+'</section></div>';
+   root.innerHTML='<div class="auth-wrap"><section class="auth-card"><img class="official-login-logo" src="./logo-pintart.webp" alt="Pintart Esmalteria"><h1>Área da cliente</h1><p class="muted">'+(receiptKey?'<strong>Entre para acessar seu recibo de pagamento.</strong>':'Entre com o CPF e a data de nascimento cadastrados no estúdio. Confirme o e-mail no primeiro acesso ou quando for necessária uma validação de segurança.')+'</p><form id="customer-login">'+cpfField()+birthFields()+pinField()+'<div id="customer-message" role="status" class="auth-message">'+e(message)+'</div><button class="btn primary" type="submit">Entrar</button></form><div class="auth-register"><p class="small muted">Ainda não tem cadastro? Crie seu perfil sem precisar agendar.</p><button class="btn" id="create-profile" type="button">Criar meu perfil</button>'+(receiptKey?'':'<button class="btn" id="student-entry" type="button">Área da aluna</button>')+'</div>'+(receiptKey?'':customerInstallButton())+'</section></div>';
    const form=root.querySelector("form");phoneInput(form);root.querySelector("#create-profile").onclick=()=>registrationPage();
    const studentEntry=root.querySelector("#student-entry");if(studentEntry)studentEntry.onclick=()=>openStudentLogin();
    form.onsubmit=ev=>{ev.preventDefault();const f=new FormData(form);lock(form,async()=>{

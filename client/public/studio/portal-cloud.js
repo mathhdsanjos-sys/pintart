@@ -92,9 +92,28 @@
  async function loginPhone(cpf,birth,pin,extra={}){
    await logout();
    const result=await http("/functions/v1/pintart-first-access",{...extra,cpf:String(cpf).replace(/[^0-9]/g,""),birth,pin:pin||""});
-   if(result?.waiting){const err=Error("Se os dados estiverem corretos, confira o e-mail e informe o código abaixo. Ele vale por 10 minutos. Se não chegar, confira o spam e os dados ou fale com o estúdio.");err.firstAccessPending=true;throw err}
+   if(result?.waiting){
+     const recovery=result.status==="recovery_required";
+     const err=Error(recovery?"Após três tentativas com dados incorretos, enviamos um código ao e-mail cadastrado. Informe o código e corrija a data de nascimento.":"Confira seu e-mail e informe o código do primeiro acesso. Ele vale por 10 minutos.");
+     err.firstAccessPending=true;err.recovery=recovery;throw err;
+   }
    if(result?.error)throw Error("Não foi possível confirmar agora. Aguarde um minuto e tente novamente.");
-   if(!result?.ok||! /^[a-f0-9]{64}$/.test(result.token))throw Error("Confira os dados e o código. Para solicitar outro, aguarde um minuto e envie com o código em branco.");
+   if(!result?.ok||! /^[a-f0-9]{64}$/.test(result.token)){
+     const messages={
+       invalid_data:"Confira o CPF e a data de nascimento informados.",
+       invalid_credentials:"Este CPF já está cadastrado, mas a data de nascimento está incorreta. Confira e tente novamente.",
+       not_registered:"CPF não encontrado no cadastro do estúdio. Clique em Criar meu perfil para se cadastrar.",
+       already_registered:"Este CPF já possui cadastro. Volte à tela de entrada e informe o CPF e a data de nascimento corretos.",
+       rate_limited:"Limite de acessos ou tentativas atingido. Aguarde a liberação automática ou fale com o estúdio.",
+       contact_studio:"Não foi possível enviar o código ao e-mail cadastrado. Fale com o estúdio para conferir o cadastro.",
+       invalid_code:"Código incorreto ou expirado. Para solicitar outro código, aguarde um minuto e envie com o campo em branco.",
+       recovery_invalid_code:"Código de segurança incorreto ou expirado. Para solicitar outro, aguarde um minuto e envie com o campo em branco.",
+       recovery_invalid_data:"O CPF já está cadastrado, mas a data de nascimento está incorreta. Corrija a data e confirme o código."
+     };
+     const err=Error(messages[result?.status]||"Confira os dados informados e tente novamente.");err.accessStatus=result?.status;
+     err.recovery=["recovery_invalid_code","recovery_invalid_data"].includes(result?.status);
+     err.firstAccessPending=err.recovery||result?.status==="invalid_code";throw err;
+   }
    phoneToken=result.token;
    try{const data=await rpc("catalog");remember(phoneToken);return data}catch(err){await logout();throw err}
  }
