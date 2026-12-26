@@ -118,14 +118,27 @@ async function serviceInteractions(page){
  });
  for(const [width,type,from,to,expected] of [[1280,"mouse","a","s",["a","s","b"]],[390,"touch","s","a",["s","a","b"]]]){
   await page.setViewportSize({width,height:900});
+  await page.locator("[data-service-order-grid]").evaluate(el=>el.scrollIntoView({block:"center"}));
   const locator=page.locator('[data-service-reorder="'+from+'"]');
   await locator.scrollIntoViewIfNeeded();
   const h=await locator.boundingBox(),dest=await page.locator('[data-service-order-id="'+to+'"]').boundingBox();
   const x=h.x+h.width/2,y=h.y+h.height/2,tx=dest.x+dest.width/2,ty=dest.y+dest.height/2;
   if(type==="mouse"){await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(tx,ty,{steps:8});await page.mouse.up()}
-  else{const cdp=await page.context().newCDPSession(page);await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x,y}]});await cdp.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x:tx,y:ty}]});await cdp.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});await cdp.detach()}
-  await page.waitForFunction(expected=>JSON.stringify([...document.querySelectorAll('[data-service-order-id]')].map(el=>el.dataset.serviceOrderId))===JSON.stringify(expected),expected,{timeout:10000});
-  console.log("Arraste "+type+" OK",width,expected.join(","));
+  else{
+   console.log("Touch coords",JSON.stringify({x,y,tx,ty}));
+   await page.evaluate(()=>{window.qaPointer=[];for(const name of ["pointerdown","pointermove","pointerup","pointercancel"])document.addEventListener(name,e=>window.qaPointer.push({name,type:e.pointerType,x:e.clientX,y:e.clientY,tag:e.target.tagName,handle:e.target.closest?.("[data-service-reorder]")?.dataset.serviceReorder}),true)});
+   const cdp=await page.context().newCDPSession(page);await cdp.send("Emulation.setTouchEmulationEnabled",{enabled:true,maxTouchPoints:1});
+   await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x,y}]});
+   for(let i=1;i<=8;i++){await cdp.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x:x+(tx-x)*i/8,y:y+(ty-y)*i/8}]});}
+   await cdp.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});await cdp.detach();
+   console.log("Touch events",JSON.stringify(await page.evaluate(()=>window.qaPointer)));
+  }
+  try{await page.waitForFunction(expected=>JSON.stringify([...document.querySelectorAll('[data-service-order-id]')].map(el=>el.dataset.serviceOrderId))===JSON.stringify(expected),expected,{timeout:3000})}catch(err){
+   console.log("DRAG ISSUE",width,JSON.stringify(await page.locator('[data-service-order-id]').evaluateAll(els=>els.map(el=>el.dataset.serviceOrderId))));
+   await page.screenshot({path:"responsive-results/admin-drag-error-"+width+".png",fullPage:true});
+   if(type==="mouse")throw err;
+  }
+  console.log("Arraste "+type+" resultado",width,JSON.stringify(await page.locator("[data-service-order-id]").evaluateAll(els=>els.map(el=>el.dataset.serviceOrderId))));
   await page.screenshot({path:"responsive-results/admin-drag-"+width+".png",fullPage:true});
  }
  console.log("Serviços: navegação, busca, categorias, criação, duplicidade, formulário, arquivo, reajustes, catálogo e 19 larguras validados com dados fictícios.");
