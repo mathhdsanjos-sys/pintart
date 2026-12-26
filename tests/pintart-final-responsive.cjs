@@ -41,7 +41,7 @@ const response={appointments:[{id:"a",service:"Manutenção de alongamento",date
 async function customerSetup(page){
  await page.goto("https://pintart.invalid/studio/customer-fixture");
  await page.addScriptTag({content:read("phone.js")});await page.addScriptTag({content:read("pix.js")});
- await page.addScriptTag({content:`window.fixture=${JSON.stringify(catalog)};window.fakeMine=${JSON.stringify(response)};window.PintartPortal={hasSession:()=>true,academy:async()=>[{id:"course",title:"Curso fictício de unhas",description:"Detalhes do curso para validar layout.",hours:20,student_code:"PTA-TESTE",progress:{percent:35,done:2,total:6}}],relationship:async()=>({unread:1,rows:[{id:"n",title:"Horário disponível",message:"Notificação fictícia da lista de espera.",tab:"booking",kind:"wait_offer",expires_at:"2027-01-08T21:00:00Z"}]}),workspace:async a=>a==="inspirations"?{studio:[{id:"i",kind:"studio",image:"${photo}",title:"Inspiração de decoração",service_id:"s"}],favorites:[],uploads:[],shared:[]}:a==="profile"?{name:"Cliente fictícia",birth:"2000-01-01",email:"teste@example.invalid",phone:"+5500000000000"}:window.fakeMine,rpc:async (a,args)=>{if(a==="catalog")return window.fixture;if(a==="mine")return window.fakeMine;if(a==="slots")return {price:150+15*(args.addons?.[0]?.qty||0),duration:60+15*(args.addons?.[0]?.qty||0),slots:window.noSlots?[]:["08:00","09:30","10:00","13:30","15:00","17:30"]};throw Error("Ação externa não permitida em teste: "+a)}};`});
+ await page.addScriptTag({content:`window.fixture=${JSON.stringify(catalog)};window.fakeMine=${JSON.stringify(response)};window.PintartPortal={hasSession:()=>true,academy:async()=>[{id:"course",title:"Curso fictício de unhas",description:"Detalhes do curso para validar layout.",hours:20,student_code:"PTA-TESTE",progress:{percent:35,done:2,total:6}}],relationship:async()=>({unread:1,rows:[{id:"n",title:"Horário disponível",message:"Notificação fictícia da lista de espera.",tab:"booking",kind:"wait_offer",expires_at:"2027-01-08T21:00:00Z"}]}),workspace:async a=>a==="inspirations"?{studio:[{id:"i",kind:"studio",image:"${photo}",title:"Inspiração de decoração",service_id:"s"}],favorites:[],uploads:[],shared:[]}:a==="profile"?{name:"Cliente fictícia",birth:"2000-01-01",email:"teste@example.invalid",phone:"+5500000000000"}:window.fakeMine,rpc:async (a,args)=>{if(a==="catalog")return window.fixture;if(a==="accept_requirements"){window.acceptedItems=args.accepted;window.fixture.content.requirements=[];return {ok:true}}if(a==="requirements")return window.fixture.content.requirements||[];if(a==="mine")return window.fakeMine;if(a==="slots")return {price:150+15*(args.addons?.[0]?.qty||0),duration:60+15*(args.addons?.[0]?.qty||0),slots:window.noSlots?[]:["08:00","09:30","10:00","13:30","15:00","17:30"]};throw Error("Ação externa não permitida em teste: "+a)}};`});
  const src=read("cliente.js"),start=src.lastIndexOf(' if(inviteTokens)invitePage(inviteTokens);');assert.ok(start>0);
  await page.addScriptTag({content:src.slice(0,start)+'window.openFixture=async()=>{catalog=window.fixture;await showPage()};window.loginFixture=loginPage;})();'});
  await page.evaluate(()=>window.openFixture());
@@ -112,6 +112,35 @@ async function serviceInteractions(page){
  }
  console.log("Serviços: navegação, busca, categorias, criação, duplicidade, formulário, arquivo, reajustes, catálogo e 19 larguras validados com dados fictícios.");
 }
+async function studioRulesInteractions(page){
+ await page.setViewportSize({width:390,height:667});
+ const item={kind:"term",id:"studio-rules",version:"a".repeat(64),title:"Regras do estúdio",text:"# Acompanhantes\nRegra fictícia sobre acompanhantes.\n# Pagamentos\nRegra fictícia sobre pagamento."};
+ await page.evaluate(async item=>{window.fixture.content.rules=item.text;window.fixture.content.requirements=[item];window.acceptedItems=null;await window.openFixture()},item);
+ const form=page.locator("#requirements-form");
+ await form.waitFor({state:"visible"});
+ assert.match(await page.locator("#customer-app h1").innerText(),/Ciência das regras/);
+ assert.equal(await form.locator(".rules-ack-copy details[open]").count(),2);
+ assert.equal(await form.locator('input[type="checkbox"]').isChecked(),false);
+ assert.equal(await page.locator('[data-customer-tab="booking"]').count(),0);
+ await form.locator('button[type="submit"]').click();
+ assert.equal(await page.evaluate(()=>window.acceptedItems),null);
+ await form.locator('input[type="checkbox"]').check();
+ await form.locator('button[type="submit"]').click();
+ await page.locator('[data-customer-tab="booking"]').waitFor({state:"visible"});
+ assert.deepEqual(await page.evaluate(()=>window.acceptedItems),[{kind:"term",id:"studio-rules",version:"a".repeat(64)}]);
+ await page.locator('[data-customer-tab="rules"]').click();
+ assert.match(await page.locator("#customer-rules").innerText(),/confirmou a ciência/);
+ await page.evaluate(()=>window.openFixture());
+ assert.equal(await page.locator("#requirements-form").count(),0);
+ await page.evaluate(async item=>{window.fixture.content.requirements=[{...item,version:"b".repeat(64),text:item.text+" Atualizada."}];await window.openFixture()},item);
+ await form.waitFor({state:"visible"});
+ assert.equal(await form.locator('input[type="checkbox"]').isChecked(),false);
+ await form.locator('input[type="checkbox"]').check();
+ await form.locator('button[type="submit"]').click();
+ await page.locator('[data-customer-tab="booking"]').waitFor({state:"visible"});
+ assert.equal((await page.evaluate(()=>window.acceptedItems))[0].version,"b".repeat(64));
+ console.log("Regras do estúdio: ciência obrigatória, categorias, nova versão e sem repetição após confirmação.");
+}
 async function profileInteractions(page){
  await page.goto("https://pintart.invalid/studio/admin-fixture");
  await page.addScriptTag({content:'window.StudioCloud={configured:true,subscribe(){},hasSession:()=>true,hasPending:()=>false,isBlocked:()=>false,hasRemembered:()=>false,customerWorkspace:async (action,args)=>{if(action!=="admin_profile")throw Error("Unexpected action");window.emergencyReads.push(args.client_id);if(args.client_id==="c1")return {emergency_name:"Contato fictício",emergency_phone:"+5547999991234"};return {emergency_name:"",emergency_phone:""};}};window.emergencyReads=[];'});
@@ -170,6 +199,7 @@ async function main(){
    console.log("ADMIN concluído",width);
   }
   if(!onlyServices){await customerSetup(page);
+  await studioRulesInteractions(page);
   for(const width of widths){
    await page.setViewportSize({width,height:width===740?390:width<600?667:900});
    for(const key of ["overview","notifications","services","booking","inspirations","academy","products","profile","rules","about"]){
