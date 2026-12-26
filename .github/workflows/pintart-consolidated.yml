@@ -14,7 +14,9 @@ jobs:
         with:
           node-version: '22'
       - name: Test logic and navigation
-        run: node --test $(find tests -maxdepth 1 -name 'pintart-*.cjs' ! -name '*responsive*') tests/studio/portal-navigation.test.cjs
+        run: |
+          printf '{"type":"commonjs"}' > client/public/studio/package.json
+          node --test tests/pintart-addon-minute-duration.cjs tests/pintart-admin-schedule-overrides.cjs tests/pintart-booking-flow.cjs tests/pintart-catalog-addons.cjs tests/pintart-customer-requests-section.cjs tests/pintart-inspiration-addons.cjs tests/pintart-portal-logic.cjs tests/pintart-split-work-periods.cjs tests/pintart-topic-layout.cjs tests/pintart-install-app.cjs tests/pintart-consolidated.cjs tests/studio/portal-navigation.test.cjs
       - name: Install browser
         run: |
           npm install --prefix "$RUNNER_TEMP/pintart-deps" --no-save --no-package-lock playwright@1.58.2

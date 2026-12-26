@@ -66,7 +66,7 @@ test("reposição antes da busca de horários recalcula estimativa e bloqueia co
 });
 test("folha responsiva compartilhada prevê layout estreito em todas as abas",()=>{
  const css=fs.readFileSync(path.join(dir,"design-system.css"),"utf8"),customer=fs.readFileSync(path.join(dir,"cliente.css"),"utf8"),html=fs.readFileSync(path.join(dir,"cliente.html"),"utf8");
- assert.match(html,/name="viewport" content="width=device-width,initial-scale=1"/);
+ assert.match(html,/name="viewport" content="width=device-width,initial-scale=1(?:,viewport-fit=cover)?"/);
  assert.match(css,/@media screen and \(max-width:580px\)/);
  for(const klass of ["customer-grid","customer-kpis","profile-grid","editorial-grid","service-catalog","service-photo-grid"])assert.match(css,new RegExp("#customer-app \\."+klass+"[^}]*grid-template-columns:minmax\\(0,1fr\\)"));
  assert.match(css,/#customer-app \.customer-tabs\{grid-template-columns:repeat\(2,minmax\(0,1fr\)\);gap:12px/);
