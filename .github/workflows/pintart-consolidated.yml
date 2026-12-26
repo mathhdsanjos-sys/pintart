@@ -1,7 +1,7 @@
 name: Pintart · revisão consolidada
 on:
   push:
-    branches: [pintart/consolidated-release-20261226]
+    branches: [pintart/consolidated-release-20261226, pintart/qa-portal-ajustes-20261226]
 permissions:
   contents: read
 jobs:
@@ -16,7 +16,7 @@ jobs:
       - name: Test logic and navigation
         run: |
           printf '{"type":"commonjs"}' > client/public/studio/package.json
-          node --test tests/pintart-addon-minute-duration.cjs tests/pintart-admin-schedule-overrides.cjs tests/pintart-booking-flow.cjs tests/pintart-catalog-addons.cjs tests/pintart-customer-requests-section.cjs tests/pintart-inspiration-addons.cjs tests/pintart-portal-logic.cjs tests/pintart-split-work-periods.cjs tests/pintart-topic-layout.cjs tests/pintart-install-app.cjs tests/pintart-consolidated.cjs tests/studio/portal-navigation.test.cjs
+          node --test tests/pintart-addon-minute-duration.cjs tests/pintart-admin-schedule-overrides.cjs tests/pintart-booking-flow.cjs tests/pintart-catalog-addons.cjs tests/pintart-customer-requests-section.cjs tests/pintart-inspiration-addons.cjs tests/pintart-portal-logic.cjs tests/pintart-split-work-periods.cjs tests/pintart-topic-layout.cjs tests/pintart-install-app.cjs tests/pintart-consolidated.cjs tests/pintart-maintenance-deadline.cjs tests/studio/portal-navigation.test.cjs
       - name: Install browser
         run: |
           npm install --prefix "$RUNNER_TEMP/pintart-deps" --no-save --no-package-lock playwright@1.58.2

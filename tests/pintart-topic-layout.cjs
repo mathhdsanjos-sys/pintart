@@ -3,7 +3,7 @@ const dir=path.resolve(__dirname,'../client/public/studio'),source=fs.readFileSy
 const take=(a,b)=>source.slice(source.indexOf(a),source.indexOf(b,source.indexOf(a)+a.length));
 const ctx={e:s=>String(s??''),catalog:{services:[{id:'s1',name:'Alongamento',photos:[]}],open:true,today:'2026-12-25'},favoriteKey:x=>x.kind+':'+x.id,publicImage:()=>'<img alt="Foto">',publicServices:()=>[1],inspirationCategory:'Alongamento',categoryOf:()=> 'Alongamento',inspirationServices:x=>x.kind==='studio'?[{id:'s1',name:'Alongamento'}]:[],inspirationService:()=>({name:'Alongamento'}),inspirationPackage:()=>({items:[],price:230,duration:90}),money:n=>'R$ '+n,safeHttps:x=>x};
 vm.createContext(ctx);
-vm.runInContext(take(' function customerTopic(',' function customerRequestsSection(')+take(' function inspirationMarkup(data)',' async function compactReference(')+take(' function profileMarkup(',' async function loadProfile(')+take(' function studioContent(',' function productContent('),ctx);
+vm.runInContext(take(' function customerTopic(',' function customerRequestsSection(')+take(' function inspirationPhotoButton(',' async function compactReference(')+take(' function profileMarkup(',' async function loadProfile(')+take(' function studioContent(',' function productContent('),ctx);
 const sections=html=>[...html.matchAll(/<section class="customer-topic(?: customer-topic-primary)?" aria-labelledby="(topic-[^"]+)">[\s\S]*?<\/section>/g)].map(m=>({id:m[1],html:m[0]}));
 test('album, favorites, private photos and attachment are distinct labelled topics with existing actions',()=>{
  ctx.data={studio:[{id:'a',kind:'studio',title:'Foto de alongamento'}],favorites:[{id:'a',kind:'studio'}],uploads:[{id:'b',kind:'upload',title:'Minha foto'}]};

@@ -30,9 +30,9 @@
   }
   function showInstructions(){
     const dialog=document.getElementById("pintart-install-dialog"),list=document.getElementById("pintart-install-steps"),steps=instructions();
-    if(!dialog||!list||typeof dialog.showModal!=="function"){window.alert(steps.join("\n"));return;}
+    if(!dialog||!list){window.alert(steps.join("\n"));return;}
     list.replaceChildren(...steps.map(step=>{const item=document.createElement("li");item.textContent=step;return item;}));
-    if(!dialog.open)dialog.showModal();
+    if(!dialog.open){try{if(typeof dialog.showModal!=="function")throw Error("modal unavailable");dialog.showModal();}catch{dialog.setAttribute("open","");dialog.classList.add("pintart-install-fallback");}}
   }
   async function requestInstall(button){
     if(inApp()||prompting)return;
@@ -44,7 +44,7 @@
       // prompt() must be called directly from the click's user activation.
       await event.prompt();
       const result=await event.userChoice;
-      if(result?.outcome==="accepted"){installed=true;update();}
+      if(result?.outcome==="accepted"){installed=true;update();}else if(!inApp()){showInstructions();}
     }catch{
       if(!inApp())showInstructions();
     }finally{
@@ -55,8 +55,8 @@
   document.addEventListener("click",event=>{
     const button=event.target.closest?.("[data-pintart-install]");
     if(button){event.preventDefault();void requestInstall(button);return;}
-    if(event.target.closest?.("[data-install-close]"))document.getElementById("pintart-install-dialog")?.close();
-  });
+    if(event.target.closest?.("[data-install-close]")){const d=document.getElementById("pintart-install-dialog");if(d?.classList.contains("pintart-install-fallback")){d.removeAttribute("open");d.classList.remove("pintart-install-fallback");lastButton?.focus();}else d?.close();}
+  },true);
   document.addEventListener("DOMContentLoaded",()=>{
     const dialog=document.getElementById("pintart-install-dialog");
     dialog?.addEventListener("close",()=>{if(lastButton?.isConnected&&!inApp())lastButton.focus();});

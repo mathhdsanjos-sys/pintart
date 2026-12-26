@@ -338,3 +338,45 @@ button:disabled,select:disabled,input:disabled,textarea:disabled{cursor:not-allo
 #customer-app .maintenance-option{display:grid;gap:10px;padding:14px;border-radius:12px;background:#fff;border:1px solid #e3e0da;min-width:0}
 #customer-app .maintenance-option .btn{white-space:normal;min-height:44px;justify-self:start;max-width:100%}
 @media(max-width:580px){#customer-app .maintenance-option .btn{width:100%;justify-self:stretch}}
+
+.customer-install-fallback{max-width:100%;min-width:0}.customer-install-fallback>summary{list-style:none;cursor:pointer}.customer-install-fallback>summary::-webkit-details-marker{display:none}.customer-install-fallback>.pintart-install-note{margin-top:10px;max-width:100%;text-align:left}.customer-install-fallback>.pintart-install-note p+p{margin-top:8px}.pintart-installed .customer-install-fallback{display:none}.pintart-install-dialog.pintart-install-fallback[open]{position:fixed;inset:0;z-index:10000;overflow:auto;box-shadow:0 0 0 100vmax #14283d82}
+
+/* Catálogo compacto: as fotos aparecem apenas quando solicitadas. */
+#customer-app .service-gallery-details{min-width:0;width:100%;border:1px solid var(--line);border-radius:12px;background:#fff;overflow:hidden}
+#customer-app .service-gallery-details>summary{display:flex;align-items:center;gap:10px;min-height:44px;padding:10px 12px;cursor:pointer;list-style:none;font-weight:700;color:var(--navy)}
+#customer-app .service-gallery-details>summary::-webkit-details-marker{display:none}
+#customer-app .service-gallery-details>summary small{margin-inline-start:auto;font-weight:400}
+#customer-app .service-gallery-details>summary::after{content:"+";font-size:20px;line-height:1}
+#customer-app .service-gallery-details[open]>summary::after{content:"−"}
+#customer-app .service-gallery-details>summary:focus-visible{outline:2px solid var(--pt-focus);outline-offset:-3px}
+#customer-app .service-gallery-details>.service-photo-grid{padding:10px;max-width:100%;min-width:0;margin:0}
+@media(max-width:580px){#customer-app .service-gallery-details[open]>.service-photo-grid{display:grid;grid-auto-flow:column;grid-template-columns:none;grid-auto-columns:minmax(0,78%);gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain}#customer-app .service-gallery-details[open]>.service-photo-grid.single-photo{grid-auto-columns:minmax(0,100%)}#customer-app .service-gallery-details .service-photo-card{min-width:0;scroll-snap-align:start}}
+
+#customer-app .reschedule-slots{margin-block:14px;min-width:0}
+#customer-app .reschedule-slots:empty{display:none}
+#customer-app .reschedule-slots .callout{display:grid;gap:8px;overflow-wrap:anywhere}
+#customer-app .reschedule-slots fieldset{border:0;padding:0;min-width:0;margin:0 0 12px}
+#customer-app .reschedule-slots legend{font-weight:700;margin-bottom:10px}
+
+#customer-app .change-pending-notice{display:grid;gap:10px;padding:12px;background:#fff7e8;border:1px solid #e4ce9d;border-radius:12px;margin-top:10px;min-width:0;overflow-wrap:anywhere}
+#customer-app .change-pending-notice .btn{justify-self:start;min-height:44px;white-space:normal;max-width:100%}
+
+#customer-app .studio-rule-list{display:grid;gap:12px;margin-top:18px}
+#customer-app .studio-rule-category{border:1px solid var(--line);border-radius:14px;min-width:0;background:#fff;overflow:hidden}
+#customer-app .studio-rule-category>summary{list-style:none;cursor:pointer;min-height:48px;padding:14px;display:flex;align-items:center;justify-content:space-between;gap:12px;color:var(--navy);font-weight:700;overflow-wrap:anywhere}
+#customer-app .studio-rule-category>summary::-webkit-details-marker{display:none}
+#customer-app .studio-rule-category>summary::after{content:"+";flex:none;font-size:20px}
+#customer-app .studio-rule-category[open]>summary::after{content:"−"}
+#customer-app .studio-rule-body{padding:14px;border-top:1px solid var(--line);white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6}
+
+#customer-app .inspiration-photo-zoom{display:block;position:relative;width:100%;padding:0;overflow:hidden;border-radius:14px;cursor:zoom-in;background:#f7f3ef}
+#customer-app .inspiration-photo-zoom .editorial-image{display:block;width:100%;margin:0}
+#customer-app .inspiration-zoom-icon{position:absolute;right:10px;bottom:10px;width:40px;height:40px;display:grid;place-items:center;border-radius:50%;background:#14283de8;color:#fff;font-size:22px;pointer-events:none}
+.pintart-photo-dialog{border:0;padding:0;width:min(94vw,900px);max-width:94vw;max-height:94vh;max-height:94dvh;border-radius:18px;background:#14283d;color:white;overflow:hidden}
+.pintart-photo-dialog::backdrop{background:rgba(0,0,0,.82)}
+.pintart-photo-dialog .photo-dialog-content{display:grid;grid-template-rows:auto minmax(0,1fr);max-height:94vh;max-height:94dvh}
+.pintart-photo-dialog header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px}
+.pintart-photo-dialog h2{min-width:0;overflow-wrap:anywhere;font-size:16px}
+.pintart-photo-dialog header .btn{min-height:44px;min-width:44px;background:#fff;color:#14283d;font-size:22px}
+.pintart-photo-dialog img{display:block;width:100%;height:auto;max-height:calc(94vh - 76px);max-height:calc(94dvh - 76px);object-fit:contain;object-position:center}
+.pintart-photo-dialog.photo-dialog-fallback[open]{position:fixed;inset:0;margin:auto;z-index:10000;box-shadow:0 0 0 100vmax #000c}
