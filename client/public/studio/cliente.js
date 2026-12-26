@@ -332,13 +332,17 @@
  const workspaceSections={overview:"#customer-overview",notifications:"#customer-notifications",services:"#customer-services",booking:".customer-grid",inspirations:"#customer-inspirations",academy:"#customer-academy",products:"#customer-products",profile:"#customer-profile",rules:"#customer-rules",about:"#customer-about"};
  function bindEditorialTabs(onBooking){
    const tabs=root.querySelectorAll("[data-customer-tab]");
-   tabs.forEach(btn=>btn.onclick=()=>{if(busy)return;const tab=btn.dataset.customerTab;
+   tabs.forEach(btn=>btn.onclick=event=>{if(busy)return;const tab=btn.dataset.customerTab;
      Object.entries(workspaceSections).forEach(([k,sel])=>{const section=root.querySelector(sel);if(section)section.hidden=k!==tab});
      tabs.forEach(b=>{const active=b===btn;b.classList.toggle("primary",active);if(active)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")});
      msg("");
      if(tab!=="products")productObserver?.disconnect();if(tab!=="academy"){activeAcademy=null;const a=root.querySelector("#customer-academy");if(a)a.innerHTML="";}
      const fn={overview:loadOverview,notifications:loadCustomerNotices,profile:loadProfile,services:loadServices,inspirations:loadInspirations,academy:loadAcademy,booking:async()=>{await refreshCustomerHistory();await onBooking?.()},products:async()=>bindProducts(),about:refreshStudioAbout}[tab];
      if(fn)fn().catch(err=>msg(err.message));
+     // Apenas o toque/clique direto na aba Agenda: o fluxo vindo de serviços e inspirações conserva o foco do formulário.
+     if(tab==="booking"&&event?.isTrusted&&window.matchMedia("(max-width: 720px)").matches){
+       root.querySelector(".booking-paths")?.scrollIntoView({block:"start",behavior:"auto"});
+     }
    });
  }
  function relationshipMarkup(data){
