@@ -64,11 +64,31 @@
   function overdueClientEntries(state,cid,today){
     return (state.ledger||[]).filter(x=>x.clientId===cid&&x.type==="Entrada"&&x.status==="Pendente"&&isDate(x.date)&&x.date<today&&Number(x.amount)>0);
   }
+  const repairText=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  function repairGroup(a){
+    const name=repairText(a.name);
+    if(a.applicationKind==='decoration'||(a.applicationKind!=='repair'&&!/repar|reposi|quebrad|canto|descolad|roid/.test(name)))return '';
+    return /canto|descolad/.test(name)?'corner':/reposi|quebrad/.test(name)?'replacement':'repair';
+  }
+  function effectiveAddonIds(state,primary){
+    const ids=new Set(primary.allowedAddons||[]),available=state.services.filter(a=>a.id!==primary.id&&a.active&&!a.archivedAt&&a.addonOnly===true&&primary.addonRates?.[a.id]?.active!==false);
+    const applied=a=>({...a,...primary.addonRates?.[a.id]});
+    const polish=/esmalta|troca de esmalte/.test(repairText(primary.cat)+' '+repairText(primary.name))&&!/manutencao/.test(repairText(primary.name));
+    for(const group of ['replacement','corner','repair']){
+      if(available.some(a=>ids.has(a.id)&&repairGroup(applied(a))===group))continue;
+      const ranked=available.filter(a=>!ids.has(a.id)&&repairGroup(a)===group).map(a=>{
+        const name=repairText(a.name),scope=/troca de esmalte|esmaltacao/.test(name)?'polish':/manutencao/.test(name)?'maintenance':'generic';
+        return {a,rank:group!=='replacement'?0:scope==='generic'?1:scope===(polish?'polish':'maintenance')?0:2};
+      }).filter(row=>row.rank<2).sort((a,b)=>a.rank-b.rank);
+      if(ranked.length&&(ranked.length===1||ranked[0].rank<ranked[1].rank))ids.add(ranked[0].a.id);
+    }
+    return [...ids];
+  }
   function compatibleAddons(state,serviceId){
-    const primary=state.services.find(x=>x.id===serviceId&&x.active&&!x.addonOnly);
+    const primary=state.services.find(x=>x.id===serviceId&&x.active&&!x.archivedAt&&!x.addonOnly);
     if(!primary)return [];
-    const ids=Array.isArray(primary.allowedAddons)?primary.allowedAddons:[];
-    return state.services.filter(x=>x.active&&!x.archivedAt&&x.addonOnly===true&&ids.includes(x.id)&&x.id!==serviceId&&primary.addonRates?.[x.id]?.active!==false).map(x=>{const r=primary.addonRates?.[x.id];return r?{...x,...r,id:x.id,addonOnly:true,linkedPrice:true}:x});
+    const ids=effectiveAddonIds(state,primary);
+    return state.services.filter(x=>x.active&&!x.archivedAt&&x.addonOnly===true&&ids.includes(x.id)&&x.id!==serviceId&&primary.addonRates?.[x.id]?.active!==false).map(x=>{const r=primary.addonRates?.[x.id];const item=r?{...x,...r,id:x.id,addonOnly:true,linkedPrice:true}:x;return !r&&repairGroup(item)?{...item,applicationKind:'repair'}:item});
   }
   function addonLines(state,serviceId,date,selection=[]){
     if(!Array.isArray(selection)||selection.length>30)throw Error("Lista de adicionais inválida.");
