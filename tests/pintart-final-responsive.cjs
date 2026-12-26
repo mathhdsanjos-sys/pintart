@@ -147,7 +147,20 @@ async function main(){
     await page.evaluate(()=>window.scrollTo(0,0));
     if(key==="inspirations"){await page.locator("#inspiration-category").selectOption({label:"Alongamento"});}
     if(key==="services"){await page.locator("#customer-services summary").evaluateAll(nodes=>nodes.forEach(n=>n.parentElement.open=true))}
-    if(key==="booking"){await page.locator("#booking-category").selectOption({label:"Alongamento"});await page.locator("#service").selectOption("s");await page.locator("#qty-r").selectOption("2");await page.locator("#date").fill("2027-01-08");await page.locator("#customer-request").waitFor({state:"visible"});assert.match(await page.locator("#customer-slots").innerText(),/180,00/);}
+    if(key==="booking"){
+      const normal=page.locator('[data-booking-jump="customer-booking-panel"]'),special=page.locator('[data-booking-jump="customer-special"]');
+      assert.ok(await normal.isVisible());assert.ok(await special.isVisible());
+      const paths=await page.locator(".booking-paths").evaluate(el=>{const [a,b]=[...el.children].map(x=>x.getBoundingClientRect());return {a:{top:a.top,bottom:a.bottom,left:a.left,right:a.right},b:{top:b.top,bottom:b.bottom,left:b.left,right:b.right},width:document.documentElement.clientWidth}});
+      assert.ok(paths.a.right<=paths.width+1&&paths.b.right<=paths.width+1);
+      if(width<=720)assert.ok(paths.b.top>=paths.a.bottom+8);else assert.ok(paths.b.left>=paths.a.right+8);
+      await special.click();assert.equal(await page.evaluate(()=>document.activeElement.id),"customer-special");
+      assert.ok(await page.locator("#special-booking").isVisible());
+      await normal.click();assert.equal(await page.evaluate(()=>document.activeElement.id),"customer-booking-panel");
+      await page.evaluate(()=>window.scrollTo(0,0));
+      await page.screenshot({path:path.join(captures,"agenda-atalhos-"+width+".png"),fullPage:true});
+      console.log("Atalhos de agenda: navegação, foco e espaçamento",width);
+    }
+    if(key==="booking"){await page.locator("#booking-category").selectOption({label:"Alongamento"});await page.locator("#service").selectOption("s");assert.equal(await page.locator('#qty-r option[value="0"]').innerText(),"0");await page.locator("#qty-r").selectOption("2");await page.locator("#date").fill("2027-01-08");await page.locator("#customer-request").waitFor({state:"visible"});assert.match(await page.locator("#customer-slots").innerText(),/180,00/);}
     await report("client-"+key,width,"normal");
     if(key==="booking"){
       await page.evaluate(()=>{window.noSlots=true});
