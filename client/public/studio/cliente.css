@@ -180,6 +180,8 @@ button:disabled,select:disabled,input:disabled,textarea:disabled{cursor:not-allo
 /* Quantidades visíveis antes de consultar a agenda. */
 #customer-app .booking-addons-card h3{margin:0;font-size:19px;line-height:1.35}
 #customer-app .booking-addons-card>p{margin:0;line-height:1.5}
+#customer-app .booking-decoration,#customer-app .booking-repairs{display:grid;gap:8px;min-width:0}
+#customer-app .booking-decoration>p,#customer-app .booking-repairs>p{margin:0;line-height:1.5}
 #customer-app .booking-addon-row{padding:13px 0;border-top:1px solid var(--line);grid-template-columns:minmax(0,1fr) minmax(92px,116px);gap:12px}
 #customer-app .booking-addon-row label{display:grid;gap:5px;margin:0}
 #customer-app .booking-addon-row label small{padding:0;width:auto}

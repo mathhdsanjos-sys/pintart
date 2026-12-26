@@ -245,16 +245,42 @@ function serviceCategoryNames(source=state,includeArchived=false){
 }
 const serviceSearchText=x=>String(x??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-BR');
 const serviceMatches=(s,q)=>!q||serviceSearchText([s.name,s.cat,s.description,s.active?'Ativo':'Rascunho',money(StudioRules.effectivePrice(state,s,today))].join(' ')).includes(q);
-function servicesCard(s,showCategory=false){
+// Display-only order lives in synchronized settings, not in service definitions.
+function orderedServiceRows(rows,source=state){
+ const ids=Array.isArray(source.settings?.serviceDisplayOrder)?source.settings.serviceDisplayOrder:[];
+ const rank=new Map(ids.map((id,i)=>[id,i]));
+ return rows.slice().sort((a,b)=>(rank.get(a.id)??Infinity)-(rank.get(b.id)??Infinity));
+}
+function serviceOrderDraft(source,fromId,toId){
+ if(fromId===toId)return null;
+ const rows=orderedServiceRows(activeRows('services',source),source);
+ const from=rows.find(s=>s.id===fromId),to=rows.find(s=>s.id===toId);
+ if(!from||!to||serviceCategoryName(from)!==serviceCategoryName(to))return null;
+ const category=serviceCategoryName(from),group=rows.filter(s=>serviceCategoryName(s)===category);
+ const old=group.findIndex(s=>s.id===fromId),next=group.findIndex(s=>s.id===toId);
+ group.splice(old,1);group.splice(next,0,from);
+ let j=0;const draft=structuredClone(source);
+ draft.settings.serviceDisplayOrder=rows.map(s=>serviceCategoryName(s)===category?group[j++].id:s.id);
+ return draft;
+}
+async function commitServiceOrder(fromId,toId){
+ if(!state||page!=='services'||tab!==''||filter||!StudioCloud.hasSession()||masterBusy||StudioCloud.hasPending()||StudioCloud.isBlocked())return;
+ const draft=serviceOrderDraft(state,fromId,toId);if(!draft)return;
+ try{await masterCommit(draft,'Ordem dos serviços salva.',()=>{
+  const handle=[...document.querySelectorAll('[data-service-reorder]')].find(el=>el.dataset.serviceReorder===fromId);
+  handle?.focus({preventScroll:true});
+ });}catch(err){notify(err.message||'Não foi possível salvar a ordem.');}
+}
+function servicesCard(s,showCategory=false,reorder=false){
  const category=serviceCategoryName(s);
  const photoCount=activeRows('gallery').filter(g=>g.serviceId===s.id).length;
- return '<article class="card svc-card"><div class="svc-card-heading"><h3>'+e(s.name)+'</h3><strong class="svc-price">'+money(StudioRules.effectivePrice(state,s,today))+'</strong></div>'+
+ return '<article class="card svc-card"'+(reorder?' data-service-order-id="'+e(s.id)+'"':'')+'><div class="svc-card-heading">'+(reorder?'<button type="button" class="svc-reorder-handle" data-service-reorder="'+e(s.id)+'" aria-label="Reordenar '+e(s.name)+' (arraste ou use as setas)" title="Arraste para reordenar"><span aria-hidden="true">⠿</span></button>':'')+'<h3>'+e(s.name)+'</h3><strong class="svc-price">'+money(StudioRules.effectivePrice(state,s,today))+'</strong></div>'+
  (showCategory&&category?'<p class="small muted">'+e(category)+'</p>':'')+
  '<div class="svc-meta"><span>'+icon('clock')+' '+e(s.duration)+' min</span>'+(s.addonOnly?'':'<span>Manutenção: '+(s.maintenance?e(s.maintenance)+' dias':'—')+'</span>')+status(s.active?'Ativo':'Rascunho')+'</div>'+
  '<p class="small muted">'+e(s.addonOnly?'Serviço secundário · por unidade':'Serviço principal')+' · '+e(portalApprovalLabel(serviceReviewMode(s)))+' · '+photoCount+' foto(s)</p>'+
  '<div class="svc-card-actions">'+btn('Editar','service:'+s.id,'smallbtn','edit')+archiveButton('services',s.id)+'</div></article>';
 }
-const serviceCards=(rows,showCategory=false)=>'<div class="svc-card-grid">'+rows.map(s=>servicesCard(s,showCategory)).join('')+'</div>';
+const serviceCards=(rows,showCategory=false,reorder=false)=>'<div class="svc-card-grid"'+(reorder?' data-service-order-grid':'')+'>'+rows.map(s=>servicesCard(s,showCategory,reorder)).join('')+'</div>';
 function serviceCategoryGroups(rows,query){
  const names=serviceCategoryNames(),config=serviceCategoryConfig();
  if(rows.some(s=>!serviceCategoryName(s)))names.push('');
@@ -262,17 +288,17 @@ function serviceCategoryGroups(rows,query){
   const all=rows.filter(s=>serviceCategoryName(s)===name),categoryMatch=!!query&&serviceSearchText(name||'Sem categoria').includes(query);
   const visible=all.filter(s=>categoryMatch||serviceMatches(s,query));
   if(query&&!categoryMatch&&!visible.length)return '';
-  const content=visible.length?serviceCards(visible):'';
+  const content=visible.length?serviceCards(visible,false,!query&&all.length>1):'';
   const isOpen=!!query||serviceOpenCategories.has(name);
   return '<details class="card svc-category" data-service-category="'+e(name)+'"'+(isOpen?' open':'')+'><summary class="svc-category-summary"><span class="svc-category-icon">'+icon('box')+'</span><span class="svc-category-title"><strong>'+e(name||'Sem categoria')+'</strong><small>'+all.length+' serviço'+(all.length===1?'':'s')+(config.find(x=>x.name===name)?.visible===false?' · Oculta no portal':'')+'</small></span><span class="svc-chevron">'+icon('chevron')+'</span></summary>'+
    '<div class="svc-category-content">'+(content||empty('Nenhum serviço nesta categoria.'))+(name?'<div class="svc-category-actions">'+btn('Novo serviço nesta categoria','serviceForCategory:'+encodeURIComponent(name),'','plus')+'</div>':'')+'</div></details>';
  }).filter(Boolean);
  return '<div class="svc-section-head"><h2>Categorias</h2><div class="svc-category-actions">'+btn('Criar categoria','categoryCreate','','plus')+btn('Configurar categorias','categoryConfig','','settings')+'</div></div>'+
- '<div class="svc-category-list">'+(groups.join('')||empty(query?'Nenhuma categoria ou serviço encontrado.':'Nenhuma categoria cadastrada. Crie a primeira categoria.'))+'</div>';
+ (!query&&rows.length>1?'<p class="small muted svc-reorder-help">Segure o ícone de seis pontos e arraste o cartão para mudar a ordem dentro da categoria. No teclado, use as setas.</p>':'')+'<div class="svc-category-list">'+(groups.join('')||empty(query?'Nenhuma categoria ou serviço encontrado.':'Nenhuma categoria cadastrada. Crie a primeira categoria.'))+'</div>';
 }
 function services(){
  // The archive is a separate view; restoring/archiving still calls the existing protected flow.
- const rows=activeRows('services'),archived=archiveRows('services').filter(isArchived),q=serviceSearchText(filter).trim();
+ const rows=orderedServiceRows(activeRows('services')),archived=archiveRows('services').filter(isArchived),q=serviceSearchText(filter).trim();
  const nav=[['archived','Arquivados ('+archived.length+')'],['all','Todos'],['','Categorias'],['prices','Reajuste programado'],['servicePhotos','Catálogo']];
  const isSearch=['','all','archived'].includes(tab);
  const controls='<nav class="svc-nav" aria-label="Seções de serviços">'+nav.map(([key,label])=>'<button type="button" class="btn'+(tab===key?' primary':'')+'" data-tab="'+e(key)+'" aria-pressed="'+(tab===key?'true':'false')+'">'+e(label)+'</button>').join('')+'</nav>'+
@@ -2577,13 +2603,16 @@ function inspirationAddonSelection(container){
  return Array.from(container?.querySelectorAll('[data-inspiration-addon]')||[]).map(el=>({id:el.dataset.inspirationAddon,qty:Number(el.value)})).filter(x=>x.qty>0);
 }
 function inspirationAddonMarkup(primaryId,selection=[]){
- const options=StudioRules.compatibleAddons(state,primaryId).filter(x=>x.applicationKind!=='repair'&&(x.applicationKind==='decoration'||!(/repar|reposi|quebrad|canto/i.test(x.name))));
+ const linked=StudioRules.compatibleAddons(state,primaryId);
+ const isRepair=x=>x.applicationKind==='repair'||(x.applicationKind!=='decoration'&&/repar|reposi|quebrad|canto|descolad|ro[ií]d/i.test(x.name));
+ const repairs=linked.filter(isRepair),options=linked.filter(x=>!isRepair(x));
  const invalid=selection.some(a=>!options.some(x=>x.id===a.id&&a.qty>=1&&a.qty<=Number(x.addonMax||1)));
  return (invalid?'<p class="callout small">Há adicionais antigos indisponíveis. Revise a combinação antes de salvar.</p>':'')+
  (options.length?options.map(x=>{
    const max=Math.min(20,Math.max(1,Number(x.addonMax)||1)),selected=selection.find(a=>a.id===x.id)?.qty||0;
    return '<div class="inspiration-addon-row"><label for="inspiration-addon-'+e(x.id)+'"><strong>'+e(x.name)+'</strong><small class="muted">'+money((x.linkedPrice?x.price:StudioRules.effectivePrice(state,x,today)))+' / unidade · '+e(x.duration)+' min</small></label><select id="inspiration-addon-'+e(x.id)+'" data-inspiration-addon="'+e(x.id)+'" aria-label="Quantidade de '+e(x.name)+'">'+Array.from({length:max+1},(_,i)=>'<option value="'+i+'"'+(i===selected?' selected':'')+'>'+i+(i===0?' — Não incluir':'')+'</option>').join('')+'</select></div>';
- }).join(''):'<p class="small muted">Nenhum adicional ativo vinculado a este serviço.</p>')+'<div id="inspiration-combination-total" class="inspiration-combination-total" role="status"></div>';
+ }).join(''):'<p class="small muted">Nenhum adicional de decoração vinculado a este serviço.</p>')+
+ '<div class="callout small"><strong>Reposições e reparos no agendamento</strong><p>'+(repairs.length?'A cliente poderá incluir, se precisar: '+repairs.map(x=>e(x.name)).join(' · ')+'. Não fazem parte da composição da foto.':'Nenhuma reposição ou reparo vinculado ao serviço. Para oferecer essa opção, configure o vínculo nos serviços, não na inspiração.')+'</p></div><div id="inspiration-combination-total" class="inspiration-combination-total" role="status"></div>';
 }
 function bindInspirationAddons(item){
  const picker=document.getElementById('f_serviceId'),role=document.getElementById('f_galleryRole'),box=document.getElementById('inspiration-addons-editor'),rows=document.getElementById('inspiration-addons-rows');
@@ -2598,7 +2627,7 @@ function bindInspirationAddons(item){
 }
 function multiInspirationMarkup(item){
  const links=inspirationLinks(item),services=activeRows('services').filter(x=>x.active&&!x.addonOnly);
- return '<div class="field full" id="multi-inspiration-links"><h3>Serviços e composição de cada inspiração</h3><p class="small muted">Marque os procedimentos compatíveis. A cliente verá o valor e tempo de cada opção, com decoração definida aqui.</p>'+services.map((x,i)=>{const l=links.find(z=>z.serviceId===x.id);return '<details class="linked-addon-config" '+(l?'open':'')+'><summary>'+e(x.cat+' · '+x.name)+'</summary><label><input type="checkbox" data-inspiration-service="'+e(x.id)+'" '+(l?'checked':'')+'> Disponível neste catálogo</label><div data-inspiration-config="'+e(x.id)+'">'+inspirationAddonMarkup(x.id,l?.addons||[]).replaceAll('id="inspiration-addon-','id="inspiration-'+e(x.id)+'-addon-').replaceAll('for="inspiration-addon-','for="inspiration-'+e(x.id)+'-addon-').replace('id="inspiration-combination-total"','data-multi-total')+'</div></details>'}).join('')+'</div>';
+ return '<div class="field full" id="multi-inspiration-links"><h3>Serviços e composição de cada inspiração</h3><p class="small muted">Marque os procedimentos compatíveis. Defina apenas a decoração de cada opção. Os reparos vinculados ao serviço ficam disponíveis para a cliente no agendamento, sem inclusão automática.</p>'+services.map((x,i)=>{const l=links.find(z=>z.serviceId===x.id);return '<details class="linked-addon-config" '+(l?'open':'')+'><summary>'+e(x.cat+' · '+x.name)+'</summary><label><input type="checkbox" data-inspiration-service="'+e(x.id)+'" '+(l?'checked':'')+'> Disponível neste catálogo</label><div data-inspiration-config="'+e(x.id)+'">'+inspirationAddonMarkup(x.id,l?.addons||[]).replaceAll('id="inspiration-addon-','id="inspiration-'+e(x.id)+'-addon-').replaceAll('for="inspiration-addon-','for="inspiration-'+e(x.id)+'-addon-').replace('id="inspiration-combination-total"','data-multi-total')+'</div></details>'}).join('')+'</div>';
 }
 function readMultiInspiration(form){
  return [...form.querySelectorAll('[data-inspiration-service]:checked')].map(el=>({serviceId:el.dataset.inspirationService,addons:inspirationAddonSelection(el.closest('details').querySelector('[data-inspiration-config]'))}));
@@ -2786,6 +2815,67 @@ function act(action){let [a,b,c]=action.split(':');if(financeLoading||launchBusy
  }
  state.settings[b]=!state.settings[b];save();render();return}if(a==='rule'){let r=state.rules.find(x=>x.id===b);return form('Editar automação',field('when','Momento do disparo',r.when,'text','required',true)+area('text','Template da mensagem',r.text)+check('on','Ativa (configuração local)',r.on),v=>saveItem(state.rules,{...r,...v,on:!!v.on}))}if(a==='notice'){if(b&&archiveRows('notices').some(x=>x.id===b&&isArchived(x)))return notify('Restaure este cadastro antes de editar.');let n=state.notices.find(x=>x.id===b)||{id:id(),name:'',start:today,end:day(7),text:'',active:true};return form('Comunicado',field('name','Título',n.name,'text','required',true)+field('start','Início',n.start,'date','required')+field('end','Fim',n.end,'date','required')+area('text','Mensagem',n.text) +check('mandatory','Exigir confirmação de leitura',!!n.mandatory)+check('active','Ativo',n.active),v=>{if(v.end<v.start)throw Error('Data final anterior à inicial.');saveItem(state.notices,{...n,...v,active:!!v.active,mandatory:!!v.mandatory})})}if(a==='revision'){return form('Reajuste de preço',select('service','Serviço',activeRows('services').map(s=>[s.id,s.name]))+field('price','Novo preço (R$)',150,'number','min="0" step=".01" required')+field('date','Vigência',day(1),'date','required'),v=>{if(!state.services.some(s=>s.id===v.service)||!StudioRules.isDate(v.date)||v.date<today)throw Error('Informe um serviço e vigência atual ou futura.');if(state.revisions.some(r=>r.service===v.service&&r.date===v.date))throw Error('Já existe reajuste para esta data.');saveItem(state.revisions,{id:id(),...v,price:StudioRules.roundMoney(StudioRules.number(v.price,'Preço'))})})}if(a==='delete'&&b==='revisions')return cancelRevision(c);if(a==='archive')return archiveRecord(b,c);if(a==='restore')return archiveRecord(b,c,true);if(a==='archiveList')return archivedRecords(b);if(a==='inspire'){portalPhoto=b;return booking('',true)}if(a==='productClick'){let p=state.products.find(x=>x.id===b);if(p&&/^https?:\/\//i.test(p.url)){p.clicks=(p.clicks||0)+1;save();window.open(p.url,'_blank','noopener,noreferrer')}else notify('Link de compra não configurado.');return}if(a==='settingsPage')return go('settings');if(a==='alerts')return openNotifications(true);if(a==='noticeRead')return markNotifications(decodeURIComponent(b));if(a==='noticeReadAll')return markNotifications();if(a==='phoneManage')return phoneManage(b);if(a==='phoneEnable'||a==='phoneDisable')return phoneManage(b,a==='phoneEnable'?'enable':'disable');if(a==='reset'){return dialog('Restaurar demonstração','<p>Isso excluirá os registros de teste deste navegador e restaurará os exemplos iniciais.</p>',()=>{notify('Restauração de dados não disponível.')},'Restaurar')}}
 function go(p){if(!state||StudioCloud.isBlocked()||financeLoading||launchBusy||masterBusy)return;recSelected='';recDraft=null;academyCurrent=null;academyLesson=null;salesCurrent=null;salesFilter='';page=p;tab='';filter='';menu=false;close();history.replaceState(null,'','#'+p);render();if(p==='portalRequests'||p==='agenda')refreshPortal(true);if(p==='automations'){loadAutomation().finally(()=>refreshCare())}if(p==='launch')refreshLaunch();window.scrollTo(0,0)}
+// Pointer events cover mouse, pen and touch; the handle reserves the touch gesture.
+let serviceDrag=null;
+function clearServiceDrag(){
+ const d=serviceDrag;if(!d)return;serviceDrag=null;
+ if(d.frame)cancelAnimationFrame(d.frame);
+ d.card.classList.remove('svc-dragging');d.target?.classList.remove('svc-drop-target');d.ghost?.remove();
+ try{if(d.capture.hasPointerCapture(d.pointer))d.capture.releasePointerCapture(d.pointer)}catch{}
+}
+function updateServiceDrag(d){
+ if(serviceDrag!==d||!d.active)return;
+ if(!d.grid.isConnected||!d.card.isConnected){clearServiceDrag();return;}
+ const rect=d.grid.getBoundingClientRect();
+ let next=null;
+ if(d.x>=rect.left-12&&d.x<=rect.right+12&&d.y>=rect.top-12&&d.y<=rect.bottom+12){
+  const direct=document.elementFromPoint(d.x,d.y)?.closest('[data-service-order-id]');
+  if(direct&&direct.parentElement===d.grid)next=direct;
+  else{
+   const cards=[...d.grid.querySelectorAll('[data-service-order-id]')];
+   let best=Infinity;for(const card of cards){const r=card.getBoundingClientRect(),dist=Math.hypot(d.x-(r.left+r.right)/2,d.y-(r.top+r.bottom)/2);if(dist<best){best=dist;next=card}}
+  }
+ }
+ if(next===d.card)next=null;
+ if(d.target!==next){d.target?.classList.remove('svc-drop-target');d.target=next;next?.classList.add('svc-drop-target')}
+ if(d.ghost){d.ghost.style.left=Math.max(8,Math.min(d.x+12,window.innerWidth-200))+'px';d.ghost.style.top=Math.max(8,Math.min(d.y-42,window.innerHeight-40))+'px'}
+}
+function serviceDragScroll(d){
+ if(serviceDrag!==d||!d.active)return;
+ const edge=80,delta=d.y<edge?-Math.ceil((edge-d.y)/5):d.y>window.innerHeight-edge?Math.ceil((d.y-window.innerHeight+edge)/5):0;
+ if(delta){window.scrollBy(0,delta);updateServiceDrag(d)}
+ d.frame=requestAnimationFrame(()=>serviceDragScroll(d));
+}
+document.addEventListener('pointerdown',ev=>{
+ if(page!=='services'||tab!==''||filter||!state||masterBusy||StudioCloud.hasPending()||StudioCloud.isBlocked()||serviceDrag||ev.button!==0||ev.isPrimary===false)return;
+ const handle=ev.target.closest?.('[data-service-reorder]'),card=ev.target.closest?.('[data-service-order-id]'),grid=card?.parentElement;
+ if(!card||!grid?.hasAttribute('data-service-order-grid')||(!handle&&(ev.pointerType!=='mouse'||ev.target.closest('button,a,input,select,textarea'))))return;
+ const capture=handle||card;
+ serviceDrag={pointer:ev.pointerId,capture,card,grid,x:ev.clientX,y:ev.clientY,startX:ev.clientX,startY:ev.clientY,active:false,target:null};
+ try{capture.setPointerCapture(ev.pointerId)}catch{}
+});
+document.addEventListener('pointermove',ev=>{
+ const d=serviceDrag;if(!d||ev.pointerId!==d.pointer)return;
+ d.x=ev.clientX;d.y=ev.clientY;
+ if(!d.active&&Math.hypot(d.x-d.startX,d.y-d.startY)<6)return;
+ if(!d.active){d.active=true;d.card.classList.add('svc-dragging');d.ghost=document.createElement('div');d.ghost.className='svc-drag-ghost';d.ghost.textContent=d.card.querySelector('h3')?.textContent||'Mover serviço';document.body.append(d.ghost);d.frame=requestAnimationFrame(()=>serviceDragScroll(d))}
+ ev.preventDefault();updateServiceDrag(d);
+},{passive:false});
+document.addEventListener('pointerup',ev=>{
+ const d=serviceDrag;if(!d||ev.pointerId!==d.pointer)return;
+ if(d.active){d.x=ev.clientX;d.y=ev.clientY;updateServiceDrag(d)}
+ const from=d.card.dataset.serviceOrderId,to=d.target?.dataset.serviceOrderId,active=d.active&&d.grid.isConnected;
+ clearServiceDrag();if(active&&to){ev.preventDefault();void commitServiceOrder(from,to)}
+});
+document.addEventListener('pointercancel',ev=>{if(serviceDrag?.pointer===ev.pointerId)clearServiceDrag()});
+document.addEventListener('lostpointercapture',ev=>{if(serviceDrag?.pointer===ev.pointerId)clearServiceDrag()});
+document.addEventListener('keydown',ev=>{
+ if(ev.key==='Escape'&&serviceDrag){clearServiceDrag();return;}
+ const h=ev.target.closest?.('[data-service-reorder]');if(!h||!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Home','End'].includes(ev.key))return;
+ const card=h.closest('[data-service-order-id]'),cards=[...card.parentElement.querySelectorAll('[data-service-order-id]')],i=cards.indexOf(card);
+ const next=ev.key==='Home'?0:ev.key==='End'?cards.length-1:i+(['ArrowUp','ArrowLeft'].includes(ev.key)?-1:1);
+ ev.preventDefault();if(cards[next]&&next!==i)void commitServiceOrder(card.dataset.serviceOrderId,cards[next].dataset.serviceOrderId)
+});
 document.addEventListener('toggle',ev=>{const detail=ev.target;if(page!=='services'||filter||!detail.matches?.('details[data-service-category]')||!detail.isConnected)return;if(detail.open)serviceOpenCategories.add(detail.dataset.serviceCategory);else serviceOpenCategories.delete(detail.dataset.serviceCategory)},true);
 document.addEventListener('click',ev=>{let b=ev.target.closest('button[data-act],button[data-page],button[data-tab],button[data-date],.overlay[data-act]');if(!b)return;ev.preventDefault();if(b.dataset.page)return go(b.dataset.page);if(b.dataset.tab!==undefined){if(financeLoading)return;tab=b.dataset.tab;filter='';render();if(page==='tax'&&tab==='taxReceipts')loadReceipts(0);if(page==='agenda'&&tab==='wait')refreshPortal();if(page==='finance'&&tab==='billing')refreshCustomerBalances();if(page==='finance'&&tab==='documents')refreshFinanceDocuments();if(page==='finance'&&tab==='daily')loadDailyReports().catch(()=>{});if(page==='finance'&&tab==='courseSales'){salesFilter='';salesCurrent=null;courseSalesLoad();}if(page==='courses'&&tab==='members')academyLoad(academyCurrent?.id||'');return}if(b.dataset.date){date=b.dataset.date;render();return}if(b.dataset.act)act(b.dataset.act)});document.addEventListener('submit',ev=>{if(ev.target.id==='authForm'){
  ev.preventDefault();const f=ev.target,v=values(f),submit=f.querySelector('button[type=submit]'),msg=document.getElementById('authMessage');submit.disabled=true;msg.textContent='Aguarde…';

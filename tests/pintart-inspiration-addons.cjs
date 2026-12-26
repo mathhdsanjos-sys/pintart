@@ -47,3 +47,31 @@ test('agendar com inspiração preselects exact combination; other extras remain
  assert.match(client,/bookingMonthClosed\(catalog,args.date\)/);
  assert.match(client,/\.\.\.\(selectedInspiration\?\{inspiration_id:selectedInspiration\}:\{\}\)/);
 });
+
+test('linked repairs are optional independently of photo composition and other decorations stay locked',()=>{
+ const target={innerHTML:'',querySelector:()=>null},form={elements:{service:{value:'along'}}};
+ const addon={id:'extra-art',name:'Extra Art',price:20,duration:5,max_qty:1,application_kind:'decoration'};
+ const service={...publicService,addons:[...publicService.addons,addon]};
+ const ctx={service,selectedEditorial:{serviceId:'along',addons:photo.inspiration_addons,locked:true},catalog:{content:{}},publicServices:()=>[service],e:String,money:String,root:{querySelector:s=>s==='#customer-booking'?form:target},updateBookingAddonTotal:()=>{},isMaintenanceService:()=>true,isRepairAddon:x=>x.id==='repair'};
+ vm.createContext(ctx);vm.runInContext(take(client,' function renderBookingAddons(',' function updateBookingAddonTotal('),ctx);
+ vm.runInContext('renderBookingAddons()',ctx);
+ assert.match(target.innerHTML,/Reposição e reparos \(opcional\)/);
+ assert.match(target.innerHTML,/data-customer-addon="repair"><option value="0">0 — Não incluir/);
+ assert.match(target.innerHTML,/data-customer-addon="gel" value="1"/);
+ assert.doesNotMatch(target.innerHTML,/data-customer-addon="extra-art"|repair-unconfigured-note/);
+ service.addons=service.addons.filter(x=>x.id!=='repair');
+ vm.runInContext('renderBookingAddons()',ctx);
+ assert.doesNotMatch(target.innerHTML,/data-customer-addon="repair"/);
+ assert.match(target.innerHTML,/Nenhuma reposição ou reparo está vinculado/);
+ ctx.selectedEditorial=null;vm.runInContext('renderBookingAddons()',ctx);
+ assert.match(target.innerHTML,/data-customer-addon="extra-art"/);
+});
+test('the album editor lists inherited repairs but cannot include them in the photo',()=>{
+ const ctx={state,StudioRules:R,e:String,money:String,today:'2027-01-22'};
+ vm.createContext(ctx);vm.runInContext(take(admin,'function inspirationAddonSelection(','function contentForm('),ctx);
+ const linked=vm.runInContext('inspirationAddonMarkup("along")',ctx);
+ assert.match(linked,/A cliente poderá incluir, se precisar: Reparo/);
+ assert.doesNotMatch(linked,/data-inspiration-addon="repair"/);
+ const unlinked=vm.runInContext('inspirationAddonMarkup("natural")',ctx);
+ assert.match(unlinked,/Nenhuma reposição ou reparo vinculado/);
+});

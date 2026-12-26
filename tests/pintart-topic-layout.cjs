@@ -2,6 +2,7 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),fs=requir
 const dir=path.resolve(__dirname,'../client/public/studio'),source=fs.readFileSync(path.join(dir,'cliente.js'),'utf8'),css=fs.readFileSync(path.join(dir,'cliente.css'),'utf8'),adminCSS=fs.readFileSync(path.join(dir,'design-system.css'),'utf8');
 const take=(a,b)=>source.slice(source.indexOf(a),source.indexOf(b,source.indexOf(a)+a.length));
 const ctx={e:s=>String(s??''),catalog:{services:[{id:'s1',name:'Alongamento',photos:[]}],open:true,today:'2026-12-25'},favoriteKey:x=>x.kind+':'+x.id,publicImage:()=>'<img alt="Foto">',publicServices:()=>[1],inspirationCategory:'Alongamento',categoryOf:()=> 'Alongamento',inspirationServices:x=>x.kind==='studio'?[{id:'s1',name:'Alongamento'}]:[],inspirationService:()=>({name:'Alongamento'}),inspirationPackage:()=>({items:[],price:230,duration:90}),money:n=>'R$ '+n,safeHttps:x=>x};
+ctx.window={PintartPhone:require(path.join(dir,"phone.js"))};
 vm.createContext(ctx);
 vm.runInContext(take(' function customerTopic(',' function customerRequestsSection(')+take(' function inspirationMarkup(data)',' async function compactReference(')+take(' function profileMarkup(',' async function loadProfile(')+take(' function studioContent(',' function productContent('),ctx);
 const sections=html=>[...html.matchAll(/<section class="customer-topic(?: customer-topic-primary)?" aria-labelledby="(topic-[^"]+)">[\s\S]*?<\/section>/g)].map(m=>({id:m[1],html:m[0]}));
